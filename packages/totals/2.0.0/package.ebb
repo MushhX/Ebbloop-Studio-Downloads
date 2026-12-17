@@ -1,0 +1,6 @@
+import fee from "pkg:fees@1.0.0"
+
+export fn subtotal(prices: List[Int]) -> Int { sum(prices) }
+export fn totalWithFee(prices: List[Int]) -> Int {
+  subtotal(prices) + fee()
+}

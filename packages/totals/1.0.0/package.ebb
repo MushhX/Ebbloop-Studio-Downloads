@@ -1,0 +1,1 @@
+export fn subtotal(prices: List[Int]) -> Int { sum(prices) }

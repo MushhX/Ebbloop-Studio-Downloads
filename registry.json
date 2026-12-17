@@ -1,0 +1,23 @@
+{
+  "format": "ebbloop-registry-v1",
+  "releases": [
+    {
+      "reference": "fees@1.0.0",
+      "sha256": "07b9bafe4c1f0a33b0c0222bb51204145314836d2c400a7d847c26c766debb59",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "totals@1.0.0",
+      "sha256": "014da62b2328490ab86072f56962afda54018406aa53fe92d609ec310613b8e4",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "totals@2.0.0",
+      "sha256": "c4bb967ff430f05b0ec5bf9f27b314ed5700061cf46462a3ea5fbebe3c963243",
+      "default": true,
+      "requires": "fees@1.0.0"
+    }
+  ]
+}
