@@ -1,0 +1,9 @@
+import {availableRosterSeats,rosterIsConfirmed,findRosterName,rosterCheckIn,moveToWaitlistEnd,compareRosterCapacity,waitlistPage,distributeRoster,appendRoster,rosterFillBps} from "pkg:roster@1.5.0"
+
+let names=["Ada","Ben","Cam","Dee"]
+require(availableRosterSeats(["Ada"],3)==2 && rosterIsConfirmed(names,2,"ADA") && unwrapOr(findRosterName(names," cam "),"")=="Cam","seat lookups")
+let report=rosterCheckIn(["Ada","Ben"],["ada","guest"])
+require(report.present[0]=="Ada" && report.absent[0]=="Ben" && report.unexpected[0]=="guest" && moveToWaitlistEnd(names,2,"Cam")[3]=="Cam","attendance and waitlist")
+require(compareRosterCapacity(names,2,3).promoted[0]=="Cam" && waitlistPage(names,1,1,1)[0]=="Cam" && distributeRoster(names,2)[1][1]=="Dee","distribution")
+require(appendRoster(["Ada"],["Ada","Dee"])[1]=="Dee" && unwrapOr(rosterFillBps(["Ada"],4),0)==2500,"arrivals and utilization")
+print("OK")

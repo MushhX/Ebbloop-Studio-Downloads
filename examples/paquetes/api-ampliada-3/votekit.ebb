@@ -1,0 +1,9 @@
+import {votesForOption,rankedTally,votingMargin,majorityWinner,runoffOptions,voteShareBps,participationBps,absentVoters,quorumMet,hasVoted} from "pkg:votekit@1.1.0"
+
+let options=["red","blue","green"]
+let ballots=[record{voter:"a",option:"blue"},record{voter:"b",option:"green"}]
+let roster=["a","b","c","d"]
+require(unwrapOr(votesForOption(options,ballots,"blue"),0)==1 && rankedTally(options,ballots)[0].option=="blue" && unwrapOr(votingMargin(options,ballots),-1)==0,"stable tie")
+require(!isSome(majorityWinner(options,ballots)) && len(runoffOptions(options,ballots))==2 && unwrapOr(voteShareBps(options,ballots,"blue"),-1)==5000,"majority and runoff")
+require(unwrapOr(participationBps(options,ballots,roster),0)==5000 && absentVoters(options,ballots,roster)[0]=="c" && quorumMet(options,ballots,roster,5000) && !hasVoted(options,ballots,"c"),"voter turnout")
+print("OK")

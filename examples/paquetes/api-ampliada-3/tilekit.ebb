@@ -1,0 +1,9 @@
+import {boardDimensions,tileWalkable,walkableTileCount,setWalkableTile,cropBoard,mirrorBoardX,rotateBoardRight,tileTaxiDistance,validRouteLength,openEdgeTiles} from "pkg:tilekit@1.2.0"
+
+let board=[[true,true,false],[true,false,true]]
+let origin=record{x:0,y:0}
+let step=record{x:1,y:0}
+require(boardDimensions(board).cols==3 && !tileWalkable(board,record{x:-1,y:0}) && walkableTileCount(board)==4,"board queries")
+require(!setWalkableTile(board,origin,false)[0][0] && cropBoard(board,step,2,2)[0][0] && mirrorBoardX(board)[0][2] && rotateBoardRight(board)[2][0],"board transforms")
+require(tileTaxiDistance(origin,record{x:1,y:2})==3 && unwrapOr(validRouteLength(board,[origin,step]),-1)==1 && len(openEdgeTiles(board))==4 && len(openEdgeTiles([[true],[true],[true]]))==3,"route and perimeter")
+print("OK")

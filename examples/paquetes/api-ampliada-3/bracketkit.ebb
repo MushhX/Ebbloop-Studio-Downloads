@@ -1,0 +1,9 @@
+import {seededFieldSize,bracketRoundCount,playableMatches,matchAtSlot,automaticResults,bracketOpponent,bracketLoser,openMatchSlots,advanceBracket,pairAdvancing,seededOpening} from "pkg:bracketkit@1.2.0"
+
+let players=["a","b","c"]
+let matches=seededOpening(players)
+require(seededFieldSize(players)==4 && bracketRoundCount(players)==2 && playableMatches(matches)[0].slot==2 && isSome(matchAtSlot(matches,1)),"opening field")
+require(automaticResults(matches)[0].winner=="a" && unwrapOr(bracketOpponent(matches[1],"b"),"")=="c" && unwrapOr(bracketLoser(matches[1],"c"),"")=="b","match resolution")
+let report=[record{slot:2,winner:"c"}]
+require(len(openMatchSlots(matches,report))==0 && advanceBracket(matches,report)[1]=="c" && !isSome(pairAdvancing(players)[1].second),"next match")
+print("OK")

@@ -1,0 +1,8 @@
+import {scoreFor,scorePlace,denseLeaderboard,scoresAtLeast,scoreSummary,scoreGap,changeScore,scoreTieGroups,rankCutoffScore,scoreHistoryDelta} from "pkg:scorekit@1.3.0"
+
+let scores=[record{id:"a",points:8},record{id:"b",points:4},record{id:"c",points:8}]
+require(unwrapOr(scoreFor(scores,"a"),0)==8 && unwrapOr(scorePlace(scores,"b"),0)==3 && denseLeaderboard(scores)[2].place==2 && len(scoresAtLeast(scores,8))==2,"scores and ranks")
+require(scoreSummary(scores).total==20 && unwrapOr(scoreGap(scores,"b"),0)==4,"score summary")
+let moved=changeScore(scores,"b",8)
+require(moved[1].points==12 && scoreTieGroups(scores)[0].ids[1]=="c" && unwrapOr(rankCutoffScore(scores,1),0)==8 && unwrapOr(scoreHistoryDelta(scores,moved)[1].change,0)==8,"change and cutoff")
+print("OK")
