@@ -1,0 +1,52 @@
+# Small in-memory tile maps. Coordinates are zero-based and rows run along Y.
+type TilePoint = Record{x: Int, y: Int}
+type Board = List[List[Bool]]
+
+fn width(board: Board) -> Int {
+  require(0 < len(board) && len(board) < 129, "tile board must have 1..128 rows")
+  let w = len(board[0])
+  fn sameWidth(row: List[Bool]) -> Bool { len(row) == w }
+  require(0 < w && w < 129 && all(board, sameWidth), "tile board must be rectangular")
+  w
+}
+
+fn validPoint(p: TilePoint, w: Int, h: Int) -> Bool {
+  !(p.x < 0) && p.x < w && !(p.y < 0) && p.y < h
+}
+
+export fn walkableNeighbours(board: Board, point: TilePoint) -> List[TilePoint] {
+  let w = width(board)
+  let h = len(board)
+  require(validPoint(point,w,h), "starting tile is outside the board")
+  let neighbours = [record{x:point.x,y:point.y-1},record{x:point.x-1,y:point.y},
+                    record{x:point.x+1,y:point.y},record{x:point.x,y:point.y+1}]
+  fn available(p: TilePoint) -> Bool { validPoint(p,w,h) && board[p.y][p.x] }
+  filter(neighbours, available)
+}
+
+export fn firstStepIssue(board: Board, route: List[TilePoint]) -> Option[Int] {
+  let w = width(board)
+  let h = len(board)
+  require(len(route) < 2049, "route is limited to 2048 tiles")
+  fn broken(i: Int) -> Bool {
+    let p = route[i]
+    if !validPoint(p,w,h) { true }
+    else {
+      if !board[p.y][p.x] { true }
+      else {
+        if i == 0 { false }
+        else {
+          let prev = route[i - 1]
+          if !validPoint(prev,w,h) { true }
+          else {
+            let dx = p.x - prev.x
+            let dy = p.y - prev.y
+            !(dx * dx + dy * dy == 1)
+          }
+        }
+      }
+    }
+  }
+  let invalid = filter(range(0,len(route)), broken)
+  if len(invalid) == 0 { none(Int) } else { some(invalid[0]) }
+}

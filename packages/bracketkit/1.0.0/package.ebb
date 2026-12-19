@@ -1,0 +1,23 @@
+# Single-elimination opening round. Input order is seeding order.
+type Match = Record{slot: Int, first: String, second: Option[String]}
+
+export fn seededOpening(players: List[String]) -> List[Match] {
+  fn valid(id: String) -> Bool { id != "" && trim(id) == id && isPrintable(id) && textLength(id) < 65 }
+  require(1 < len(players) && len(players) < 257 && all(players, valid), "expect 2..256 valid players")
+  require(len(uniqueList(players)) == len(players), "duplicate seeded player")
+  let n = len(players)
+  # Pad to the next power of two using a bounded list.
+  fn enough(size: Int) -> Bool { !(size < n) }
+  let field = filter([2,4,8,16,32,64,128,256], enough)[0]
+  fn pair(i: Int) -> Match {
+    let second = field - i - 1
+    record{slot: i + 1, first: players[i], second: if second < n { some(players[second]) } else { none(String) }}
+  }
+  for i in range(0, field / 2) { pair(i) }
+}
+
+export fn openingByes(players: List[String]) -> List[String] {
+  fn bye(m: Match) -> Bool { unwrapOr(m.second, "") == "" }
+  let matches = filter(seededOpening(players), bye)
+  for m in matches { m.first }
+}
