@@ -10,11 +10,11 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | roster | 1.4.0 | Comparar altas y bajas entre listas, limitar plazas y consultar la posición de espera. |
 | fees | 1.4.0 | Calcular tarifas con hasta 32 tramos ordenados y un tope en unidades enteras. |
 | totals | 2.4.0 | Desglosar descuentos, tarifas, impuestos con el tipo que indiques y total. |
-| mcgrid | 1.4.0 | Comprobar regiones y enumerar los chunks que cubren con un límite explícito. |
+| mcgrid | 1.5.0 | Contar bloques de una región inclusiva y enumerar chunks con límites. |
 | modelmetrics | 1.4.0 | Comparar varios umbrales de 0 a 1000 con precisión, recuperación y F1; localizar errores. |
 | mcpack | 1.3.0 | Generar manifiestos Bedrock y distinguir dependencias que faltan de dependencias con versión incorrecta. |
-| roundkit | 1.3.0 | Pausar y reanudar cuentas atrás, gestionar bajas entre rondas y obtener el ganador. |
-| scenekit | 1.3.0 | Consultar qué pistas están activas, detectar huecos de cámara y obtener el final de una pista. |
+| roundkit | 1.4.0 | Gestionar rondas, listar jugadores elegibles y calcular cuántos faltan para empezar. |
+| scenekit | 1.4.0 | Recortar pistas con marcas instantáneas, detectar huecos y consultar eventos activos. |
 | scorekit | 1.2.0 | Comparar posiciones entre dos clasificaciones y separar nuevas altas de mejoras. |
 | timekit | 1.2.0 | Calcular fotogramas a velocidad entera o fraccionaria, como 30000/1001. |
 | inventorykit | 1.2.0 | Planear reposiciones, valorar existencias y calcular compras en cajas completas. |
@@ -24,11 +24,13 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | tilekit | 1.1.0 | Consultar rutas y comprobar si un objeto rectangular cabe en casillas transitables. |
 | splitkit | 1.0.0 | Repartir unidades enteras por pesos sin perder el total; los empates conservan el orden. |
 | tablekit | 1.1.0 | Proyectar columnas y localizar filas por su texto normalizado. |
-| botkit | 1.3.0 | Crear respuestas y formularios de Discord; [el conector es opcional](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/botkit-v1.3.0). |
+| botkit | 1.4.0 | Preparar respuestas y formularios, y resolver alias sin ambigüedad. [Conector opcional](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/botkit-v1.3.0). |
 | schedulekit | 1.0.0 | Buscar el primer hueco de un horario diario a partir de intervalos ocupados. |
 | votekit | 1.0.0 | Contar votos válidos, rechazar votos dobles y devolver todos los empates. |
 | colorlab | 1.0.0 | Mezclar colores RGB en unidades enteras y exportarlos como hexadecimal. |
 | questkit | 1.0.0 | Medir objetivos completados, ponderar su avance y listar los que faltan. |
+| soundkit | 1.0.0 | Programar golpes de metrónomo y calcular duraciones de audio sin redondeo acumulado. |
+| spawnkit | 1.0.0 | Elegir una entrada ponderada en tablas de juego mediante una tirada aportada por quien llama. |
 
 Por ejemplo:
 
@@ -61,3 +63,4 @@ Ejemplo de Minecraft y torneos: [mapas y eventos](../examples/paquetes/mapas-y-e
 Ejemplo de repartos y tablas: [tablas y facturas](../examples/paquetes/tablas-y-facturas.ebb).
 - [Horarios, votos y mapas](../examples/paquetes/horarios-votos-y-mapas.ebb).
 - [Colores, progreso y recursos](../examples/paquetes/colores-progreso-y-recursos.ebb).
+- [Audio, Minecraft y eventos](../examples/paquetes/audio-minecraft-y-eventos.ebb).

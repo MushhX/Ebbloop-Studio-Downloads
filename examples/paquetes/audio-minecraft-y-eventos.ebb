@@ -1,0 +1,21 @@
+import {beatGrid,samplesToMillis} from "pkg:soundkit@1.0.0"
+import pickWeighted from "pkg:spawnkit@1.0.0"
+import resolveAlias from "pkg:botkit@1.4.0"
+import {newRoundEvent,setPlayerOnline,playersNeeded} from "pkg:roundkit@1.4.0"
+import segmentCues from "pkg:scenekit@1.4.0"
+import regionBlockCount from "pkg:mcgrid@1.5.0"
+
+let beats = beatGrid(100,123000,4)
+require(beats[0]==100 && beats[1]==588 && beats[3]==1563 && samplesToMillis(44100,44100)==1000, "beats use absolute indices")
+let results = [record{id:"skip",weight:0},record{id:"common",weight:2},record{id:"rare",weight:1}]
+require(pickWeighted(results,0)=="common" && pickWeighted(results,2)=="rare", "weighted bounds")
+let aliases=[record{alias:" Ping ",target:" Status "}]
+require(unwrapOr(resolveAlias("PING",aliases),"")=="status" && unwrapOr(resolveAlias("go",aliases),"?")=="?", "aliases normalize")
+let state=setPlayerOnline(newRoundEvent(["Ada","Ben"],0),"Ben",false)
+require(playersNeeded(state,3)==2 && playersNeeded(state,1)==0, "only online players count")
+let cut=segmentCues([record{id:"a",track:"music",startMs:10,durationMs:100,label:"bed"},
+  record{id:"b",track:"effects",startMs:50,durationMs:0,label:"light"},
+  record{id:"c",track:"effects",startMs:80,durationMs:0,label:"next"}],50,80)
+require(len(cut)==2 && cut[0].durationMs==30 && cut[1].startMs==0 && cut[1].durationMs==0, "half-open trim with marker")
+require(regionBlockCount(record{x:1,y:5,z:9},record{x:-1,y:4,z:9})==6, "inclusive reverse corners")
+print("6 package releases OK")
