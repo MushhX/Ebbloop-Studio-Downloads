@@ -1,0 +1,17 @@
+import {labelKey, duplicateLabels} from "pkg:textkit@1.3.0"
+
+export fn auditKeys(values: List[String]) -> Record{total: Int, blankRows: List[Int], repeatedKeys: List[String], repeatedRows: List[Int]} {
+  require(len(values) < 4097, "key audit is limited to 4096 rows")
+  let repeated = duplicateLabels(values)
+  let indexed = countBy(repeated, labelKey)
+  let rows = range(0, len(values))
+  fn blank(i: Int) -> Bool { labelKey(values[i]) == "" }
+  fn dupe(i: Int) -> Bool { has(indexed, labelKey(values[i])) }
+  record{total: len(values), blankRows: filter(rows, blank), repeatedKeys: repeated, repeatedRows: filter(rows, dupe)}
+}
+
+export fn irregularRows(rows: List[List[String]], width: Int) -> List[Int] {
+  require(!(width < 0) && width < 1025 && len(rows) < 4097, "invalid table size")
+  fn irregular(i: Int) -> Bool { len(rows[i]) != width }
+  filter(range(0, len(rows)), irregular)
+}

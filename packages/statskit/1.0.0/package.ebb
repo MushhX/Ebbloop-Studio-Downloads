@@ -1,0 +1,31 @@
+# Fixed-unit statistics. Inputs are explicitly bounded for exact integer arithmetic.
+fn identity(n: Int) -> Int { n }
+fn inBounds(n: Int) -> Bool { !(n < -1000000000) && n < 1000000001 }
+fn validate(values: List[Int]) -> Bool {
+  len(values) < 2049 && all(values, inBounds)
+}
+
+export fn seriesSummary(values: List[Int]) -> Record{count: Int, total: Int, minimum: Option[Int], maximum: Option[Int]} {
+  require(validate(values), "invalid or oversized statistic series")
+  if len(values) == 0 { record{count: 0, total: 0, minimum: none(Int), maximum: none(Int)} }
+  else {
+    let ordered = sortBy(values, identity)
+    record{count: len(ordered), total: sum(ordered), minimum: some(ordered[0]), maximum: some(ordered[len(ordered)-1])}
+  }
+}
+
+export fn nearestRank(values: List[Int], percentileBps: Int) -> Option[Int] {
+  require(validate(values) && !(percentileBps < 0) && percentileBps < 10001, "invalid percentile or series")
+  if len(values) == 0 { none(Int) }
+  else {
+    let ordered = sortBy(values, identity)
+    let rank = if percentileBps == 0 { 1 } else { (percentileBps * len(ordered) + 9999) / 10000 }
+    some(ordered[rank - 1])
+  }
+}
+
+export fn movingSums(values: List[Int], width: Int) -> List[Int] {
+  require(validate(values) && 0 < width && width < 65, "window must be 1..64 and series must be bounded")
+  if len(values) < width { empty(Int) }
+  else { for start in range(0, len(values) - width + 1) { sum(slice(values, start, start + width)) } }
+}

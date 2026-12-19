@@ -1,0 +1,36 @@
+# Rankings for game servers and tournaments. On ties, the input order is preserved.
+type Entry = Record{id: String, points: Int}
+type Place = Record{id: String, points: Int, place: Int}
+
+export fn leaderboard(entries: List[Entry], limit: Int) -> List[Place] {
+  fn id(v: Entry) -> String { v.id }
+  fn valid(v: Entry) -> Bool {
+    v.id != "" && trim(v.id) == v.id && isPrintable(v.id) && textLength(v.id) < 65 &&
+      ! (v.points < -1000000000) && v.points < 1000000001
+  }
+  require(len(entries) < 257 && !(limit < 0) && limit < 257 && all(entries, valid), "invalid scoreboard or limit")
+  require(len(distinctBy(entries, id)) == len(entries), "duplicate scoreboard ID")
+  fn order(v: Entry) -> Int { 0 - v.points }
+  let ranked = sortBy(entries, order)
+  let count = if limit < len(ranked) { limit } else { len(ranked) }
+  fn row(i: Int) -> Place {
+    fn ahead(v: Entry) -> Bool { ranked[i].points < v.points }
+    record{id: ranked[i].id, points: ranked[i].points, place: 1 + len(filter(ranked, ahead))}
+  }
+  for i in range(0, count) { row(i) }
+}
+
+export fn tiedWinners(entries: List[Entry]) -> List[Entry] {
+  let ranked = leaderboard(entries, len(entries))
+  fn first(v: Place) -> Bool { v.place == 1 }
+  fn unpack(v: Place) -> Entry { record{id: v.id, points: v.points} }
+  for v in filter(ranked, first) { unpack(v) }
+}
+
+# Include everyone tied at the cutoff without letting any lower rank through.
+export fn leaderboardWithTies(entries: List[Entry], places: Int) -> List[Place] {
+  require(!(places < 0) && places < 257, "cutoff must be in 0..256")
+  let ranked = leaderboard(entries, len(entries))
+  fn qualifies(row: Place) -> Bool { !(places < row.place) }
+  filter(ranked, qualifies)
+}
