@@ -1,0 +1,25 @@
+import {seriesSummary, nearestRank, movingSums} from "pkg:statskit@1.0.0"
+import {auditKeys, irregularRows} from "pkg:dataquality@1.0.0"
+import leaderboardWithTies from "pkg:scorekit@1.1.0"
+import frameWindow from "pkg:timekit@1.1.0"
+import inventoryValue from "pkg:inventorykit@1.1.0"
+import thresholdSweep from "pkg:modelmetrics@1.4.0"
+
+let series = seriesSummary([-2, 1, 1, 8])
+require(series.total == 8 && series.count == 4 && unwrapOr(series.minimum, 0) == -2, "statistic series")
+require(unwrapOr(nearestRank([-2,1,1,8], 7500), 0) == 1, "nearest rank")
+require(unwrapOr(nearestRank(empty(Int), 0), 99) == 99 && movingSums([2,3,7,9], 2)[2] == 16, "empty and moving sum")
+let quality = auditKeys(["  Álex  ", "   ", "álex", "Mia"])
+require(quality.blankRows[0] == 1 && quality.repeatedRows[1] == 2 && quality.repeatedKeys[0] == "Álex", "key quality")
+require(irregularRows([["id","name"],["7"],["8","Ada","X"]],2)[1] == 2, "ragged columns")
+let scores = leaderboardWithTies([record{id:"B",points:10},record{id:"A",points:10},record{id:"C",points:9}],1)
+require(len(scores) == 2 && scores[0].id == "B" && scores[1].place == 1, "tied cutoff")
+let window = frameWindow(record{fromMs:41,toMs:42},24)
+require(window.first == 0 && window.count == 2 && frameWindow(record{fromMs:0,toMs:1000},24).count == 24, "half-open frame window")
+require(frameWindow(record{fromMs:41,toMs:41},24).count == 0, "empty frame window")
+let value = inventoryValue([record{sku:"A",units:3,unitValue:40},record{sku:"B",units:2,unitValue:60}])
+require(value.units == 5 && value.value == 240 && value.skus == 2, "inventory valuation")
+let thresholds = thresholdSweep([true,true,false,false],[900,500,700,0],[500,800])
+require(unwrapOr(thresholds[0].recallMilli,0) == 1000 && unwrapOr(thresholds[1].precisionMilli,0) == 1000 &&
+  unwrapOr(thresholds[1].f1Milli,0) == 667, "model threshold sweep")
+print("6 package releases OK")
