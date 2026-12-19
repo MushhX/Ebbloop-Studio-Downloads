@@ -672,6 +672,36 @@
       "sha256": "09835c46cf40ada09953beb30c89cbf607097058646fee686c5c804b0eb32dc9",
       "default": false,
       "requires": "textkit@1.3.0"
+    },
+    {
+      "reference": "windowkit@1.0.0",
+      "sha256": "59e6e90d3f5b6cddb0f60189eee494d5a0fd62232c950a7fdb79c792cff0c530",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "budgetkit@1.0.0",
+      "sha256": "5800240fe11d1933cfdeafca622bc51b6fb19636f125072bdd5642f9f2234332",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "statskit@1.3.0",
+      "sha256": "02a153f1af2682a8c42af98250c52a7a2db6034efc581e8e379e0c7d57632150",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "tablekit@1.5.0",
+      "sha256": "08804b9d1c8d2892f013e85d828d207396ba0722b9d9212cfda4c050e85bd568",
+      "default": false,
+      "requires": "textkit@1.3.0"
+    },
+    {
+      "reference": "dataquality@1.4.0",
+      "sha256": "015f9759638cca1a8b6b211da39f6db85991ad9ac704af827fe078bc64298e78",
+      "default": false,
+      "requires": "textkit@1.3.0"
     }
   ]
 }

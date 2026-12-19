@@ -1,0 +1,136 @@
+import {labelKey, safeLabels} from "pkg:textkit@1.3.0"
+type Projection = Record{header: List[String], rows: List[List[String]]}
+
+# Match headers case-insensitively with NFC normalization; keep desired display names.
+export fn selectColumns(headers: List[String], rows: List[List[String]], desired: List[String]) -> Projection {
+  require(0 < len(headers) && len(headers) < 129 && 0 < len(desired) &&
+    len(desired) < 129 && len(rows) < 2049, "invalid header or table size")
+  let cleaned = safeLabels(headers)
+  let wanted = safeLabels(desired)
+  require(len(cleaned) == len(headers) && len(wanted) == len(desired), "blank or duplicate header")
+  fn complete(row: List[String]) -> Bool { len(row) == len(headers) }
+  require(all(rows,complete), "row does not match header width")
+  fn column(target: String) -> Int {
+    fn matching(i: Int) -> Bool { labelKey(cleaned[i]) == labelKey(target) }
+    let found = filter(range(0,len(cleaned)),matching)
+    require(len(found) == 1, "unknown requested column")
+    found[0]
+  }
+  let indices = for target in wanted { column(target) }
+  require(len(indices) * len(rows) < 16385, "projected output exceeds 16384 cells")
+  fn select(row: List[String]) -> List[String] { for index in indices { row[index] } }
+  record{header: wanted, rows: for row in rows { select(row) }}
+}
+
+export fn matchingRows(headers: List[String], rows: List[List[String]], columnName: String, needle: String) -> List[Int] {
+  let selected = selectColumns(headers,rows,[columnName]).rows
+  let query = labelKey(needle)
+  fn matches(i: Int) -> Bool { labelKey(selected[i][0])==query }
+  filter(range(0,len(selected)),matches)
+}
+
+fn validatedTable(headers: List[String],rows: List[List[String]]) -> Projection { selectColumns(headers,rows,headers) }
+fn columnValues(headers: List[String],rows: List[List[String]],name: String) -> List[String] {
+  for row in selectColumns(headers,rows,[name]).rows { row[0] }
+}
+type CellCount = Record{cell: String,count: Int}
+
+export fn tableShape(headers: List[String],rows: List[List[String]]) -> Record{columns: Int,rows: Int} {
+  let tab=validatedTable(headers,rows)
+  record{columns:len(tab.header),rows:len(tab.rows)}
+}
+export fn tableColumn(headers: List[String],rows: List[List[String]],name: String) -> List[String] { columnValues(headers,rows,name) }
+export fn tableCell(headers: List[String],rows: List[List[String]],name: String,row: Int) -> Option[String] {
+  require(!(row < 0),"row index cannot be negative")
+  let values=columnValues(headers,rows,name)
+  if row<len(values) { some(values[row]) } else { none(String) }
+}
+export fn filterTableRows(headers: List[String],rows: List[List[String]],name: String,needle: String) -> Projection {
+  let tab=validatedTable(headers,rows)
+  let indices=matchingRows(tab.header,tab.rows,name,needle)
+  record{header:tab.header,rows:for i in indices { tab.rows[i] }}
+}
+export fn tablePage(headers: List[String],rows: List[List[String]],offset: Int,limit: Int) -> Projection {
+  require(!(offset < 0) && offset<2049 && 0<limit && limit<513,"invalid table page")
+  let tab=validatedTable(headers,rows)
+  let n=len(tab.rows)
+  let last=if n<offset+limit { n } else { offset+limit }
+  record{header:tab.header,rows:if offset<n { slice(tab.rows,offset,last) } else { empty(List[String]) }}
+}
+export fn blankColumnRows(headers: List[String],rows: List[List[String]],name: String) -> List[Int] {
+  matchingRows(headers,rows,name,"")
+}
+export fn distinctTableValues(headers: List[String],rows: List[List[String]],name: String) -> List[String] {
+  safeLabels(columnValues(headers,rows,name))
+}
+export fn columnFrequencies(headers: List[String],rows: List[List[String]],name: String) -> List[CellCount] {
+  let values=columnValues(headers,rows,name)
+  let counts=countBy(values,labelKey)
+  for cell in safeLabels(values) { record{cell:cell,count:unwrapOr(lookup(counts,labelKey(cell)),0)} }
+}
+export fn sortTableByColumn(headers: List[String],rows: List[List[String]],name: String) -> Projection {
+  let tab=validatedTable(headers,rows)
+  let values=columnValues(tab.header,tab.rows,name)
+  require(len(values)<513,"table sort supports at most 512 rows")
+  fn key(i: Int) -> String { labelKey(values[i]) }
+  record{header:tab.header,rows:for i in sortBy(range(0,len(values)),key) { tab.rows[i] }}
+}
+export fn spreadsheetTableCSV(headers: List[String],rows: List[List[String]]) -> String {
+  let tab=validatedTable(headers,rows)
+  require(len(tab.rows)<513,"spreadsheet export supports at most 512 rows")
+  fn line(i: Int) -> List[String] { if i==0 { tab.header } else { tab.rows[i-1] } }
+  csvEncodeSpreadsheet(for i in range(0,len(tab.rows)+1) { line(i) })
+}
+
+export fn renameTableColumn(headers: List[String],rows: List[List[String]],name: String,replacement: String) -> Projection {
+  let tab=validatedTable(headers,rows)
+  let wanted=labelKey(name)
+  fn matches(h: String)->Bool {labelKey(h)==wanted}
+  require(isSome(find(tab.header,matches)),"unknown column name")
+  fn rename(h: String)->String {if matches(h) {replacement}else{h}}
+  validatedTable(for h in tab.header {rename(h)},tab.rows)
+}
+export fn appendTableRows(headers: List[String],existing: List[List[String]],added: List[List[String]]) -> Projection {
+  require(len(existing)+len(added)<513,"combined table exceeds 512 rows")
+  fn allRows(x: List[List[String]])->List[List[String]] {x}
+  validatedTable(headers,flatMap([existing,added],allRows))
+}
+export fn tablePageCount(headers: List[String],rows: List[List[String]],size: Int) -> Int {
+  require(0<size && size<513,"invalid table page size")
+  let n=tableShape(headers,rows).rows
+  (n+size-1)/size
+}
+
+export fn dropTableColumns(headers: List[String],rows: List[List[String]],dropped: List[String]) -> Projection {
+  let tab=validatedTable(headers,rows)
+  require(len(dropped)<129,"too many columns to remove")
+  let excluded=safeLabels(dropped)
+  require(len(excluded)==len(dropped),"invalid columns to remove")
+  let names=countBy(tab.header,labelKey)
+  fn exists(name: String)->Bool {has(names,labelKey(name))}
+  require(all(excluded,exists),"unknown column to remove")
+  let skip=countBy(excluded,labelKey)
+  fn allowed(h: String)->Bool {!has(skip,labelKey(h))}
+  let keep=filter(tab.header,allowed)
+  require(0<len(keep),"cannot remove every column")
+  selectColumns(tab.header,tab.rows,keep)
+}
+
+fn integerTableColumn(headers: List[String],rows: List[List[String]],name: String)->List[Int] {
+  require(len(rows)<257,"integer table operations support 256 rows")
+  let values=columnValues(headers,rows,name)
+  fn number(s: String)->Int {
+    let n=tryParseInt(trim(s))
+    require(isSome(n),"non-integer table cell")
+    unwrapOr(n,0)
+  }
+  for s in values {number(s)}
+}
+export fn integerColumnTotal(headers: List[String],rows: List[List[String]],name: String)->Int { sum(integerTableColumn(headers,rows,name)) }
+export fn tableRowsInIntRange(headers: List[String],rows: List[List[String]],name: String,minimum: Int,maximum: Int)->Projection {
+  require(!(maximum<minimum),"invalid table integer range")
+  let tab=validatedTable(headers,rows)
+  let values=integerTableColumn(tab.header,tab.rows,name)
+  fn allowed(i: Int)->Bool {!(values[i]<minimum) && !(maximum<values[i])}
+  record{header:tab.header,rows:for i in filter(range(0,len(values)),allowed) {tab.rows[i]}}
+}

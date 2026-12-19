@@ -1,0 +1,19 @@
+type Quota = Record{id: String,used: Int,cap: Int}
+fn unitsOK(x: Int)->Bool {!(x<0) && x<1000000001}
+fn quotaOK(q: Quota)->Bool {q.id!="" && isPrintable(q.id) && textLength(q.id)<65 && unitsOK(q.used) && unitsOK(q.cap)}
+fn quotaId(q: Quota)->String {q.id}
+export fn quotaStatus(used: Int,cap: Int)->Record{remaining: Int,excess: Int} {
+  require(unitsOK(used) && unitsOK(cap),"invalid quota")
+  if used<cap {record{remaining:cap-used,excess:0}}else{record{remaining:0,excess:used-cap}}
+}
+export fn overQuota(rows: List[Quota])->List[String] {
+  require(len(rows)<129 && all(rows,quotaOK) && len(distinctBy(rows,quotaId))==len(rows),"invalid or duplicate quota")
+  fn over(q: Quota)->Bool {q.cap<q.used}
+  for q in filter(rows,over) {q.id}
+}
+export fn evenQuota(total: Int,count: Int)->List[Int] {
+  require(unitsOK(total) && 0<count && count<129,"invalid quota split")
+  let base=total/count
+  let extra=floorMod(total,count)
+  for i in range(0,count) {base+(if i<extra {1}else{0})}
+}
