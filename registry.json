@@ -642,6 +642,36 @@
       "sha256": "61b1d75d89862cba3e32f562db954a63d3ad1ce7eba857a5e4291082c5b90073",
       "default": false,
       "requires": ""
+    },
+    {
+      "reference": "integritykit@1.0.0",
+      "sha256": "722a60fbde02c41ca26fe006a86d97971d71e4156f52f0d8780847b67dd1c690",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "configaudit@1.0.0",
+      "sha256": "9c17fc5da56b7dce43069cc9b3809b858436fc4fe2ca4b1cbb1830044e14aa4c",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "botkit@1.6.0",
+      "sha256": "aab223eb36539618969c4efb95d5e297bc3aab7c7710518c01e8696f8be366b7",
+      "default": false,
+      "requires": "textkit@1.2.0"
+    },
+    {
+      "reference": "dataquality@1.3.0",
+      "sha256": "149acc0d2c0cb1d1777ad9a2e0b24890f80f129eca5df867ca6f96731bf395ba",
+      "default": false,
+      "requires": "textkit@1.3.0"
+    },
+    {
+      "reference": "tablekit@1.4.0",
+      "sha256": "09835c46cf40ada09953beb30c89cbf607097058646fee686c5c804b0eb32dc9",
+      "default": false,
+      "requires": "textkit@1.3.0"
     }
   ]
 }

@@ -1,0 +1,22 @@
+type DigestRow = Record{id: String,digest: String}
+export fn validSha256Digest(digest: String) -> Bool {
+  fn hexChar(c: String) -> Bool { contains("0123456789abcdef",c) }
+  textLength(digest)==64 && all(split(lower(digest),""),hexChar)
+}
+export fn verifyTextDigest(content: String,expected: String) -> Bool {
+  require(validSha256Digest(expected),"invalid expected SHA-256 digest")
+  sha256Text(content)==lower(expected)
+}
+fn integrityId(row: DigestRow) -> String {row.id}
+fn digestRowOK(row: DigestRow) -> Bool {
+  row.id!="" && trim(row.id)==row.id && textLength(row.id)<65 && isPrintable(row.id) && validSha256Digest(row.digest)
+}
+export fn mismatchingDigests(expected: List[DigestRow],observed: List[DigestRow]) -> List[String] {
+  require(len(expected)<65 && len(observed)<65 && all(expected,digestRowOK) && all(observed,digestRowOK),"invalid digest rows")
+  require(len(distinctBy(expected,integrityId))==len(expected) && len(distinctBy(observed,integrityId))==len(observed),"duplicate digest ID")
+  fn changed(row: DigestRow)->Bool {
+    fn equalEntry(x: DigestRow)->Bool {x.id==row.id && lower(x.digest)==lower(row.digest)}
+    !isSome(find(observed,equalEntry))
+  }
+  for row in filter(expected,changed) {row.id}
+}

@@ -1,0 +1,209 @@
+import {labelKey, uniqueLabels} from "pkg:textkit@1.2.0"
+
+type Command = Record{name: String, args: List[String]}
+
+export fn parseCommand(message: String, prefix: String) -> Option[Command] {
+  require(prefix != "" && trim(prefix) == prefix && isPrintable(prefix), "prefix must be printable and nonempty")
+  let clean = trim(message)
+  if !startsWith(clean, prefix) { none(Command) }
+  else {
+    let parts = split(clean, prefix)
+    # Rejoin the rest so a literal prefix in an argument is preserved.
+    let payload = join(slice(parts, 1, len(parts)), prefix)
+    fn present(value: String) -> Bool { value != "" }
+    let tokens = filter(split(replaceText(payload, "\t", " "), " "), present)
+    if len(tokens) == 0 { none(Command) }
+    else { some(record{name: labelKey(tokens[0]), args: slice(tokens, 1, len(tokens))}) }
+  }
+}
+
+export fn suggestCommands(query: String, names: List[String], cap: Int) -> List[String] {
+  require(!(cap < 0), "suggestion cap cannot be negative")
+  let key = labelKey(query)
+  fn matches(name: String) -> Bool { startsWith(labelKey(name), key) }
+  let found = filter(uniqueLabels(names), matches)
+  slice(found, 0, if cap < len(found) { cap } else { len(found) })
+}
+
+type Choice = Record{name: String, value: String}
+
+export fn discordAutocomplete(query: String, candidates: List[Choice]) -> String {
+  let prefix = labelKey(query)
+  fn eligible(c: Choice) -> Bool {
+    trim(c.name) != "" && c.value != "" && textLength(c.name) < 101 &&
+      textLength(c.value) < 101 && isPrintable(c.name) && isPrintable(c.value) &&
+      startsWith(labelKey(c.name), prefix)
+  }
+  fn choiceValue(c: Choice) -> String { c.value }
+  let selected = distinctBy(filter(candidates, eligible), choiceValue)
+  let count = if 25 < len(selected) { 25 } else { len(selected) }
+  jsonEncodeCanonical(record{type: 8, data: record{choices: slice(selected, 0, count)}})
+}
+
+export fn discordReply(content: String, privateReply: Bool) -> String {
+  require(trim(content) != "" && textLength(content) < 2001, "Discord message content must be 1..2000 characters")
+  jsonEncodeCanonical(record{type: 4, data: record{content: content, flags: if privateReply { 64 } else { 0 },
+    allowed_mentions: record{parse: empty(String)}}})
+}
+
+export fn discordDefer(privateReply: Bool) -> String {
+  jsonEncodeCanonical(record{type: 5, data: record{flags: if privateReply { 64 } else { 0 }}})
+}
+
+export fn discordRetryDelayMs(nowMs: Int, retryAfter: String) -> Int {
+  let nanos = parseFixed(retryAfter, 9)
+  require(!(nanos < 0), "negative retry delay")
+  let delay = nanos / 1000000 + (if floorMod(nanos, 1000000) == 0 { 0 } else { 1 })
+  require(!(nowMs < 0) && !(delay < 0), "negative retry delay or clock")
+  # Returns an absolute time; the adapter owns queue, routing and transport.
+  nowMs + delay
+}
+
+# No I/O: a queue can use this to stop rather than retry before the server allows.
+export fn discordRetryWithin(nowMs: Int, retryAfter: String, expiresAtMs: Int) -> Option[Int] {
+  require(!(expiresAtMs < nowMs), "retry deadline is in the past")
+  let earliest = discordRetryDelayMs(nowMs, retryAfter)
+  if expiresAtMs < earliest { none(Int) } else { some(earliest) }
+}
+
+type Button = Record{type: Int, style: Int, label: String, custom_id: String}
+type TextInput = Record{id: String, label: String, max_length: Int}
+
+export fn discordButton(id: String, label: String, style: Int) -> Button {
+  require(id != "" && textLength(id) < 101 && isPrintable(id), "invalid Discord button ID")
+  require(trim(label) != "" && textLength(label) < 81 && isPrintable(label), "invalid Discord button label")
+  require(0 < style && style < 5, "invalid Discord button style")
+  record{type: 2, style: style, label: label, custom_id: id}
+}
+
+export fn discordPanel(content: String, privateReply: Bool, buttons: List[Button]) -> String {
+  require(trim(content) != "" && textLength(content) < 2001, "invalid Discord message")
+  require(0 < len(buttons) && len(buttons) < 6, "a row needs 1..5 buttons")
+  fn buttonID(b: Button) -> String { b.custom_id }
+  require(len(distinctBy(buttons, buttonID)) == len(buttons), "duplicate button ID")
+  jsonEncodeCanonical(record{type: 4, data: record{content: content, flags: if privateReply { 64 } else { 0 },
+    allowed_mentions: record{parse: empty(String)}, components: [record{type: 1, components: buttons}]}})
+}
+
+export fn discordTextInput(id: String, label: String, limit: Int) -> TextInput {
+  require(id != "" && textLength(id) < 101 && isPrintable(id), "invalid Discord field ID")
+  require(trim(label) != "" && textLength(label) < 46 && isPrintable(label), "invalid Discord field label")
+  require(0 < limit && limit < 401, "a field limit must be 1..400")
+  record{id: id, label: label, max_length: limit}
+}
+
+export fn discordModal(id: String, title: String, fields: List[TextInput]) -> String {
+  require(id != "" && textLength(id) < 101 && isPrintable(id), "invalid Discord modal ID")
+  require(trim(title) != "" && textLength(title) < 46 && isPrintable(title), "invalid Discord modal title")
+  require(0 < len(fields) && len(fields) < 6, "a modal needs 1..5 fields")
+  fn fieldID(field: TextInput) -> String { field.id }
+  require(len(distinctBy(fields, fieldID)) == len(fields), "duplicate field ID")
+  fn asLabel(field: TextInput) -> Record{type: Int, label: String, component: Record{type: Int, custom_id: String, style: Int, max_length: Int, required: Bool}} {
+    record{type: 18, label: field.label, component: record{type: 4, custom_id: field.id, style: 1, max_length: field.max_length, required: true}}
+  }
+  jsonEncodeCanonical(record{type: 9, data: record{custom_id: id, title: title, components: for field in fields { asLabel(field) }}})
+}
+
+export fn hasStaffRole(memberRoles: List[String], allowedRoles: List[String]) -> Bool {
+  fn identity(value: String) -> String { value }
+  let roleIndex = countBy(allowedRoles, identity)
+  fn allowed(id: String) -> Bool { id != "" && has(roleIndex, id) }
+  0 < len(filter(memberRoles, allowed))
+}
+
+export fn renderBotMessage(template: String, key: String, value: String) -> String {
+  require(key != "" && textLength(key) < 33 && isPrintable(key), "invalid message variable")
+  let output = replaceText(template, "{" + key + "}", value)
+  require(trim(output) != "" && textLength(output) < 2001, "rendered Discord message must be 1..2000 characters")
+  output
+}
+
+type CommandAlias = Record{alias: String, target: String}
+export fn resolveAlias(input: String, aliases: List[CommandAlias]) -> Option[String] {
+  fn key(entry: CommandAlias) -> String { labelKey(entry.alias) }
+  fn valid(entry: CommandAlias) -> Bool {
+    let a = key(entry)
+    let target = labelKey(entry.target)
+    a!="" && target!="" && textLength(a)<65 && textLength(target)<65 &&
+      isPrintable(a) && isPrintable(target) && len(split(a," "))==1 && len(split(target," "))==1
+  }
+  require(len(aliases)<257 && all(aliases,valid), "invalid command alias")
+  require(len(distinctBy(aliases,key))==len(aliases), "duplicate normalized command alias")
+  fn matches(entry: CommandAlias) -> Bool { key(entry)==labelKey(input) }
+  let found=filter(aliases,matches)
+  if len(found)==0 { none(String) } else { some(labelKey(found[0].target)) }
+}
+
+export fn commandArgument(tokensIn: List[String],index: Int) -> Option[String] {
+  require(!(index < 0),"argument index cannot be negative")
+  if index < len(tokensIn) { some(tokensIn[index]) } else { none(String) }
+}
+export fn argumentCountMatches(tokensIn: List[String],minimum: Int,maximum: Int) -> Bool {
+  require(!(minimum < 0) && !(maximum < minimum) && maximum < 257,"invalid argument count bounds")
+  !(len(tokensIn) < minimum) && !(maximum < len(tokensIn))
+}
+export fn commandUsage(prefix: String,command: String,arguments: List[String]) -> String {
+  require(trim(prefix)==prefix && prefix!="" && isPrintable(prefix),"invalid command prefix")
+  require(trim(command)==command && command!="" && isPrintable(command) && len(split(command," "))==1,"invalid command name")
+  fn valid(arg: String) -> Bool { trim(arg)==arg && arg!="" && isPrintable(arg) && textLength(arg)<65 }
+  require(len(arguments)<17 && all(arguments,valid),"invalid usage placeholders")
+  if len(arguments)==0 { prefix+command } else { prefix+command+" "+join(arguments," ") }
+}
+export fn argumentsAfterFlag(tokensIn: List[String],flag: String) -> Option[String] {
+  require(startsWith(flag,"--") && 2<textLength(flag) && trim(flag)==flag && isPrintable(flag),"invalid flag")
+  fn matches(i: Int) -> Bool { tokensIn[i]==flag }
+  let positions=filter(range(0,len(tokensIn)),matches)
+  require(len(positions)<2,"duplicate flag")
+  if len(positions)==0 { none(String) }
+  else {
+    let candidate=unwrapOr(commandArgument(tokensIn,positions[0]+1),"")
+    if candidate=="" || startsWith(candidate,"--") { none(String) } else { some(candidate) }
+  }
+}
+export fn commandRoute(name: String,registered: List[String],aliases: List[CommandAlias]) -> Option[String] {
+  let candidate=unwrapOr(resolveAlias(name,aliases),labelKey(name))
+  fn key(value: String) -> String { labelKey(value) }
+  let ids=countBy(registered,key)
+  if candidate!="" && has(ids,candidate) { some(candidate) } else { none(String) }
+}
+export fn cooldownRemaining(nowMs: Int,lastMs: Int,cooldownMs: Int) -> Int {
+  require(!(lastMs < 0) && !(nowMs < lastMs) && !(cooldownMs < 0) && cooldownMs < 86400001,"invalid cooldown clock")
+  let elapsed=nowMs-lastMs
+  if elapsed < cooldownMs { cooldownMs-elapsed } else { 0 }
+}
+export fn burstSlots(nowMs: Int,windowMs: Int,limit: Int,events: List[Int]) -> Int {
+  require(!(nowMs < 0) && 0<windowMs && windowMs<86400001 && 0<limit && limit<257 && len(events)<1025,"invalid burst window")
+  fn valid(event: Int) -> Bool { !(event < 0) && !(nowMs < event) }
+  require(all(events,valid),"invalid event timestamp")
+  fn active(event: Int) -> Bool { nowMs-event < windowMs }
+  let used=len(filter(events,active))
+  if used < limit { limit-used } else { 0 }
+}
+export fn commandPage(commands: List[String],query: String,page: Int,size: Int) -> List[String] {
+  require(!(page < 0) && page < 4097 && 0 < size && size < 26 && len(commands)<4097,"invalid command page")
+  let found=suggestCommands(query,commands,len(commands))
+  let begin=page*size
+  let finish=if len(found) < begin+size { len(found) } else { begin+size }
+  if len(found) < begin { empty(String) } else { slice(found,begin,finish) }
+}
+export fn unnamedArguments(tokensIn: List[String]) -> List[String] {
+  require(len(tokensIn)<257,"too many command arguments")
+  fn positional(i: Int) -> Bool {
+    !startsWith(tokensIn[i],"--") && (if i==0 { true } else { !(startsWith(tokensIn[i-1],"--") && 2<textLength(tokensIn[i-1])) })
+  }
+  for i in filter(range(0,len(tokensIn)),positional) { tokensIn[i] }
+}
+export fn retryBudget(nowMs: Int,retryAfter: String,deadlineMs: Int,attempts: Int,maximum: Int) -> Option[Int] {
+  require(!(attempts < 0) && 0 < maximum && maximum < 65 && !(deadlineMs < nowMs),"invalid retry budget")
+  if attempts < maximum { discordRetryWithin(nowMs,retryAfter,deadlineMs) } else { none(Int) }
+}
+
+type LogField = Record{key: String,value: String}
+fn botLogKey(f: LogField)->String {labelKey(f.key)}
+export fn redactBotLogFields(fields: List[LogField],sensitive: List[String]) -> List[LogField] {
+  require(len(fields)<129 && len(sensitive)<129,"too many log fields")
+  let maskedKeys=countBy(sensitive,labelKey)
+  fn fieldOK(f: LogField)->Bool {botLogKey(f)!="" && isPrintable(f.key) && textLength(f.key)<65}
+  require(all(fields,fieldOK) && len(distinctBy(fields,botLogKey))==len(fields),"invalid or duplicate log field")
+  for f in fields {record{key:f.key,value:if has(maskedKeys,botLogKey(f)) {"[REDACTED]"}else{f.value}}}
+}

@@ -1,0 +1,13 @@
+type Controls = Record{tls: Bool,mfa: Bool,backups: Bool,auditLogs: Bool,leastPrivilege: Bool}
+export fn missingControls(c: Controls) -> List[String] {
+  let checks=[record{id:"tls",enabled:c.tls},record{id:"mfa",enabled:c.mfa},
+    record{id:"backups",enabled:c.backups},record{id:"audit-logs",enabled:c.auditLogs},
+    record{id:"least-privilege",enabled:c.leastPrivilege}]
+  fn missing(x: Record{id: String,enabled: Bool})->Bool {!x.enabled}
+  for x in filter(checks,missing) {x.id}
+}
+export fn controlsCoverageBps(c: Controls) -> Int { (5-len(missingControls(c)))*2000 }
+export fn staleBackup(lastBackupDays: Int,maximumDays: Int) -> Bool {
+  require(!(lastBackupDays<0) && lastBackupDays<36501 && 0<maximumDays && maximumDays<36501,"invalid backup age")
+  maximumDays<lastBackupDays
+}
