@@ -1,0 +1,7 @@
+import {blankValueIndices,nonPrintableIndices,unknownCategoryIndices,missingDictionaryKeys,inconsistentCaseRows,overlengthRows,numericOutlierRows,nonIntegerRows,widthSummary,completenessBps} from "pkg:dataquality@1.2.0"
+
+let values=[" Nia "," ","NIA","Zoe"]
+require(blankValueIndices(values)[0]==1 && nonPrintableIndices(["ok","x\t"])[0]==1 && unknownCategoryIndices(values,["nia"])[1]==3,"missing and categories")
+require(missingDictionaryKeys(["a","b"],[" A "])[0]=="b" && inconsistentCaseRows(values)[0]==2 && overlengthRows(["👩‍💻","ab"],1)[0]==1,"label audit")
+require(numericOutlierRows([0,5,10],1,9)[1]==2 && nonIntegerRows(["-1","12.5"])[0]==1 && !widthSummary([["a"],["a","b"]]).uniform && unwrapOr(completenessBps(values),0)==7500,"limits and completeness")
+print("OK")

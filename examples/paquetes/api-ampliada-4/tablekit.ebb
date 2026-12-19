@@ -1,0 +1,9 @@
+import {tableShape,tableColumn,tableCell,filterTableRows,tablePage,blankColumnRows,distinctTableValues,columnFrequencies,sortTableByColumn,spreadsheetTableCSV} from "pkg:tablekit@1.2.0"
+
+let header=["Name","State"]
+let rows=[["Cam"," Yes "],["Ada",""],["Ben","YES"]]
+require(tableShape(header,rows).columns==2 && tableColumn(header,rows,"NAME")[1]=="Ada" && unwrapOr(tableCell(header,rows,"state",1),"?")=="","shape and values")
+require(filterTableRows(header,rows,"state","yes").rows[1][0]=="Ben" && tablePage(header,rows,1,1).rows[0][0]=="Ada" && blankColumnRows(header,rows,"state")[0]==1,"selection")
+require(distinctTableValues(header,rows,"state")[0]=="Yes" && columnFrequencies(header,rows,"state")[0].count==2 && sortTableByColumn(header,rows,"name").rows[0][0]=="Ada","summary")
+require(contains(spreadsheetTableCSV(header,[["=1+1","ok"]]),"'=1+1"),"spreadsheet-safe csv")
+print("OK")

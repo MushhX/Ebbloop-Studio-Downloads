@@ -1,0 +1,8 @@
+import {sameLabel,firstLabelPosition,labelFrequency,frequentLabels,labelSubstring,excludeLabels,sharedLabels,truncateLabel,fitLabel,sortedLabels} from "pkg:textkit@1.5.0"
+
+let names=["Nia"," ANA ","ana","Rana","Zoe"]
+require(sameLabel("CAFÉ","Café") && unwrapOr(firstLabelPosition("ana",names),0)==1,"Unicode")
+require(labelFrequency(names)[1].count==2 && frequentLabels(names,2)[0].label=="ANA","counts")
+require(labelSubstring("ana",names,2)[1]=="Rana" && excludeLabels(names,[" NIA "])[0]=="ANA" && sharedLabels(names,["zoe","ANA"])[1]=="Zoe","search")
+require(truncateLabel(" 👩‍💻AB ",1)=="👩‍💻" && fitLabel("ABCDE",3,"…")=="AB…" && sortedLabels(names)[0]=="ANA","graphemes and sort")
+print("OK")

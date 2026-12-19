@@ -1,0 +1,7 @@
+import {meanInt,medianRounded,quartileNearest,seriesRange,cumulativeSums,adjacentChanges,movingMeans,trimmedMean,countInBand,clampSeries} from "pkg:statskit@1.2.0"
+
+let series=[4,2,8,6]
+require(unwrapOr(meanInt([-4,-3]),0)==-4 && unwrapOr(medianRounded(series),0)==5 && unwrapOr(quartileNearest(series).q3,0)==6 && unwrapOr(seriesRange(series),0)==6,"centers and spread")
+require(cumulativeSums(series)[2]==14 && adjacentChanges(series)[0]==-2 && movingMeans(series,2)[1]==5,"differences and windows")
+require(unwrapOr(trimmedMean([0,10,20,100],1),0)==15 && countInBand(series,2,4)==2 && clampSeries(series,3,7)[2]==7,"robust metrics")
+print("OK")

@@ -1,0 +1,8 @@
+import {specificityMilli,negativePredictiveMilli,balancedAccuracyMilli,prevalenceMilli,predictionAgreementMilli,jaccardMilli,meanAbsoluteError,meanSquaredError,predictionBias,brierMilli} from "pkg:modelmetrics@1.5.0"
+
+let expected=[true,true,false,false]
+let predicted=[true,false,true,false]
+require(unwrapOr(specificityMilli(expected,predicted),0)==500 && unwrapOr(negativePredictiveMilli(expected,predicted),0)==500 && unwrapOr(balancedAccuracyMilli(expected,predicted),0)==500,"balanced classification")
+require(unwrapOr(prevalenceMilli(expected),0)==500 && unwrapOr(predictionAgreementMilli(expected,predicted),0)==500 && unwrapOr(jaccardMilli(expected,predicted),0)==333,"similarity")
+require(unwrapOr(meanAbsoluteError([0,10],[3,9]),0)==2 && unwrapOr(meanSquaredError([0,10],[3,9]),0)==5 && unwrapOr(predictionBias([0,10],[3,9]),0)==1 && unwrapOr(brierMilli([true,false],[500,500]),0)==250,"error and calibration")
+print("OK")

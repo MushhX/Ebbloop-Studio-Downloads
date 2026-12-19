@@ -6,24 +6,24 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 
 | Paquete | Versión | Qué puedes hacer |
 | --- | --- | --- |
-| textkit | 1.4.0 | Detectar duplicados normalizados, unir etiquetas limpias y sugerir etiquetas por prefijo. |
+| textkit | 1.5.0 | Etiquetas Unicode, búsqueda, conteo, agrupación y truncado por grafemas. |
 | roster | 1.5.0 | Gestionar plazas, ausencias, entradas y bajas; formar grupos y revisar la asistencia. |
 | fees | 1.4.0 | Calcular tarifas con hasta 32 tramos ordenados y un tope en unidades enteras. |
 | totals | 2.4.0 | Desglosar descuentos, tarifas, impuestos con el tipo que indiques y total. |
 | mcgrid | 1.6.0 | Calcular distancias, intersecciones, dimensiones, traslados y límites de regiones. |
-| modelmetrics | 1.4.0 | Comparar varios umbrales de 0 a 1000 con precisión, recuperación y F1; localizar errores. |
+| modelmetrics | 1.5.0 | Evaluar especificidad, prevalencia, medias equilibradas, errores de regresión y calibración. |
 | mcpack | 1.4.0 | Comparar versiones, validar manifiestos, detectar UUID repetidos y preparar referencias de mundos. |
 | roundkit | 1.5.0 | Gestionar incorporaciones, estados en lote, eliminaciones y consultas de asistencia. |
 | scenekit | 1.5.0 | Consultar marcadores, medir pistas, mover escenas y detectar solapes o huecos. |
 | scorekit | 1.3.0 | Gestionar puntuaciones, clasificaciones densas, cortes, empates y evolución. |
 | timekit | 1.2.0 | Calcular fotogramas a velocidad entera o fraccionaria, como 30000/1001. |
 | inventorykit | 1.2.0 | Planear reposiciones, valorar existencias y calcular compras en cajas completas. |
-| statskit | 1.1.0 | Resumir series, calcular percentiles y contar muestras por intervalos discretos con desbordes. |
-| dataquality | 1.1.0 | Detectar duplicados normalizados, filas irregulares y celdas obligatorias que faltan. |
+| statskit | 1.2.0 | Media y cuantiles, rangos, acumulados, diferencias y medias móviles en enteros. |
+| dataquality | 1.2.0 | Localizar ausencias, claves desconocidas, categorías inválidas y filas fuera de esquema. |
 | bracketkit | 1.2.0 | Avanzar cuadros de torneo, comprobar resultados y mostrar cruces o pases automáticos. |
 | tilekit | 1.2.0 | Analizar mapas de casillas, medir rutas y transformar tableros transitables. |
 | splitkit | 1.0.0 | Repartir unidades enteras por pesos sin perder el total; los empates conservan el orden. |
-| tablekit | 1.1.0 | Proyectar columnas y localizar filas por su texto normalizado. |
+| tablekit | 1.2.0 | Seleccionar y filtrar filas, auditar columnas y exportar CSV apto para hojas de cálculo. |
 | botkit | 1.5.0 | Validar argumentos, planificar límites locales y preparar respuestas, alias y formularios. |
 | schedulekit | 1.1.0 | Validar, fusionar y recortar horarios, medir ocupación y listar huecos o reservas. |
 | votekit | 1.1.0 | Calcular participación, mayorías, desempates, segunda vuelta y resultados por opción. |
@@ -81,3 +81,8 @@ Ejemplo de repartos y tablas: [tablas y facturas](../examples/paquetes/tablas-y-
 - [API de scorekit](../examples/paquetes/api-ampliada-3/scorekit.ebb).
 - [API de tilekit](../examples/paquetes/api-ampliada-3/tilekit.ebb).
 - [API de votekit](../examples/paquetes/api-ampliada-3/votekit.ebb).
+- [API de dataquality](../examples/paquetes/api-ampliada-4/dataquality.ebb).
+- [API de modelmetrics](../examples/paquetes/api-ampliada-4/modelmetrics.ebb).
+- [API de statskit](../examples/paquetes/api-ampliada-4/statskit.ebb).
+- [API de tablekit](../examples/paquetes/api-ampliada-4/tablekit.ebb).
+- [API de textkit](../examples/paquetes/api-ampliada-4/textkit.ebb).
