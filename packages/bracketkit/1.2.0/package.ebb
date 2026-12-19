@@ -1,0 +1,101 @@
+# Single-elimination opening round. Input order is seeding order.
+type Match = Record{slot: Int, first: String, second: Option[String]}
+
+export fn seededOpening(players: List[String]) -> List[Match] {
+  fn valid(id: String) -> Bool { id != "" && trim(id) == id && isPrintable(id) && textLength(id) < 65 }
+  require(1 < len(players) && len(players) < 257 && all(players, valid), "expect 2..256 valid players")
+  require(len(uniqueList(players)) == len(players), "duplicate seeded player")
+  let n = len(players)
+  # Pad to the next power of two using a bounded list.
+  fn enough(size: Int) -> Bool { !(size < n) }
+  let field = filter([2,4,8,16,32,64,128,256], enough)[0]
+  fn pair(i: Int) -> Match {
+    let second = field - i - 1
+    record{slot: i + 1, first: players[i], second: if second < n { some(players[second]) } else { none(String) }}
+  }
+  for i in range(0, field / 2) { pair(i) }
+}
+
+export fn openingByes(players: List[String]) -> List[String] {
+  fn bye(m: Match) -> Bool { unwrapOr(m.second, "") == "" }
+  let matches = filter(seededOpening(players), bye)
+  for m in matches { m.first }
+}
+
+export fn matchWinner(matchup: Match, claimed: String) -> String {
+  let opponent = unwrapOr(matchup.second,"")
+  require(0 < matchup.slot && matchup.first != "" && matchup.first != opponent, "invalid match")
+  require(claimed != "" && (claimed == matchup.first || claimed == opponent), "winner must belong to match")
+  claimed
+}
+
+type ResultRow = Record{slot: Int,winner: String}
+fn slotKey(m: Match) -> String { toText(m.slot) }
+fn saneMatches(matches: List[Match]) -> List[Match] {
+  fn valid(m: Match) -> Bool { 0<m.slot && m.slot<257 && m.first!="" && isPrintable(m.first) &&
+    (if isSome(m.second) { let other=unwrapOr(m.second,""); other!="" && other!=m.first && isPrintable(other) } else { true }) }
+  require(len(matches)<129 && all(matches,valid),"invalid bracket match")
+  require(len(matches)==len(distinctBy(matches,slotKey)),"duplicate match slot")
+  matches
+}
+export fn seededFieldSize(players: List[String]) -> Int { 2*len(seededOpening(players)) }
+export fn bracketRoundCount(players: List[String]) -> Int {
+  let size=seededFieldSize(players)
+  fn atMostSize(n: Int) -> Bool { !(size < n) }
+  len(filter([2,4,8,16,32,64,128,256],atMostSize))
+}
+export fn playableMatches(matches: List[Match]) -> List[Match] {
+  fn hasOpponent(m: Match) -> Bool { isSome(m.second) }
+  filter(saneMatches(matches),hasOpponent)
+}
+export fn matchAtSlot(matches: List[Match],slot: Int) -> Option[Match] {
+  fn same(m: Match) -> Bool { m.slot==slot }
+  let found=filter(saneMatches(matches),same)
+  if len(found)==0 { none(Match) } else { some(found[0]) }
+}
+export fn automaticResults(matches: List[Match]) -> List[ResultRow] {
+  fn bye(m: Match) -> Bool { !isSome(m.second) }
+  for m in filter(saneMatches(matches),bye) { record{slot:m.slot,winner:m.first} }
+}
+export fn bracketOpponent(m: Match,player: String) -> Option[String] {
+  let checked=saneMatches([m])[0]
+  require(player!="" && (player==checked.first || player==unwrapOr(checked.second,"")),"player is not in this match")
+  if player==checked.first { checked.second } else { some(checked.first) }
+}
+export fn bracketLoser(m: Match,winner: String) -> Option[String] {
+  bracketOpponent(m,matchWinner(m,winner))
+}
+export fn openMatchSlots(matches: List[Match],reported: List[ResultRow]) -> List[Int] {
+  let checked=saneMatches(matches)
+  fn resultSlot(r: ResultRow) -> String { toText(r.slot) }
+  require(len(reported)<129 && len(distinctBy(reported,resultSlot))==len(reported),"duplicate or oversized results")
+  fn valid(r: ResultRow) -> Bool {
+    let m=unwrapOr(matchAtSlot(checked,r.slot),record{slot:0,first:"",second:none(String)})
+    0<m.slot && r.winner!="" && (r.winner==m.first || r.winner==unwrapOr(m.second,""))
+  }
+  require(all(reported,valid),"result does not match bracket slot")
+  let slots=countBy(reported,resultSlot)
+  fn unresolved(m: Match) -> Bool { isSome(m.second) && !has(slots,slotKey(m)) }
+  for m in filter(checked,unresolved) { m.slot }
+}
+export fn advanceBracket(matches: List[Match],reported: List[ResultRow]) -> List[String] {
+  require(len(openMatchSlots(matches,reported))==0,"bracket has unresolved matches")
+  fn slotOrder(m: Match) -> Int { m.slot }
+  fn winner(m: Match) -> String {
+    fn same(r: ResultRow) -> Bool { r.slot==m.slot }
+    let results=filter(reported,same)
+    if len(results)==0 { m.first } else { results[0].winner }
+  }
+  let winners=for m in sortBy(matches,slotOrder) { winner(m) }
+  require(len(winners)==len(uniqueList(winners)),"player advances from multiple matches")
+  winners
+}
+export fn pairAdvancing(players: List[String]) -> List[Match] {
+  fn valid(s: String) -> Bool { s!="" && trim(s)==s && isPrintable(s) && textLength(s)<65 }
+  require(1<len(players) && len(players)<257 && all(players,valid) && len(players)==len(uniqueList(players)),"invalid advancing players")
+  fn make(i: Int) -> Match {
+    let j=i*2
+    record{slot:i+1,first:players[j],second:if j+1<len(players) { some(players[j+1]) } else { none(String) }}
+  }
+  for i in range(0,(len(players)+1)/2) { make(i) }
+}

@@ -1,0 +1,80 @@
+type Ballot = Record{voter: String, option: String}
+type Tally = Record{option: String, count: Int}
+
+export fn tallyBallots(options: List[String], ballots: List[Ballot]) -> List[Tally] {
+  fn valid(id: String) -> Bool { id != "" && trim(id)==id && isPrintable(id) && textLength(id)<65 }
+  require(0 < len(options) && len(options)<129 && all(options,valid), "invalid voting options")
+  require(len(uniqueList(options))==len(options), "duplicate voting option")
+  require(len(ballots)<1025, "too many ballots")
+  fn key(id: String) -> String { id }
+  let available = countBy(options,key)
+  fn validVote(b: Ballot) -> Bool { valid(b.voter) && has(available,b.option) }
+  require(all(ballots,validVote), "unknown choice or invalid voter")
+  fn voterID(b: Ballot) -> String { b.voter }
+  require(len(distinctBy(ballots,voterID))==len(ballots), "duplicate voter")
+  fn optionID(b: Ballot) -> String { b.option }
+  let votes = countBy(ballots,optionID)
+  for id in options { record{option:id,count:unwrapOr(lookup(votes,id),0)} }
+}
+
+export fn leadingOptions(options: List[String], ballots: List[Ballot]) -> List[String] {
+  let tally = tallyBallots(options,ballots)
+  fn reverseCount(row: Tally) -> Int { 0-row.count }
+  let best = sortBy(tally,reverseCount)[0].count
+  fn tied(row: Tally) -> Bool { 0 < best && row.count==best }
+  for row in filter(tally,tied) { row.option }
+}
+
+fn checkedTally(options: List[String],ballots: List[Ballot]) -> List[Tally] { tallyBallots(options,ballots) }
+fn rosterVoter(id: String) -> Bool { id!="" && trim(id)==id && isPrintable(id) && textLength(id)<65 }
+
+export fn votesForOption(options: List[String],ballots: List[Ballot],option: String) -> Option[Int] {
+  fn matches(row: Tally) -> Bool { row.option==option }
+  let found=filter(checkedTally(options,ballots),matches)
+  if len(found)==0 { none(Int) } else { some(found[0].count) }
+}
+export fn rankedTally(options: List[String],ballots: List[Ballot]) -> List[Tally] {
+  fn sortKey(row: Tally) -> Int { 0-row.count }
+  sortBy(checkedTally(options,ballots),sortKey)
+}
+export fn votingMargin(options: List[String],ballots: List[Ballot]) -> Option[Int] {
+  let ranks=rankedTally(options,ballots)
+  if len(ballots)==0 || len(ranks)<2 { none(Int) } else { some(ranks[0].count-ranks[1].count) }
+}
+export fn majorityWinner(options: List[String],ballots: List[Ballot]) -> Option[String] {
+  let ranks=rankedTally(options,ballots)
+  if len(ballots)<2*ranks[0].count { some(ranks[0].option) } else { none(String) }
+}
+export fn runoffOptions(options: List[String],ballots: List[Ballot]) -> List[String] {
+  let ranks=rankedTally(options,ballots)
+  if len(ballots)==0 || isSome(majorityWinner(options,ballots)) { empty(String) }
+  else {
+    let cutoff=if len(ranks)<2 { 0 } else { ranks[1].count }
+    fn qualifies(row: Tally) -> Bool { 0<row.count && !(row.count<cutoff) }
+    for row in filter(ranks,qualifies) { row.option }
+  }
+}
+export fn voteShareBps(options: List[String],ballots: List[Ballot],option: String) -> Option[Int] {
+  let count=unwrapOr(votesForOption(options,ballots,option),-1)
+  if count < 0 || len(ballots)==0 { none(Int) } else { some((count*10000+len(ballots)/2)/len(ballots)) }
+}
+export fn participationBps(options: List[String],ballots: List[Ballot],eligible: List[String]) -> Option[Int] {
+  let tally=checkedTally(options,ballots)
+  require(len(eligible)<1025 && all(eligible,rosterVoter) && len(eligible)==len(uniqueList(eligible)),"invalid eligible voters")
+  let voted=for b in ballots { b.voter }
+  require(len(diffList(voted,eligible))==0,"ballot from ineligible voter")
+  if len(eligible)==0 { none(Int) } else { some((len(voted)*10000+len(eligible)/2)/len(eligible)) }
+}
+export fn absentVoters(options: List[String],ballots: List[Ballot],eligible: List[String]) -> List[String] {
+  let turnout=participationBps(options,ballots,eligible)
+  diffList(eligible,for b in ballots { b.voter })
+}
+export fn quorumMet(options: List[String],ballots: List[Ballot],eligible: List[String],requiredBps: Int) -> Bool {
+  require(!(requiredBps < 0) && requiredBps<10001,"quorum must be 0..10000")
+  let turnout=participationBps(options,ballots,eligible)
+  isSome(turnout) && !(len(ballots)*10000 < requiredBps*len(eligible))
+}
+export fn hasVoted(options: List[String],ballots: List[Ballot],who: String) -> Bool {
+  let tally=checkedTally(options,ballots)
+  len(intersectList(for b in ballots { b.voter },[who]))==1
+}

@@ -1,0 +1,128 @@
+import {uniqueLabels, labelKey} from "pkg:textkit@1.4.0"
+
+type RosterPlan = Record{confirmed: List[String], waiting: List[String]}
+
+export fn planRoster(labels: List[String], capacity: Int) -> RosterPlan {
+  require(!(capacity < 0), "capacity cannot be negative")
+  let cleaned = uniqueLabels(labels)
+  let cutoff = if capacity < len(cleaned) { capacity } else { len(cleaned) }
+  record{confirmed: slice(cleaned, 0, cutoff), waiting: slice(cleaned, cutoff, len(cleaned))}
+}
+
+export fn rosterGroups(labels: List[String], groupSize: Int) -> List[List[String]] {
+  require(0 < groupSize, "group size must be positive")
+  chunk(uniqueLabels(labels), groupSize)
+}
+
+export fn promoteWaiting(labels: List[String], capacity: Int, withdrawn: List[String]) -> RosterPlan {
+  let uniqueWithdrawals = uniqueLabels(withdrawn)
+  let withdrawnKeys = countBy(uniqueWithdrawals, labelKey)
+  fn stillIn(label: String) -> Bool { !has(withdrawnKeys, labelKey(label)) }
+  planRoster(filter(labels, stillIn), capacity)
+}
+
+export fn boundedRoster(labels: List[String], capacity: Int, waitingCapacity: Int) -> Record{confirmed: List[String], waiting: List[String], overflow: List[String]} {
+  require(!(waitingCapacity < 0), "waiting capacity cannot be negative")
+  let planned = planRoster(labels, capacity)
+  let take = if waitingCapacity < len(planned.waiting) { waitingCapacity } else { len(planned.waiting) }
+  record{confirmed: planned.confirmed, waiting: slice(planned.waiting, 0, take),
+    overflow: slice(planned.waiting, take, len(planned.waiting))}
+}
+
+export fn rosterPosition(labels: List[String], capacity: Int, label: String) -> Record{status: String, position: Option[Int]} {
+  let planned = planRoster(labels, capacity)
+  let wanted = labelKey(label)
+  fn matches(i: Int) -> Bool { labelKey(planned.waiting[i]) == wanted }
+  let waiting = filter(range(0, len(planned.waiting)), matches)
+  let confirmed = countBy(planned.confirmed, labelKey)
+  if has(confirmed, wanted) { record{status: "confirmed", position: none(Int)} }
+  else {
+    if len(waiting) == 1 { record{status: "waiting", position: some(waiting[0] + 1)} }
+    else { record{status: "unlisted", position: none(Int)} }
+  }
+}
+
+# Membership changes use normalized identity and preserve display order.
+export fn rosterDelta(original: List[String], updated: List[String]) -> Record{joined: List[String], left: List[String], retained: List[String]} {
+  let prev = uniqueLabels(original)
+  let next = uniqueLabels(updated)
+  let before = countBy(prev,labelKey)
+  let after = countBy(next,labelKey)
+  fn entering(label: String) -> Bool { !has(before,labelKey(label)) }
+  fn leaving(label: String) -> Bool { !has(after,labelKey(label)) }
+  fn kept(label: String) -> Bool { has(before,labelKey(label)) }
+  record{joined: filter(next,entering), left: filter(prev,leaving), retained: filter(next,kept)}
+}
+
+fn simpleKeys(labels: List[String]) -> List[String] { for name in labels { labelKey(name) } }
+fn rosterList(labels: List[String]) -> List[String] {
+  require(len(labels)<513,"roster supports at most 512 names")
+  uniqueLabels(labels)
+}
+export fn availableRosterSeats(labels: List[String],capacity: Int) -> Int {
+  require(!(capacity < 0) && capacity<513,"invalid roster capacity")
+  capacity-len(planRoster(rosterList(labels),capacity).confirmed)
+}
+export fn rosterIsConfirmed(labels: List[String],capacity: Int,name: String) -> Bool {
+  let plan=planRoster(rosterList(labels),capacity)
+  len(intersectList(simpleKeys(plan.confirmed),[labelKey(name)]))==1
+}
+export fn findRosterName(labels: List[String],name: String) -> Option[String] {
+  let wanted=labelKey(name)
+  fn matchName(s: String) -> Bool { labelKey(s)==wanted }
+  let found=filter(rosterList(labels),matchName)
+  if len(found)==0 { none(String) } else { some(found[0]) }
+}
+export fn rosterCheckIn(confirmed: List[String],arrived: List[String]) -> Record{present: List[String],absent: List[String],unexpected: List[String]} {
+  let checked=rosterList(confirmed)
+  let people=rosterList(arrived)
+  let expected=simpleKeys(checked)
+  let presentKeys=simpleKeys(people)
+  fn present(s: String) -> Bool { len(intersectList(presentKeys,[labelKey(s)]))==1 }
+  fn absent(s: String) -> Bool { !present(s) }
+  fn surprise(s: String) -> Bool { len(intersectList(expected,[labelKey(s)]))==0 }
+  record{present:filter(checked,present),absent:filter(checked,absent),unexpected:filter(people,surprise)}
+}
+export fn moveToWaitlistEnd(labels: List[String],capacity: Int,name: String) -> List[String] {
+  let normalized=rosterList(labels)
+  require(rosterPosition(normalized,capacity,name).status=="waiting","name is not waitlisted")
+  let found=unwrapOr(findRosterName(normalized,name),"")
+  fn other(s: String) -> Bool { labelKey(s)!=labelKey(found) }
+  let rest=filter(normalized,other)
+  fn pick(i: Int) -> String { if i==len(rest) { found } else { rest[i] } }
+  for i in range(0,len(rest)+1) { pick(i) }
+}
+export fn compareRosterCapacity(labels: List[String],beforeCap: Int,afterCap: Int) -> Record{promoted: List[String],demoted: List[String]} {
+  let list=rosterList(labels)
+  let previous=planRoster(list,beforeCap)
+  let current=planRoster(list,afterCap)
+  let diff=rosterDelta(previous.confirmed,current.confirmed)
+  record{promoted:diff.joined,demoted:diff.left}
+}
+export fn waitlistPage(labels: List[String],capacity: Int,offset: Int,size: Int) -> List[String] {
+  require(!(offset < 0) && offset<513 && 0<size && size<129,"invalid waitlist page")
+  let waiting=planRoster(rosterList(labels),capacity).waiting
+  let end=if len(waiting) < offset+size { len(waiting) } else { offset+size }
+  if len(waiting) < offset { empty(String) } else { slice(waiting,offset,end) }
+}
+export fn distributeRoster(labels: List[String],groups: Int) -> List[List[String]] {
+  require(0<groups && groups<65,"group count must be 1..64")
+  let names=rosterList(labels)
+  fn atGroup(group: Int) -> List[String] {
+    fn belongs(i: Int) -> Bool { floorMod(i,groups)==group }
+    for i in filter(range(0,len(names)),belongs) { names[i] }
+  }
+  for g in range(0,groups) { atGroup(g) }
+}
+export fn appendRoster(current: List[String],arrivals: List[String]) -> List[String] {
+  let original=rosterList(current)
+  let visits=rosterList(arrivals)
+  let additions=rosterDelta(original,visits).joined
+  require(len(original)+len(additions)<513,"roster would exceed 512 names")
+  fn row(i: Int) -> String { if i<len(original) { original[i] } else { additions[i-len(original)] } }
+  for i in range(0,len(original)+len(additions)) { row(i) }
+}
+export fn rosterFillBps(labels: List[String],capacity: Int) -> Option[Int] {
+  let vacant=availableRosterSeats(labels,capacity)
+  if capacity==0 { none(Int) } else { some(((capacity-vacant)*10000+capacity/2)/capacity) }
+}

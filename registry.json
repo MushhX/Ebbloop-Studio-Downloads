@@ -522,6 +522,36 @@
       "sha256": "8a9e521104943d207646148c0009ca631092bbc07f92ac712bb8b187fff2cac0",
       "default": false,
       "requires": ""
+    },
+    {
+      "reference": "bracketkit@1.2.0",
+      "sha256": "cb67a87b9888e0502d0045cd947bc81bc4b016b118aafbbd81a902a6b6263966",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "roster@1.5.0",
+      "sha256": "dd83a866dcbcacb61782490acf6c114a7d89315d04e386242d777b58d538b27a",
+      "default": false,
+      "requires": "textkit@1.4.0"
+    },
+    {
+      "reference": "scorekit@1.3.0",
+      "sha256": "2e533c320f41e049e4409f8ef47cb31a48e3e95dddeea52d5d0115381769dd3a",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "tilekit@1.2.0",
+      "sha256": "65a42e1c7f3afc7813a3566a895b66e303a85ecc884bc06ee64abea86dad8de9",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "votekit@1.1.0",
+      "sha256": "4a5144bb6363319fff2c45d613aef7b8a600431416565e661e17816f0ae5b432",
+      "default": false,
+      "requires": ""
     }
   ]
 }
