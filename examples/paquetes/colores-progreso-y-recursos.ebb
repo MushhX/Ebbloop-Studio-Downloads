@@ -1,0 +1,20 @@
+import {mixRGB,rgbHex} from "pkg:colorlab@1.0.0"
+import questProgress from "pkg:questkit@1.0.0"
+import rankMovement from "pkg:scorekit@1.2.0"
+import restockCases from "pkg:inventorykit@1.2.0"
+import frameAtRate from "pkg:timekit@1.2.0"
+import matchingRows from "pkg:tablekit@1.1.0"
+
+let black = record{r:0,g:0,b:0}
+let coral = record{r:255,g:127,b:31}
+require(rgbHex(mixRGB(black,coral,5000))=="#804010" && rgbHex(coral)=="#FF7F1F", "rounded RGB and hex")
+let progress = questProgress([record{id:"intro",done:5,goal:5,weight:1},record{id:"main",done:10,goal:20,weight:3}])
+require(unwrapOr(progress.progressBps,-1)==6250 && progress.completed==1 && progress.pending[0]=="main", "weighted progress")
+let ranks = rankMovement([record{id:"b",points:5},record{id:"a",points:1}], [record{id:"a",points:5},record{id:"new",points:5},record{id:"b",points:1}])
+require(unwrapOr(ranks[0].gained,0)==1 && ranks[1].currentPlace==1 && unwrapOr(ranks[1].previousPlace,-1)==-1 && unwrapOr(ranks[2].gained,0)==-2, "ranking tiers")
+let cases = restockCases(4,17,6,25)
+require(cases.cases==3 && cases.units==18 && cases.cost==75 && restockCases(5,2,6,25).cost==0, "round to full cases only")
+require(frameAtRate(1000,30000,1001)==29 && frameAtRate(1001,30000,1001)==30 && frameAtRate(10000,24,1)==240, "exact fractional rate")
+let matched = matchingRows(["Name","State"],[["Ada"," Listo "],["Ben","no"],["Cam","LISTO"]],"state","listo")
+require(len(matched)==2 && matched[0]==0 && matched[1]==2, "normalized matching in original order")
+print("6 package releases OK")
