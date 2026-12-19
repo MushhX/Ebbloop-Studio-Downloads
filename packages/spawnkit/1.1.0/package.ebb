@@ -1,0 +1,81 @@
+type WeightedEntry = Record{id: String, weight: Int}
+export fn pickWeighted(entries: List[WeightedEntry], ticket: Int) -> String {
+  fn valid(entry: WeightedEntry) -> Bool {
+    entry.id!="" && trim(entry.id)==entry.id && isPrintable(entry.id) && textLength(entry.id)<65 &&
+      !(entry.weight < 0) && entry.weight < 1000001
+  }
+  fn key(entry: WeightedEntry) -> String { entry.id }
+  require(0 < len(entries) && len(entries)<129 && all(entries,valid), "invalid weighted table")
+  require(len(distinctBy(entries,key))==len(entries), "duplicate weighted entry")
+  let weights = for entry in entries { entry.weight }
+  require(!(ticket < 0) && ticket < sum(weights), "ticket outside the weight total")
+  fn covers(i: Int) -> Bool { ticket < sum(slice(weights,0,i+1)) }
+  entries[filter(range(0,len(entries)),covers)[0]].id
+}
+
+fn spawnId(id: String) -> Bool { id!="" && trim(id)==id && isPrintable(id) && textLength(id)<65 }
+fn spawnWeight(weight: Int) -> Bool { !(weight < 0) && weight < 1000001 }
+fn entryId(entry: WeightedEntry) -> String { entry.id }
+fn entryOk(entry: WeightedEntry) -> Bool { spawnId(entry.id) && spawnWeight(entry.weight) }
+fn checked(entries: List[WeightedEntry]) -> List[WeightedEntry] {
+  require(len(entries)<129 && all(entries,entryOk),"invalid weighted table")
+  require(len(distinctBy(entries,entryId))==len(entries),"duplicate weighted entry")
+  entries
+}
+
+export fn totalWeight(entries: List[WeightedEntry]) -> Int { sum(for entry in checked(entries) { entry.weight }) }
+export fn activeEntries(entries: List[WeightedEntry]) -> List[WeightedEntry] {
+  fn active(entry: WeightedEntry) -> Bool { 0 < entry.weight }
+  filter(checked(entries),active)
+}
+export fn weightOf(entries: List[WeightedEntry],id: String) -> Option[Int] {
+  require(spawnId(id),"invalid weighted ID")
+  fn matches(e: WeightedEntry) -> Bool { e.id==id }
+  let rows=filter(checked(entries),matches)
+  if len(rows)==0 { none(Int) } else { some(rows[0].weight) }
+}
+export fn chanceBps(entries: List[WeightedEntry],id: String) -> Option[Int] {
+  let total=totalWeight(entries)
+  let weight=unwrapOr(weightOf(entries,id),-1)
+  if total==0 || weight < 0 { none(Int) } else { some((weight*10000+total/2)/total) }
+}
+export fn weightWindows(entries: List[WeightedEntry]) -> List[Record{id: String,start: Int,end: Int}] {
+  let live=activeEntries(entries)
+  let weights=for row in live { row.weight }
+  fn window(i: Int) -> Record{id: String,start: Int,end: Int} {
+    let start=sum(slice(weights,0,i))
+    record{id:live[i].id,start:start,end:start+live[i].weight}
+  }
+  for i in range(0,len(live)) { window(i) }
+}
+export fn omitEntries(entries: List[WeightedEntry],excluded: List[String]) -> List[WeightedEntry] {
+  require(len(excluded)<129 && all(excluded,spawnId),"invalid exclusion list")
+  fn exclusionKey(id: String) -> String { id }
+  let lookupIDs=countBy(excluded,exclusionKey)
+  fn included(e: WeightedEntry) -> Bool { !has(lookupIDs,e.id) }
+  filter(checked(entries),included)
+}
+export fn overrideWeight(entries: List[WeightedEntry],id: String,replacement: Int) -> List[WeightedEntry] {
+  require(spawnWeight(replacement) && unwrapOr(weightOf(entries,id),-1) != -1,"unknown ID or invalid replacement")
+  for e in entries { record{id:e.id,weight:if e.id==id { replacement } else { e.weight }} }
+}
+export fn heaviestEntry(entries: List[WeightedEntry]) -> Option[WeightedEntry] {
+  let live=activeEntries(entries)
+  fn order(e: WeightedEntry) -> Int { 0-e.weight }
+  if len(live)==0 { none(WeightedEntry) } else { some(sortBy(live,order)[0]) }
+}
+export fn pickTicketBatch(entries: List[WeightedEntry],tickets: List[Int]) -> List[String] {
+  require(len(tickets)<129,"batch must not exceed 128 tickets")
+  let rangesFound=weightWindows(entries)
+  let total=totalWeight(entries)
+  fn validTicket(ticket: Int) -> Bool { !(ticket < 0) && ticket < total }
+  require(all(tickets,validTicket),"ticket outside the weight total")
+  fn choose(ticket: Int) -> String {
+    fn covers(w: Record{id: String,start: Int,end: Int}) -> Bool { !(ticket < w.start) && ticket < w.end }
+    filter(rangesFound,covers)[0].id
+  }
+  for ticket in tickets { choose(ticket) }
+}
+export fn pickWithExclusions(entries: List[WeightedEntry],excluded: List[String],ticket: Int) -> String {
+  pickWeighted(omitEntries(entries,excluded),ticket)
+}

@@ -1,0 +1,52 @@
+type RGB = Record{r: Int, g: Int, b: Int}
+fn channel(n: Int) -> Bool { !(n < 0) && n < 256 }
+fn colorOk(c: RGB) -> Bool { channel(c.r) && channel(c.g) && channel(c.b) }
+
+export fn mixRGB(a: RGB, b: RGB, weightBps: Int) -> RGB {
+  require(colorOk(a) && colorOk(b) && !(weightBps < 0) && weightBps < 10001, "invalid color or blend weight")
+  fn mix(x: Int, y: Int) -> Int { (x*(10000-weightBps)+y*weightBps+5000)/10000 }
+  record{r:mix(a.r,b.r),g:mix(a.g,b.g),b:mix(a.b,b.b)}
+}
+
+export fn rgbHex(c: RGB) -> String {
+  require(colorOk(c), "invalid RGB channel")
+  let digits = ["0","1","2","3","4","5","6","7","8","9","A","B","C","D","E","F"]
+  fn pair(n: Int) -> String { digits[n/16] + digits[floorMod(n,16)] }
+  "#" + pair(c.r) + pair(c.g) + pair(c.b)
+}
+
+fn known(c: RGB) -> Bool { require(colorOk(c),"invalid RGB channel"); true }
+fn low(a: Int,b: Int) -> Int { if a < b { a } else { b } }
+fn high(a: Int,b: Int) -> Int { if a < b { b } else { a } }
+fn cap8(n: Int) -> Int { low(255,high(0,n)) }
+
+export fn invertRGB(c: RGB) -> RGB { require(known(c),"invalid RGB channel"); record{r:255-c.r,g:255-c.g,b:255-c.b} }
+export fn luma8(c: RGB) -> Int { require(known(c),"invalid RGB channel"); (2126*c.r+7152*c.g+722*c.b+5000)/10000 }
+export fn grayscaleRGB(c: RGB) -> RGB { let level=luma8(c); record{r:level,g:level,b:level} }
+export fn offsetRGB(c: RGB, delta: Int) -> RGB {
+  require(known(c) && !(delta < -255) && delta < 256,"invalid brightness offset")
+  record{r:cap8(c.r+delta),g:cap8(c.g+delta),b:cap8(c.b+delta)}
+}
+export fn rgbDistanceSquared(a: RGB,b: RGB) -> Int {
+  require(known(a) && known(b),"invalid RGB channel")
+  let dr=a.r-b.r; let dg=a.g-b.g; let db=a.b-b.b
+  dr*dr+dg*dg+db*db
+}
+export fn nearestPalette(c: RGB, palette: List[RGB]) -> Option[RGB] {
+  require(known(c) && len(palette)<257 && all(palette,colorOk),"invalid palette")
+  fn distance(candidate: RGB) -> Int { rgbDistanceSquared(c,candidate) }
+  if len(palette)==0 { none(RGB) } else { some(sortBy(palette,distance)[0]) }
+}
+export fn gradientRGB(a: RGB,b: RGB,steps: Int) -> List[RGB] {
+  require(known(a) && known(b) && 1 < steps && steps < 257,"gradient requires 2..256 steps")
+  for i in range(0,steps) { mixRGB(a,b,(i*10000+(steps-1)/2)/(steps-1)) }
+}
+export fn compositeRGB(background: RGB,foreground: RGB,alpha: Int) -> RGB {
+  require(channel(alpha),"alpha must be 0..255")
+  mixRGB(background,foreground,(alpha*10000+127)/255)
+}
+export fn packRGB(c: RGB) -> Int { require(known(c),"invalid RGB channel"); c.r*65536+c.g*256+c.b }
+export fn unpackRGB(value: Int) -> RGB {
+  require(!(value < 0) && value < 16777216,"packed RGB must be 0..16777215")
+  record{r:value/65536,g:floorMod(value/256,256),b:floorMod(value,256)}
+}
