@@ -1,0 +1,21 @@
+import {uniqueLabels, labelKey} from "pkg:textkit@1.1.0"
+
+type RosterPlan = Record{confirmed: List[String], waiting: List[String]}
+
+export fn planRoster(labels: List[String], capacity: Int) -> RosterPlan {
+  require(!(capacity < 0), "capacity cannot be negative")
+  let cleaned = uniqueLabels(labels)
+  let cutoff = if capacity < len(cleaned) { capacity } else { len(cleaned) }
+  record{confirmed: slice(cleaned, 0, cutoff), waiting: slice(cleaned, cutoff, len(cleaned))}
+}
+
+export fn rosterGroups(labels: List[String], groupSize: Int) -> List[List[String]] {
+  require(0 < groupSize, "group size must be positive")
+  chunk(uniqueLabels(labels), groupSize)
+}
+
+export fn promoteWaiting(labels: List[String], capacity: Int, withdrawn: List[String]) -> RosterPlan {
+  let withdrawnKeys = for label in uniqueLabels(withdrawn) { labelKey(label) }
+  fn stillIn(label: String) -> Bool { len(intersectList(withdrawnKeys, [labelKey(label)])) == 0 }
+  planRoster(filter(labels, stillIn), capacity)
+}

@@ -1,0 +1,19 @@
+# Normalize display labels without transliterating or stripping accents.
+export fn cleanLabel(raw: String) -> String {
+  normalizeNFC(trim(raw))
+}
+
+export fn labelKey(raw: String) -> String {
+  normalizeNFC(foldCase(cleanLabel(raw)))
+}
+
+export fn uniqueLabels(labels: List[String]) -> List[String] {
+  let cleaned = for raw in labels { cleanLabel(raw) }
+  fn present(label: String) -> Bool { label != "" }
+  distinctBy(filter(cleaned, present), labelKey)
+}
+
+export fn parseLabels(text: String, separator: String) -> List[String] {
+  require(separator != "", "label separator cannot be empty")
+  uniqueLabels(split(text, separator))
+}

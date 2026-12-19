@@ -1,0 +1,28 @@
+type Counts = Record{tp: Int, tn: Int, fp: Int, fnCount: Int}
+type Report = Record{counts: Counts, accuracyMilli: Option[Int], precisionMilli: Option[Int], recallMilli: Option[Int]}
+
+fn outcome(expected: Bool, predicted: Bool) -> String {
+  if expected { if predicted { "tp" } else { "fn" } }
+  else { if predicted { "fp" } else { "tn" } }
+}
+
+fn fractionMilli(n: Int, d: Int) -> Option[Int] {
+  if d == 0 { none(Int) } else { some((n * 1000 + d / 2) / d) }
+}
+
+export fn binaryMetrics(expected: List[Bool], predicted: List[Bool]) -> Report {
+  require(len(expected) == len(predicted), "expected and predicted must have the same length")
+  let results = zipWith(expected, predicted, outcome)
+  fn identity(value: String) -> String { value }
+  let tally = countBy(results, identity)
+  let tp = unwrapOr(lookup(tally, "tp"), 0)
+  let tn = unwrapOr(lookup(tally, "tn"), 0)
+  let fp = unwrapOr(lookup(tally, "fp"), 0)
+  let missed = unwrapOr(lookup(tally, "fn"), 0)
+  record{
+    counts: record{tp: tp, tn: tn, fp: fp, fnCount: missed},
+    accuracyMilli: fractionMilli(tp + tn, len(results)),
+    precisionMilli: fractionMilli(tp, tp + fp),
+    recallMilli: fractionMilli(tp, tp + missed)
+  }
+}

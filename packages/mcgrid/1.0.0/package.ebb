@@ -1,0 +1,17 @@
+type Point = Record{x: Int, y: Int, z: Int}
+type Chunk = Record{x: Int, z: Int, localX: Int, localZ: Int}
+
+export fn chunkAt(x: Int, z: Int) -> Chunk {
+  record{x: floorDiv(x, 16), z: floorDiv(z, 16), localX: floorMod(x, 16), localZ: floorMod(z, 16)}
+}
+
+fn between(value: Int, a: Int, b: Int) -> Bool {
+  if a < b { !(value < a) && !(b < value) }
+  else { !(value < b) && !(a < value) }
+}
+
+export fn inRegion(point: Point, cornerA: Point, cornerB: Point) -> Bool {
+  between(point.x, cornerA.x, cornerB.x) &&
+    between(point.y, cornerA.y, cornerB.y) &&
+    between(point.z, cornerA.z, cornerB.z)
+}

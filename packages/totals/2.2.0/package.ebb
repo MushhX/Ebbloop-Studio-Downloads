@@ -1,0 +1,20 @@
+import {fee, cappedFees} from "pkg:fees@1.2.0"
+
+export fn subtotal(prices: List[Int]) -> Int { sum(prices) }
+export fn totalWithFee(prices: List[Int]) -> Int {
+  subtotal(prices) + fee()
+}
+
+export fn invoiceBreakdown(prices: List[Int]) -> Record{subtotal: Int, fees: Int, total: Int} {
+  let base = subtotal(prices)
+  let surcharge = fee()
+  record{subtotal: base, fees: surcharge, total: base + surcharge}
+}
+
+export fn cappedInvoice(prices: List[Int], orders: Int, cap: Int) -> Record{subtotal: Int, fees: Int, total: Int} {
+  fn nonnegative(value: Int) -> Bool { !(value < 0) }
+  require(all(prices, nonnegative), "capped invoice prices cannot be negative")
+  let base = subtotal(prices)
+  let surcharge = cappedFees(orders, cap)
+  record{subtotal: base, fees: surcharge, total: base + surcharge}
+}

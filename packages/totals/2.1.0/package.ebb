@@ -1,0 +1,12 @@
+import fee from "pkg:fees@1.1.0"
+
+export fn subtotal(prices: List[Int]) -> Int { sum(prices) }
+export fn totalWithFee(prices: List[Int]) -> Int {
+  subtotal(prices) + fee()
+}
+
+export fn invoiceBreakdown(prices: List[Int]) -> Record{subtotal: Int, fees: Int, total: Int} {
+  let base = subtotal(prices)
+  let surcharge = fee()
+  record{subtotal: base, fees: surcharge, total: base + surcharge}
+}

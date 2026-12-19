@@ -18,6 +18,156 @@
       "sha256": "c4bb967ff430f05b0ec5bf9f27b314ed5700061cf46462a3ea5fbebe3c963243",
       "default": true,
       "requires": "fees@1.0.0"
+    },
+    {
+      "reference": "textkit@1.0.0",
+      "sha256": "1e09b71f0480b5d6f023ce0e8875b5c04d2e6a85757a2807534d67e5941fccd7",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "roster@1.0.0",
+      "sha256": "fdab5af4e987166516138b8aaeec354823e8aeb7414835a07ef62e191946bccf",
+      "default": true,
+      "requires": "textkit@1.0.0"
+    },
+    {
+      "reference": "botkit@1.0.0",
+      "sha256": "cceab015ca9acf4c46b4fcd094acc9e281a9acc01604849841b1cd7defc1ca26",
+      "default": true,
+      "requires": "textkit@1.0.0"
+    },
+    {
+      "reference": "mcgrid@1.0.0",
+      "sha256": "aadf1524008ba2ba5353aa80cd36c51aa207123055fdc05eb7f7ef6fa4cb6461",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "modelmetrics@1.0.0",
+      "sha256": "898748583a0d917cfaeb03cf50a8e600dd1a5fcd730d4d759479020e6736e0b1",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "mcpack@1.0.0",
+      "sha256": "54ffd85076ce6fd09d98b568df9fdc6adf59934cdfa07d750ef71547d1f5bfbf",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "roundkit@1.0.0",
+      "sha256": "23c877474e21675edb90527eb82508863b294c14716dd95695e2fceaa09ad6d7",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "scenekit@1.0.0",
+      "sha256": "6e8712efc422a80521b6661792ed3af4e2f52e042aa0c64048d6673568d7b32c",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "fees@1.1.0",
+      "sha256": "10b7da43817e6f812fff61f0dfeec0f15beeec18e5ae66e4cc0b4edcfbec846b",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "totals@2.1.0",
+      "sha256": "44c95fa768f692236f6199024afba53de77c63a3d0582b7cc86bcf89995c6b31",
+      "default": false,
+      "requires": "fees@1.1.0"
+    },
+    {
+      "reference": "textkit@1.1.0",
+      "sha256": "e9c7ac3d9c76f361549684f06f96512af4a07963cc5810c70cf458de9c197084",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "roster@1.1.0",
+      "sha256": "f0ec35c793dab5db3904dfe843e95a515f6ac9d3949e00ef3928e9534ba5a8ea",
+      "default": false,
+      "requires": "textkit@1.1.0"
+    },
+    {
+      "reference": "mcgrid@1.1.0",
+      "sha256": "566ed28e9a95a7168b560731c3635ad1d05dbd2c93f0f762d35e37da3405e6e1",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "modelmetrics@1.1.0",
+      "sha256": "96687d5fbe95369349e866d1cfe529bc87f7a6a1f63581c82394ab4fac362604",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "botkit@1.1.0",
+      "sha256": "b982d0dadd560c7caae01f6d153a48d0381b556e131c992dcd0ac5ad1c2e9d26",
+      "default": false,
+      "requires": "textkit@1.1.0"
+    },
+    {
+      "reference": "textkit@1.2.0",
+      "sha256": "25a1680ce3a887b36327d559b879780a2a45a8c1e041700dc9c1d889b308b50e",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "roster@1.2.0",
+      "sha256": "29b7f8a8b7c24f5feece688ea8b5c7d0557c016529bc0b3092cbc0feb7cc6954",
+      "default": false,
+      "requires": "textkit@1.2.0"
+    },
+    {
+      "reference": "fees@1.2.0",
+      "sha256": "3eb1d6298aa2abeb2dc52642861e74ec7c7ce8f330275ea69fc6976653d9beed",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "totals@2.2.0",
+      "sha256": "61ae48ca74e95a227d87cd8be60b18bba4340018f2f8cb2e61c24a1b34f4cc3a",
+      "default": false,
+      "requires": "fees@1.2.0"
+    },
+    {
+      "reference": "botkit@1.2.0",
+      "sha256": "0fb2e3448b28aa40a47efb519fc25da0292675daee490c5cfd5d63f7e4881dee",
+      "default": false,
+      "requires": "textkit@1.2.0"
+    },
+    {
+      "reference": "mcgrid@1.2.0",
+      "sha256": "f2283df5d12eec941668a4c997ec2f9faad30e845ca4789a26c1ff9db901ac52",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "modelmetrics@1.2.0",
+      "sha256": "374a78b959f71d3b49d621f4c186f6a50a341f0a4c72bcd8a0066977576cfb69",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "mcpack@1.1.0",
+      "sha256": "935c0b246418d2279900d12a6e4f4eb33a3da4a449ebc85c51cc69b471a290d9",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "roundkit@1.1.0",
+      "sha256": "74b1341f7571bcd0e05fcd2af8e5dd1a51572979245aa6777a9a39b69b7e08cb",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "scenekit@1.1.0",
+      "sha256": "04e42f6106de99832747e326bd7dd9b9d6b109c424c5d6944d8bbd9cac2e5a08",
+      "default": false,
+      "requires": ""
     }
   ]
 }

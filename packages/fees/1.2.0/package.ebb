@@ -1,0 +1,13 @@
+export fn fee() -> Int { 4 }
+
+export fn feesForOrders(orders: Int) -> Int {
+  require(!(orders < 0), "order count cannot be negative")
+  orders * fee()
+}
+
+export fn cappedFees(orders: Int, cap: Int) -> Int {
+  require(!(orders < 0) && !(cap < 0), "order count and fee cap must not be negative")
+  let unit = fee()
+  # Compare before multiplying, so Int64-sized order counts may still be capped.
+  if cap / unit < orders { cap } else { orders * unit }
+}

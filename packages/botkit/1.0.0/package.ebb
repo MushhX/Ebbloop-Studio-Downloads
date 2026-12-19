@@ -1,0 +1,26 @@
+import {labelKey, uniqueLabels} from "pkg:textkit@1.0.0"
+
+type Command = Record{name: String, args: List[String]}
+
+export fn parseCommand(message: String, prefix: String) -> Option[Command] {
+  require(prefix != "" && trim(prefix) == prefix && isPrintable(prefix), "prefix must be printable and nonempty")
+  let clean = trim(message)
+  if !startsWith(clean, prefix) { none(Command) }
+  else {
+    let parts = split(clean, prefix)
+    # Rejoin the rest so a literal prefix in an argument is preserved.
+    let payload = join(slice(parts, 1, len(parts)), prefix)
+    fn present(value: String) -> Bool { value != "" }
+    let tokens = filter(split(replaceText(payload, "\t", " "), " "), present)
+    if len(tokens) == 0 { none(Command) }
+    else { some(record{name: labelKey(tokens[0]), args: slice(tokens, 1, len(tokens))}) }
+  }
+}
+
+export fn suggestCommands(query: String, names: List[String], cap: Int) -> List[String] {
+  require(!(cap < 0), "suggestion cap cannot be negative")
+  let key = labelKey(query)
+  fn matches(name: String) -> Bool { startsWith(labelKey(name), key) }
+  let found = filter(uniqueLabels(names), matches)
+  slice(found, 0, if cap < len(found) { cap } else { len(found) })
+}

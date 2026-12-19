@@ -1,0 +1,6 @@
+export fn fee() -> Int { 4 }
+
+export fn feesForOrders(orders: Int) -> Int {
+  require(!(orders < 0), "order count cannot be negative")
+  orders * fee()
+}

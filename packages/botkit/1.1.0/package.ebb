@@ -1,0 +1,60 @@
+import {labelKey, uniqueLabels} from "pkg:textkit@1.1.0"
+
+type Command = Record{name: String, args: List[String]}
+
+export fn parseCommand(message: String, prefix: String) -> Option[Command] {
+  require(prefix != "" && trim(prefix) == prefix && isPrintable(prefix), "prefix must be printable and nonempty")
+  let clean = trim(message)
+  if !startsWith(clean, prefix) { none(Command) }
+  else {
+    let parts = split(clean, prefix)
+    # Rejoin the rest so a literal prefix in an argument is preserved.
+    let payload = join(slice(parts, 1, len(parts)), prefix)
+    fn present(value: String) -> Bool { value != "" }
+    let tokens = filter(split(replaceText(payload, "\t", " "), " "), present)
+    if len(tokens) == 0 { none(Command) }
+    else { some(record{name: labelKey(tokens[0]), args: slice(tokens, 1, len(tokens))}) }
+  }
+}
+
+export fn suggestCommands(query: String, names: List[String], cap: Int) -> List[String] {
+  require(!(cap < 0), "suggestion cap cannot be negative")
+  let key = labelKey(query)
+  fn matches(name: String) -> Bool { startsWith(labelKey(name), key) }
+  let found = filter(uniqueLabels(names), matches)
+  slice(found, 0, if cap < len(found) { cap } else { len(found) })
+}
+
+type Choice = Record{name: String, value: String}
+
+export fn discordAutocomplete(query: String, candidates: List[Choice]) -> String {
+  let prefix = labelKey(query)
+  fn eligible(c: Choice) -> Bool {
+    trim(c.name) != "" && c.value != "" && textLength(c.name) < 101 &&
+      textLength(c.value) < 101 && isPrintable(c.name) && isPrintable(c.value) &&
+      startsWith(labelKey(c.name), prefix)
+  }
+  fn choiceValue(c: Choice) -> String { c.value }
+  let selected = distinctBy(filter(candidates, eligible), choiceValue)
+  let count = if 25 < len(selected) { 25 } else { len(selected) }
+  jsonEncodeCanonical(record{type: 8, data: record{choices: slice(selected, 0, count)}})
+}
+
+export fn discordReply(content: String, privateReply: Bool) -> String {
+  require(trim(content) != "" && textLength(content) < 2001, "Discord message content must be 1..2000 characters")
+  jsonEncodeCanonical(record{type: 4, data: record{content: content, flags: if privateReply { 64 } else { 0 },
+    allowed_mentions: record{parse: empty(String)}}})
+}
+
+export fn discordDefer(privateReply: Bool) -> String {
+  jsonEncodeCanonical(record{type: 5, data: record{flags: if privateReply { 64 } else { 0 }}})
+}
+
+export fn discordRetryDelayMs(nowMs: Int, retryAfter: String) -> Int {
+  let nanos = parseFixed(retryAfter, 9)
+  require(!(nanos < 0), "negative retry delay")
+  let delay = nanos / 1000000 + (if floorMod(nanos, 1000000) == 0 { 0 } else { 1 })
+  require(!(nowMs < 0) && !(delay < 0), "negative retry delay or clock")
+  # Returns an absolute time; the adapter owns queue, routing and transport.
+  nowMs + delay
+}
