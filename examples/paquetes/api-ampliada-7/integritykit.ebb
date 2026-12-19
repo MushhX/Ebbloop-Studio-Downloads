@@ -1,0 +1,7 @@
+import {validSha256Digest, verifyTextDigest, mismatchingDigests} from "pkg:integritykit@1.0.0"
+let actual=sha256Text("hello")
+require(validSha256Digest(upper(actual)) && !validSha256Digest("abc"),"digest format")
+require(verifyTextDigest("hello",actual) && !verifyTextDigest("other",actual),"verify text")
+let previous=[record{id:"doc",digest:actual},record{id:"notes",digest:actual}]
+require(mismatchingDigests(previous,[record{id:"doc",digest:upper(actual)}])==["notes"],"detect missing")
+print("OK")

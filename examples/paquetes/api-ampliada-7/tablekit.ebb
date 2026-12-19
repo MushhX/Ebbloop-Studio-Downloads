@@ -1,0 +1,4 @@
+import {dropTableColumns} from "pkg:tablekit@1.4.0"
+let projected=dropTableColumns(["Name","Email","Status"],[["Ada","example@invalid","yes"]],[" EMAIL "])
+require(projected.header==["Name","Status"] && projected.rows==[["Ada","yes"]],"exclude private column")
+print("OK")

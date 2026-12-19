@@ -1,0 +1,5 @@
+import {redactBotLogFields} from "pkg:botkit@1.6.0"
+let rows=[record{key:"Token",value:"private"},record{key:"action",value:"join"}]
+let clean=redactBotLogFields(rows,[" token "])
+require(clean[0].value=="[REDACTED]" && clean[1].value=="join" && rows[0].value=="private","field redaction")
+print("OK")

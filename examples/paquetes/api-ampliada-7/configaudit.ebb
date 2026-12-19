@@ -1,0 +1,5 @@
+import {missingControls, controlsCoverageBps, staleBackup} from "pkg:configaudit@1.0.0"
+let controls=record{tls:true,mfa:false,backups:true,auditLogs:false,leastPrivilege:true}
+require(missingControls(controls)==["mfa","audit-logs"] && controlsCoverageBps(controls)==6000,"declared checklist")
+require(staleBackup(8,7) && !staleBackup(7,7),"backup boundary")
+print("OK")

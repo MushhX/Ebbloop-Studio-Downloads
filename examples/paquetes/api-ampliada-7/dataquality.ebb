@@ -1,0 +1,3 @@
+import {repeatedHeaderRows} from "pkg:dataquality@1.3.0"
+require(repeatedHeaderRows(["Name","Units"," NAME ","units",""])==[2,3],"repeated normalized headers")
+print("OK")
