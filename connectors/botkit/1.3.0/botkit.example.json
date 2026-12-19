@@ -1,0 +1,15 @@
+{
+  "profile": "all",
+  "capacity": 40,
+  "application": "REPLACE",
+  "guild": "REPLACE",
+  "staff_role": "REPLACE",
+  "announcement_channel": "REPLACE",
+  "bot_user": "REPLACE",
+  "public_key": "REPLACE",
+  "manual_approval": false,
+  "notify_promotions": false,
+  "announcement_prefix": "",
+  "ticket_categories": {},
+  "reminder_minutes": 0
+}

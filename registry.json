@@ -168,6 +168,12 @@
       "sha256": "04e42f6106de99832747e326bd7dd9b9d6b109c424c5d6944d8bbd9cac2e5a08",
       "default": false,
       "requires": ""
+    },
+    {
+      "reference": "botkit@1.3.0",
+      "sha256": "240a1f17cb46643c9ab9c045b647f92962501724880906e97a03b5900bfd1238",
+      "default": false,
+      "requires": "textkit@1.2.0"
     }
   ]
 }

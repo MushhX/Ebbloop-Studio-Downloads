@@ -1,0 +1,7 @@
+import {discordButton, discordModal, discordPanel, discordTextInput, hasStaffRole, renderBotMessage} from "pkg:botkit@1.3.0"
+let text = renderBotMessage("Event starts at {when}", "when", "20:00")
+let button = discordButton("event:join", "Join", 1)
+print(discordPanel(text, true, [button]))
+let name = discordTextInput("name", "Minecraft name", 32)
+print(discordModal("event:join", "Join the event", [name]))
+require(hasStaffRole(["101", "202"], ["202"]) && !hasStaffRole(["101"], ["202"]), "incorrect role filter")
