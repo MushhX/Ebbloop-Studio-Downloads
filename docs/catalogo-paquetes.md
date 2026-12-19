@@ -18,12 +18,12 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | scorekit | 1.3.0 | Gestionar puntuaciones, clasificaciones densas, cortes, empates y evolución. |
 | timekit | 1.4.0 | Fotogramas, alineacion y ajuste de intervalos con margenes y origen relativo. |
 | inventorykit | 1.3.0 | Disponibilidad, reservas, faltantes, caducidad y conciliacion por SKU. |
-| statskit | 1.2.0 | Media y cuantiles, rangos, acumulados, diferencias y medias móviles en enteros. |
-| dataquality | 1.3.0 | Auditar columnas con valores obligatorios, categorías y cabeceras repetidas. |
+| statskit | 1.3.0 | Resumen, promedios, desviación absoluta y comparación de pares. |
+| dataquality | 1.4.0 | Auditar columnas con cabeceras repetidas, espacios y diferencias entre listas. |
 | bracketkit | 1.2.0 | Avanzar cuadros de torneo, comprobar resultados y mostrar cruces o pases automáticos. |
 | tilekit | 1.2.0 | Analizar mapas de casillas, medir rutas y transformar tableros transitables. |
 | splitkit | 1.1.0 | Repartos iguales, cuotas, porcentajes y comprobaciones de conciliacion. |
-| tablekit | 1.4.0 | Preparar tablas y CSV retirando columnas privadas antes de exportar. |
+| tablekit | 1.5.0 | Seleccionar filas por intervalos numéricos y calcular totales de una columna. |
 | botkit | 1.6.0 | Comandos, moderación local y filtrado explícito de campos antes de registrar eventos. |
 | schedulekit | 1.2.0 | Disponibilidad, huecos con margen, reservas consecutivas y mayor hueco libre. |
 | votekit | 1.1.0 | Calcular participación, mayorías, desempates, segunda vuelta y resultados por opción. |
@@ -31,6 +31,8 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | questkit | 1.1.0 | Editar progreso, localizar objetivos, calcular pendientes y desbloquear objetivos por requisitos. |
 | soundkit | 1.1.0 | Tempo, compases, subdivisiones, retardos, frecuencias de muestreo y ventanas de audio. |
 | spawnkit | 1.1.0 | Validar pesos, consultar probabilidades, excluir entradas y preparar tablas de aparición. |
+| budgetkit | 1.0.0 | Comparar consumo y cupos, detectar excesos y repartir unidades sin sobrantes ocultos. |
+| windowkit | 1.0.0 | Preparar ventanas de datos completas o parciales para informes y series. |
 | configaudit | 1.0.0 | Revisar controles declarados: cifrado, MFA, copias, registros y privilegios. |
 | integritykit | 1.0.0 | Comparar huellas SHA-256 publicadas y comprobar contenido de texto sin ejecutar archivos. |
 | progresskit | 1.0.0 | Medir avance ponderado, cuotas cumplidas, hitos y trabajo pendiente. |
@@ -133,3 +135,11 @@ no implica instalar la versión más nueva de la tabla anterior.
 - [API de dataquality](../examples/paquetes/api-ampliada-7/dataquality.ebb).
 - [API de integritykit](../examples/paquetes/api-ampliada-7/integritykit.ebb).
 - [API de tablekit](../examples/paquetes/api-ampliada-7/tablekit.ebb).
+
+### Ventanas de datos, cupos y operaciones de tablas
+
+- [API de budgetkit](../examples/paquetes/api-ampliada-8/budgetkit.ebb).
+- [API de dataquality](../examples/paquetes/api-ampliada-8/dataquality.ebb).
+- [API de statskit](../examples/paquetes/api-ampliada-8/statskit.ebb).
+- [API de tablekit](../examples/paquetes/api-ampliada-8/tablekit.ebb).
+- [API de windowkit](../examples/paquetes/api-ampliada-8/windowkit.ebb).

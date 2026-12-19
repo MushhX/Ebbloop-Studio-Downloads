@@ -1,0 +1,4 @@
+import {untrimmedValueRows, normalizedMismatchRows} from "pkg:dataquality@1.4.0"
+require(untrimmedValueRows(["clean"," trailing ",""," "])==[1,3],"whitespace positions")
+require(normalizedMismatchRows([" Ada ","Ben"],["ada","Cam"])==[1],"normalized mismatch")
+print("OK")

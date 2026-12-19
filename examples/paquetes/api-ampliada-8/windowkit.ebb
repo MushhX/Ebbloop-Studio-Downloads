@@ -1,0 +1,5 @@
+import {dataWindowCount, dataWindowAt, dataWindowRanges} from "pkg:windowkit@1.0.0"
+require(dataWindowCount(9,4,3,false)==2 && dataWindowCount(9,4,3,true)==3,"full and partial")
+require(dataWindowAt(9,4,3,true,2)==record{begin:6,end:9},"last partial")
+require(len(dataWindowRanges(9,4,3,true))==3 && len(dataWindowRanges(0,4,3,true))==0,"range count")
+print("OK")

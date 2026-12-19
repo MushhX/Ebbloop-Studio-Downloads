@@ -1,0 +1,5 @@
+import {quotaStatus, overQuota, evenQuota} from "pkg:budgetkit@1.0.0"
+require(quotaStatus(9,7)==record{remaining:0,excess:2} && quotaStatus(1,3).remaining==2,"status")
+require(overQuota([record{id:"a",used:2,cap:2},record{id:"b",used:2,cap:1}])==["b"],"find excess")
+require(evenQuota(10,3)==[4,3,3] && sum(evenQuota(10,3))==10,"conserve units")
+print("OK")

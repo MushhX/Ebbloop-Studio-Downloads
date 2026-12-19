@@ -1,0 +1,4 @@
+import {absoluteDeviations, meanAbsoluteError} from "pkg:statskit@1.3.0"
+require(absoluteDeviations([-2,3,10],3)==[5,0,7],"deviations")
+require(unwrapOr(meanAbsoluteError([2,4],[1,1]),-1)==2 && !isSome(meanAbsoluteError(empty(Int),empty(Int))),"mean pair error")
+print("OK")

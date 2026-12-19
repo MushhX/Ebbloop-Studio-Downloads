@@ -1,0 +1,6 @@
+import {integerColumnTotal, tableRowsInIntRange} from "pkg:tablekit@1.5.0"
+let h=["Name","Count"]
+let rows=[["A","4"],["B"," 2 "],["C","-1"]]
+require(integerColumnTotal(h,rows,"count")==5,"column total")
+require(tableRowsInIntRange(h,rows,"count",2,4).rows==[rows[0],rows[1]],"inclusive range")
+print("OK")
