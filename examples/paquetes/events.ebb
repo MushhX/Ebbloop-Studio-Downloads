@@ -1,0 +1,28 @@
+import {advanceRound, beginCountdown, eliminatePlayer, endRound, newRoundEvent, pauseCountdown, remainingCountdown, resumeCountdown, roundWinner} from "pkg:roundkit@1.2.0"
+import {cameraGaps, shiftCues} from "pkg:scenekit@1.2.0"
+import {leaderboard, tiedWinners} from "pkg:scorekit@1.0.0"
+import {splitMillis, overlapMillis, frameAtMillis} from "pkg:timekit@1.0.0"
+import {restockPlan, inventoryVariance} from "pkg:inventorykit@1.0.0"
+import discordDefer from "pkg:botkit@1.3.0"
+
+let prep = beginCountdown(newRoundEvent(["A","B"], 1), 300)
+let paused = pauseCountdown(advanceRound(prep, 101))
+require(remainingCountdown(paused) == 200 && advanceRound(paused, 1000).phase == "paused", "countdown really stops")
+let resumed = resumeCountdown(paused, 1000)
+require(advanceRound(resumed, 1199).phase == "countdown", "early start")
+let ending = endRound(eliminatePlayer(advanceRound(resumed,1200),"B"))
+require(unwrapOr(roundWinner(ending),"") == "A", "round winner")
+let cue = record{id: "shot", track: "camera", startMs: 200, durationMs: 400, label: "Shot"}
+let shifted = shiftCues([cue], -100)
+let gaps = cameraGaps(shifted, 800)
+require(gaps[0].toMs == 100 && gaps[1].fromMs == 500 && gaps[1].toMs == 800, "camera gaps")
+let scores = [record{id: "B",points: 10},record{id: "A",points: 10},record{id: "C",points: 6}]
+let ranking = leaderboard(scores, 3)
+require(ranking[0].id == "B" && ranking[1].place == 1 && ranking[2].place == 3 && len(tiedWinners(scores)) == 2, "stable competition ranks")
+let clock = splitMillis(3661234)
+let n = overlapMillis(record{fromMs: 0,toMs: 100},record{fromMs: 100,toMs: 200})
+require(clock.hours == 1 && clock.minutes == 1 && clock.seconds == 1 && clock.milliseconds == 234 && n == 0 && frameAtMillis(1999, 24) == 47, "half-open interval and frame clock")
+let stock = restockPlan([record{sku: "B", counted: 2, reorderAt: 2, target: 10},record{sku: "A", counted: 9, reorderAt: 2, target: 10}])
+require(len(stock) == 1 && stock[0].quantity == 8 && inventoryVariance(6,4).delta == -2, "inventory planning")
+require(contains(discordDefer(true),"64"), "BotKit compatibility")
+print("6 event/tooling package workflows OK")

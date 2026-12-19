@@ -10,6 +10,10 @@ Descargas oficiales y documentación de Ebbloop para Windows y Linux x64. Ebbloo
 | Escribir tu primer programa y entender la sintaxis | [Primeros pasos con Ebbloop](docs/primeros-pasos.md) |
 | Crear un proyecto, depurarlo, guardar datos y empaquetarlo | [Proyectos y herramientas](docs/proyectos.md) |
 | Probar IA, una web local, Discord, 2D o 3D | [Ejemplos guiados](docs/ejemplos.md) |
+| Explorar qué paquetes puedo instalar | [Catálogo de paquetes](docs/catalogo-paquetes.md) |
+| Crear y publicar mis propios paquetes | [Guía de autoría](docs/crear-paquetes.md) |
+
+Para las funciones del catálogo de paquetes, usa [Ebbloop Studio v0.6.5-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.5-alpha) o posterior compatible.
 
 ## En un minuto
 
