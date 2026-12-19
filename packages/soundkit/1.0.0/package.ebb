@@ -1,0 +1,11 @@
+export fn beatGrid(startMs: Int, bpmMilli: Int, beats: Int) -> List[Int] {
+  require(!(startMs < 0) && startMs < 86400001 && !(bpmMilli < 20000) && bpmMilli < 400001 &&
+    !(beats < 0) && beats < 513, "invalid metronome settings")
+  fn atBeat(i: Int) -> Int { startMs + (i*60000000 + bpmMilli/2)/bpmMilli }
+  for i in range(0,beats) { atBeat(i) }
+}
+
+export fn samplesToMillis(sampleCount: Int, rate: Int) -> Int {
+  require(!(sampleCount < 0) && sampleCount < 1000000000001 && 0 < rate && rate < 384001, "invalid audio sample count or rate")
+  (sampleCount*1000 + rate/2)/rate
+}

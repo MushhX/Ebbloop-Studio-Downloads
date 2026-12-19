@@ -1,0 +1,14 @@
+type WeightedEntry = Record{id: String, weight: Int}
+export fn pickWeighted(entries: List[WeightedEntry], ticket: Int) -> String {
+  fn valid(entry: WeightedEntry) -> Bool {
+    entry.id!="" && trim(entry.id)==entry.id && isPrintable(entry.id) && textLength(entry.id)<65 &&
+      !(entry.weight < 0) && entry.weight < 1000001
+  }
+  fn key(entry: WeightedEntry) -> String { entry.id }
+  require(0 < len(entries) && len(entries)<129 && all(entries,valid), "invalid weighted table")
+  require(len(distinctBy(entries,key))==len(entries), "duplicate weighted entry")
+  let weights = for entry in entries { entry.weight }
+  require(!(ticket < 0) && ticket < sum(weights), "ticket outside the weight total")
+  fn covers(i: Int) -> Bool { ticket < sum(slice(weights,0,i+1)) }
+  entries[filter(range(0,len(entries)),covers)[0]].id
+}

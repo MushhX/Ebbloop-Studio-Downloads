@@ -426,6 +426,42 @@
       "sha256": "2c8ad3d2b10570c441d24d256151c60f70dfe2988e818dd6b53bb0555d3ff948",
       "default": false,
       "requires": "textkit@1.3.0"
+    },
+    {
+      "reference": "soundkit@1.0.0",
+      "sha256": "34f4ccc8f2286e09720d722aface3d740704731b45cb31af252bb0873c605277",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "spawnkit@1.0.0",
+      "sha256": "965d72197f471a3e753b7289258cfe7cdec233d043bb2a2a4cef3444a0a7f1b7",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "botkit@1.4.0",
+      "sha256": "007021ec7831375b6b2c9dd81c7b56321f21dd3e2562176640eac04a4a858311",
+      "default": false,
+      "requires": "textkit@1.2.0"
+    },
+    {
+      "reference": "roundkit@1.4.0",
+      "sha256": "f8b0cb064b4470c78c0a65c77636aa79fe2038f4f893ec6238003239d11780af",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "scenekit@1.4.0",
+      "sha256": "b0509459ada305a3ee34c483c2c8a7dd4f30d890298de663d5875ff285e600a6",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "mcgrid@1.5.0",
+      "sha256": "f708ee84da77fae2dc6999153afa0684921324e9701b635d9de8005a0f04a91b",
+      "default": false,
+      "requires": ""
     }
   ]
 }
