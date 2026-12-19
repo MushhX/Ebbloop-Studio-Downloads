@@ -16,21 +16,23 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | roundkit | 1.5.0 | Gestionar incorporaciones, estados en lote, eliminaciones y consultas de asistencia. |
 | scenekit | 1.5.0 | Consultar marcadores, medir pistas, mover escenas y detectar solapes o huecos. |
 | scorekit | 1.3.0 | Gestionar puntuaciones, clasificaciones densas, cortes, empates y evolución. |
-| timekit | 1.3.0 | Recortar intervalos, alinear tiempos y calcular fotogramas y marcas. |
+| timekit | 1.4.0 | Fotogramas, alineacion y ajuste de intervalos con margenes y origen relativo. |
 | inventorykit | 1.3.0 | Disponibilidad, reservas, faltantes, caducidad y conciliacion por SKU. |
 | statskit | 1.2.0 | Media y cuantiles, rangos, acumulados, diferencias y medias móviles en enteros. |
 | dataquality | 1.2.0 | Localizar ausencias, claves desconocidas, categorías inválidas y filas fuera de esquema. |
 | bracketkit | 1.2.0 | Avanzar cuadros de torneo, comprobar resultados y mostrar cruces o pases automáticos. |
 | tilekit | 1.2.0 | Analizar mapas de casillas, medir rutas y transformar tableros transitables. |
 | splitkit | 1.1.0 | Repartos iguales, cuotas, porcentajes y comprobaciones de conciliacion. |
-| tablekit | 1.2.0 | Seleccionar y filtrar filas, auditar columnas y exportar CSV apto para hojas de cálculo. |
+| tablekit | 1.3.0 | Proyecciones, CSV, renombrado, combinacion de filas y calculo de paginas. |
 | botkit | 1.5.0 | Validar argumentos, planificar límites locales y preparar respuestas, alias y formularios. |
-| schedulekit | 1.1.0 | Validar, fusionar y recortar horarios, medir ocupación y listar huecos o reservas. |
+| schedulekit | 1.2.0 | Disponibilidad, huecos con margen, reservas consecutivas y mayor hueco libre. |
 | votekit | 1.1.0 | Calcular participación, mayorías, desempates, segunda vuelta y resultados por opción. |
 | colorlab | 1.1.0 | Mezcla, paletas, composión alfa, empaquetado RGB e indicadores de luminosidad. |
 | questkit | 1.1.0 | Editar progreso, localizar objetivos, calcular pendientes y desbloquear objetivos por requisitos. |
 | soundkit | 1.1.0 | Tempo, compases, subdivisiones, retardos, frecuencias de muestreo y ventanas de audio. |
 | spawnkit | 1.1.0 | Validar pesos, consultar probabilidades, excluir entradas y preparar tablas de aparición. |
+| progresskit | 1.0.0 | Medir avance ponderado, cuotas cumplidas, hitos y trabajo pendiente. |
+| batchkit | 1.0.0 | Planificar rangos, lotes y progreso de procesamiento sin ejecutar tareas. |
 
 Por ejemplo:
 
@@ -113,3 +115,11 @@ El instalador fija en el mismo archivo de bloqueo las versiones 1.2.0, 1.3.0
 y 1.4.0 de TextKit que requiere cada dependencia. Cada paquete usa su versión
 fijada. Instalar sin @version conserva la versión por defecto del catálogo;
 no implica instalar la versión más nueva de la tabla anterior.
+
+### Lotes, progreso y utilidades de agenda
+
+- [API de batchkit](../examples/paquetes/api-ampliada-6/batchkit.ebb).
+- [API de progresskit](../examples/paquetes/api-ampliada-6/progresskit.ebb).
+- [API de schedulekit](../examples/paquetes/api-ampliada-6/schedulekit.ebb).
+- [API de tablekit](../examples/paquetes/api-ampliada-6/tablekit.ebb).
+- [API de timekit](../examples/paquetes/api-ampliada-6/timekit.ebb).

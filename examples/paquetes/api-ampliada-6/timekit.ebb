@@ -1,0 +1,6 @@
+import {spanWithMargins, relativeSpan, timelineOffset, timelineMarks} from "pkg:timekit@1.4.0"
+let s=record{fromMs:12,toMs:32}
+require(spanWithMargins(s,20,7)==record{fromMs:0,toMs:39},"margins")
+require(relativeSpan(s,10).fromMs==2 && unwrapOr(timelineOffset(s,16),-1)==4 && !isSome(timelineOffset(s,32)),"relative and boundary")
+require(len(timelineMarks(record{fromMs:9223372036854775806,toMs:9223372036854775807},10))==0,"no next grid mark")
+print("OK")

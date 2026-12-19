@@ -1,0 +1,7 @@
+import {batchCount, batchRange, batchRanges, pendingBatches} from "pkg:batchkit@1.0.0"
+require(batchCount(17,5)==4 && batchCount(0,5)==0,"test count")
+require(batchRange(17,5,3)==record{begin:15,end:17},"test final range")
+let parts=batchRanges(17,5)
+require(len(parts)==4 && sum(for p in parts {p.end-p.begin})==17,"test contiguous total")
+require(pendingBatches(17,5,2)==2,"test pending")
+print("OK")

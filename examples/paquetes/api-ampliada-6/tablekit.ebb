@@ -1,0 +1,7 @@
+import {renameTableColumn, appendTableRows, tablePageCount} from "pkg:tablekit@1.3.0"
+let h=["Name","Count"]
+let rows=[["A","4"],["B","3"]]
+require(renameTableColumn(h,rows,"count","Total").header[1]=="Total","rename")
+let combined=appendTableRows(h,rows,[["C","8"]])
+require(combined.rows[2][0]=="C" && tablePageCount(h,combined.rows,2)==2,"append and pages")
+print("OK")

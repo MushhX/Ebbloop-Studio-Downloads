@@ -1,0 +1,5 @@
+import {goalProgressBps, weightedProgressBps, progressMilestone, remainingWork} from "pkg:progresskit@1.0.0"
+let stages=[record{weight:2,done:1,total:2},record{weight:1,done:1,total:1}]
+require(goalProgressBps(1,4)==2500 && unwrapOr(weightedProgressBps(stages),0)==6666,"weighted progress")
+require(unwrapOr(progressMilestone(3,4,[8500,5000,7000]),0)==7000 && remainingWork(stages)==1,"milestone and workload")
+print("OK")
