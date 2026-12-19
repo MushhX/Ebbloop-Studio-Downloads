@@ -1,0 +1,41 @@
+import {fee, cappedFees} from "pkg:fees@1.4.0"
+
+export fn subtotal(prices: List[Int]) -> Int { sum(prices) }
+export fn totalWithFee(prices: List[Int]) -> Int {
+  subtotal(prices) + fee()
+}
+
+export fn invoiceBreakdown(prices: List[Int]) -> Record{subtotal: Int, fees: Int, total: Int} {
+  let base = subtotal(prices)
+  let surcharge = fee()
+  record{subtotal: base, fees: surcharge, total: base + surcharge}
+}
+
+export fn cappedInvoice(prices: List[Int], orders: Int, cap: Int) -> Record{subtotal: Int, fees: Int, total: Int} {
+  fn nonnegative(value: Int) -> Bool { !(value < 0) }
+  require(all(prices, nonnegative), "capped invoice prices cannot be negative")
+  let base = subtotal(prices)
+  let surcharge = cappedFees(orders, cap)
+  record{subtotal: base, fees: surcharge, total: base + surcharge}
+}
+
+# Discount applies before fees and rounds halves up in the supplied integer unit.
+export fn discountedInvoice(prices: List[Int], discountBps: Int, orders: Int, feeCap: Int) -> Record{subtotal: Int, discount: Int, fees: Int, total: Int} {
+  fn valid(v: Int) -> Bool { !(v < 0) && v < 1000000001 }
+  require(len(prices) < 10001 && all(prices, valid), "invoice prices must be in 0..1000000000 (up to 10000 rows)")
+  require(!(discountBps < 0) && discountBps < 10001, "discount basis points must be in 0..10000")
+  let base = subtotal(prices)
+  let discount = (base * discountBps + 5000) / 10000
+  let service = cappedFees(orders, feeCap)
+  require(!(9223372036854775807 - (base - discount) < service), "invoice total exceeds Int")
+  record{subtotal: base, discount: discount, fees: service, total: base - discount + service}
+}
+
+# Callers supply any applicable rate; the package does not choose tax rules.
+export fn invoiceTaxQuote(prices: List[Int], discountBps: Int, orders: Int, feeCap: Int, taxBps: Int, taxFees: Bool) -> Record{subtotal: Int, discount: Int, fees: Int, tax: Int, total: Int} {
+  require(!(taxBps < 0) && taxBps < 10001 && !(feeCap < 0) && feeCap < 1000000001, "invalid tax rate or fee cap")
+  let invoice = discountedInvoice(prices,discountBps,orders,feeCap)
+  let taxable = invoice.subtotal - invoice.discount + (if taxFees { invoice.fees } else { 0 })
+  let tax = (taxable*taxBps+5000)/10000
+  record{subtotal: invoice.subtotal, discount: invoice.discount, fees: invoice.fees, tax: tax, total: invoice.total+tax}
+}

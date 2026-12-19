@@ -1,0 +1,44 @@
+export fn fee() -> Int { 4 }
+
+export fn feesForOrders(orders: Int) -> Int {
+  require(!(orders < 0), "order count cannot be negative")
+  orders * fee()
+}
+
+export fn cappedFees(orders: Int, cap: Int) -> Int {
+  require(!(orders < 0) && !(cap < 0), "order count and fee cap must not be negative")
+  let unit = fee()
+  # Compare before multiplying, so Int64-sized order counts may still be capped.
+  if cap / unit < orders { cap } else { orders * unit }
+}
+
+# Integer units. No assumed currency or included taxes.
+export fn tieredFees(orders: Int, threshold: Int, initialUnit: Int, laterUnit: Int, cap: Int) -> Int {
+  fn valid(v: Int) -> Bool { !(v < 0) && v < 1000000001 }
+  require(all([orders, threshold, initialUnit, laterUnit, cap], valid), "fee inputs must be in 0..1000000000")
+  let first = if orders < threshold { orders } else { threshold }
+  let total = first * initialUnit + (orders - first) * laterUnit
+  if cap < total { cap } else { total }
+}
+
+export fn feeQuote(orders: Int, cap: Int) -> Record{orders: Int, unit: Int, total: Int, capped: Bool} {
+  let total = cappedFees(orders, cap)
+  let unit = fee()
+  record{orders: orders, unit: unit, total: total, capped: cap / unit < orders}
+}
+
+type FeeBand = Record{through: Int, unit: Int}
+
+export fn multiTierFees(orders: Int, bands: List[FeeBand], lastUnit: Int, cap: Int) -> Int {
+  fn valid(n: Int) -> Bool { !(n < 0) && n < 1000000001 }
+  fn bandValid(b: FeeBand) -> Bool { 0 < b.through && valid(b.through) && valid(b.unit) }
+  require(valid(orders) && valid(lastUnit) && valid(cap) && len(bands) < 33 && all(bands,bandValid), "invalid fee bands or values")
+  let n = len(bands)
+  fn throughAt(index: Int) -> Int { if index == 0 { 0 } else { bands[index-1].through } }
+  fn limit(value: Int) -> Int { if orders < value { orders } else { value } }
+  fn allowed(i: Int) -> Bool { throughAt(i) < throughAt(i+1) }
+  require(all(range(0,n),allowed), "fee band ceilings must increase")
+  fn charge(i: Int) -> Int { (limit(throughAt(i+1))-limit(throughAt(i))) * bands[i].unit }
+  let total = sum(for i in range(0,n) { charge(i) }) + (orders-limit(throughAt(n)))*lastUnit
+  if total < cap { total } else { cap }
+}

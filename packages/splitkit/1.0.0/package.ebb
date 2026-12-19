@@ -1,0 +1,26 @@
+# Allocate integer units by largest remainder; order breaks equal remainders.
+type Share = Record{id: String, weight: Int}
+type Award = Record{id: String, units: Int}
+type Indexed = Record{id: String, base: Int, remainder: Int, index: Int}
+
+export fn splitUnits(units: Int, shares: List[Share]) -> List[Award] {
+  fn valid(s: Share) -> Bool { trim(s.id) == s.id && s.id != "" && isPrintable(s.id) &&
+    textLength(s.id) < 65 && !(s.weight < 0) && s.weight < 1000001 }
+  fn shareId(s: Share) -> String { s.id }
+  require(!(units < 0) && units < 1000000001 && 0 < len(shares) && len(shares) < 257 && all(shares,valid), "invalid split input")
+  require(len(distinctBy(shares,shareId)) == len(shares), "duplicate split ID")
+  let weight = sum(for s in shares { s.weight })
+  require(0 < weight, "split weights cannot all be zero")
+  fn allocate(i: Int) -> Indexed {
+    let source = shares[i]
+    let value = units * source.weight
+    record{id: source.id, base: value / weight, remainder: floorMod(value,weight), index: i}
+  }
+  let assigned = for i in range(0,len(shares)) { allocate(i) }
+  let remaining = units - sum(for row in assigned { row.base })
+  fn order(row: Indexed) -> Int { (0-row.remainder)*256 + row.index }
+  let winners = slice(sortBy(assigned,order),0,remaining)
+  fn winnerId(row: Indexed) -> String { row.id }
+  let bonuses = countBy(winners,winnerId)
+  for row in assigned { record{id: row.id, units: row.base + unwrapOr(lookup(bonuses,row.id),0)} }
+}
