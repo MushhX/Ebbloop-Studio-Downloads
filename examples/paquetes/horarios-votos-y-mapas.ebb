@@ -1,0 +1,21 @@
+import firstAvailability from "pkg:schedulekit@1.0.0"
+import leadingOptions from "pkg:votekit@1.0.0"
+import requiredCells from "pkg:dataquality@1.1.0"
+import histogram from "pkg:statskit@1.1.0"
+import canPlace from "pkg:tilekit@1.1.0"
+import {seededOpening, matchWinner} from "pkg:bracketkit@1.1.0"
+
+let gap = firstAvailability([record{begin:12,end:20},record{begin:0,end:7},record{begin:6,end:10}],0,25,5)
+require(unwrapOr(gap,-1)==20, "unsorted overlapping availability")
+require(unwrapOr(firstAvailability([record{begin:2,end:6}],0,6,2),-1)==0, "back to back booking")
+let tied = leadingOptions(["a","b","c"],[record{voter:"X",option:"b"},record{voter:"Y",option:"a"}])
+require(len(tied)==2 && tied[0]=="a" && tied[1]=="b", "stable ties and zero votes")
+let missing = requiredCells([["hello"," "],["ok"],["a","b"]],[1])
+require(len(missing)==2 && missing[0].row==0 && missing[1].row==1 && missing[1].column==1, "blank and absent cells")
+let bins = histogram([-5,0,9,10,19,20],0,10,2)
+require(bins.below==1 && bins.counts[0]==2 && bins.counts[1]==2 && bins.above==1, "histogram boundaries")
+let board = [[true,true,true],[true,true,false]]
+require(canPlace(board,record{x:0,y:0},2,2) && !canPlace(board,record{x:1,y:0},2,2) && !canPlace(board,record{x:2,y:0},2,1), "placement and bounds")
+let matches = seededOpening(["A","B","C"])
+require(matchWinner(matches[0],"A")=="A" && matchWinner(matches[1],"C")=="C", "bye and valid duel winner")
+print("6 package releases OK")

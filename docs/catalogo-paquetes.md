@@ -18,13 +18,15 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | scorekit | 1.1.0 | Generar clasificaciones con empates (1, 1, 3) y seleccionar un corte sin separar empatados. |
 | timekit | 1.1.0 | Convertir cortes en fotogramas, descomponer milisegundos y medir solapes. |
 | inventorykit | 1.1.0 | Planear reposiciones, calcular diferencias y valorar existencias en unidades enteras. |
-| statskit | 1.0.0 | Resumir series, calcular percentiles por rango más próximo y sumar ventanas móviles. |
-| dataquality | 1.0.0 | Detectar claves vacías o normalizadas repetidas y filas de ancho irregular. |
-| bracketkit | 1.0.0 | Emparejar la ronda inicial por orden de siembra y asignar pases automáticos. |
-| tilekit | 1.0.0 | Consultar vecinos transitables y localizar el primer paso inválido en un mapa de casillas. |
+| statskit | 1.1.0 | Resumir series, calcular percentiles y contar muestras por intervalos discretos con desbordes. |
+| dataquality | 1.1.0 | Detectar duplicados normalizados, filas irregulares y celdas obligatorias que faltan. |
+| bracketkit | 1.1.0 | Preparar cruces con pases y comprobar que el ganador pertenece al cruce. |
+| tilekit | 1.1.0 | Consultar rutas y comprobar si un objeto rectangular cabe en casillas transitables. |
 | splitkit | 1.0.0 | Repartir unidades enteras por pesos sin perder el total; los empates conservan el orden. |
 | tablekit | 1.0.0 | Elegir y reordenar columnas de una tabla por encabezado normalizado. |
 | botkit | 1.3.0 | Crear respuestas y formularios de Discord; [el conector es opcional](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/botkit-v1.3.0). |
+| schedulekit | 1.0.0 | Buscar el primer hueco de un horario diario a partir de intervalos ocupados. |
+| votekit | 1.0.0 | Contar votos válidos, rechazar votos dobles y devolver todos los empates. |
 
 Por ejemplo:
 
@@ -49,10 +51,10 @@ Las herramientas de inventario devuelven planes, no modifican existencias.
 
 ¿Quieres publicar el tuyo? Sigue la [guía de autoría](crear-paquetes.md).
 
+## Ejemplos
+
 Consulta también las demos de [utilidades principales](../examples/paquetes/demo.ebb) y [eventos y herramientas](../examples/paquetes/events.ebb).
-
 Ejemplo de este lote: [estadística, datos y eventos](../examples/paquetes/datos-y-metricas.ebb).
-
 Ejemplo de Minecraft y torneos: [mapas y eventos](../examples/paquetes/mapas-y-eventos.ebb).
-
 Ejemplo de repartos y tablas: [tablas y facturas](../examples/paquetes/tablas-y-facturas.ebb).
+- [Horarios, votos y mapas](../examples/paquetes/horarios-votos-y-mapas.ebb).
