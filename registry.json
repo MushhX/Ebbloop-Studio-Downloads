@@ -582,6 +582,36 @@
       "sha256": "75ac0fd146f1e86fba4b9a4de20b8df118f9606def1249cf01d35a9c6d7f6cb0",
       "default": false,
       "requires": ""
+    },
+    {
+      "reference": "timekit@1.3.0",
+      "sha256": "4ba81e94a20ab1e458141bea4cba54b9bb9c1dc91750ab9d569afc4432fdb9fd",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "splitkit@1.1.0",
+      "sha256": "3819602ffefd5f2e42562ca21a410a9e58237c7c810dc5180e200b1d69d3272e",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "inventorykit@1.3.0",
+      "sha256": "685ecbe8c28c4d33c38354d6725b0bb4d066ff97f00517e0a5d9f1f42a48eace",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "fees@1.5.0",
+      "sha256": "8aa2c0ac023e68d66a1a54ef942318f8e0fe53be4b6144b04233c4d87e08a2a0",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "totals@2.5.0",
+      "sha256": "509c22796afa82a755a0401f637c8d73db34ca8bfb03a3a62d82855f97242a69",
+      "default": false,
+      "requires": "fees@1.4.0"
     }
   ]
 }

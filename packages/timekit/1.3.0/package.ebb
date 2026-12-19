@@ -1,0 +1,101 @@
+# Deterministic timeline helpers. All inputs are elapsed time, not civil time.
+type Clock = Record{hours: Int, minutes: Int, seconds: Int, milliseconds: Int}
+type Span = Record{fromMs: Int, toMs: Int}
+
+export fn splitMillis(ms: Int) -> Clock {
+  require(!(ms < 0), "negative duration")
+  record{hours: ms / 3600000, minutes: floorMod(ms / 60000, 60),
+    seconds: floorMod(ms / 1000, 60), milliseconds: floorMod(ms, 1000)}
+}
+
+fn valid(s: Span) -> Bool { !(s.fromMs < 0) && !(s.toMs < s.fromMs) }
+
+export fn overlapMillis(a: Span, b: Span) -> Int {
+  require(valid(a) && valid(b), "intervals must be nonnegative and ordered")
+  let overlapStart = if a.fromMs < b.fromMs { b.fromMs } else { a.fromMs }
+  let until = if a.toMs < b.toMs { a.toMs } else { b.toMs }
+  if overlapStart < until { until - overlapStart } else { 0 }
+}
+
+export fn frameAtMillis(ms: Int, fps: Int) -> Int {
+  require(!(ms < 0) && 0 < fps && fps < 241, "expected positive fps up to 240 and nonnegative time")
+  # Quotient and remainder avoid ms*fps overflow.
+  (ms / 1000) * fps + (floorMod(ms, 1000) * fps) / 1000
+}
+
+# The first touched frame, and the number of frames touched by a half-open interval.
+export fn frameWindow(span: Span, fps: Int) -> Record{first: Int, count: Int} {
+  require(valid(span), "intervals must be nonnegative and ordered")
+  let first = frameAtMillis(span.fromMs, fps)
+  if span.toMs == span.fromMs { record{first: first, count: 0} }
+  else {
+    let last = frameAtMillis(span.toMs, fps)
+    let remainder = floorMod(floorMod(span.toMs, 1000) * fps, 1000)
+    record{first: first, count: last - first + (if remainder == 0 { 0 } else { 1 })}
+  }
+}
+
+export fn frameAtRate(ms: Int, numerator: Int, denominator: Int) -> Int {
+  require(!(ms < 0) && ms < 604800001 && 0 < numerator && numerator < 240001 &&
+    0 < denominator && denominator < 10001 && numerator < 241*denominator, "invalid frame rate or elapsed time")
+  (ms*numerator)/(1000*denominator)
+}
+
+# New arithmetic and planning utilities.
+export fn spanDuration(s: Span) -> Int {
+  require(valid(s),"invalid timeline interval")
+  s.toMs-s.fromMs
+}
+
+export fn spanContains(s: Span, ms: Int) -> Bool {
+  require(valid(s) && !(ms<0),"invalid timeline interval or time")
+  !(ms<s.fromMs) && ms<s.toMs
+}
+
+export fn spanIntersection(a: Span,b: Span) -> Span {
+  require(valid(a) && valid(b),"invalid timeline interval")
+  let start = if a.fromMs<b.fromMs {b.fromMs}else{a.fromMs}
+  let end = if a.toMs<b.toMs {a.toMs}else{b.toMs}
+  record{fromMs:start,toMs:if end<start {start}else{end}}
+}
+
+export fn spanGap(a: Span,b: Span) -> Int {
+  require(valid(a) && valid(b),"invalid timeline interval")
+  if a.toMs<b.fromMs {b.fromMs-a.toMs}else{if b.toMs<a.fromMs {a.fromMs-b.toMs}else{0}}
+}
+
+export fn floorToGrid(ms: Int, step: Int) -> Int {
+  require(!(ms<0) && 0<step,"invalid time grid")
+  ms-floorMod(ms,step)
+}
+
+export fn ceilToGrid(ms: Int, step: Int) -> Int {
+  let lowerGrid = floorToGrid(ms,step)
+  let extra = if lowerGrid==ms {0}else{step}
+  require(!(9223372036854775807-lowerGrid<extra),"time grid overflow")
+  lowerGrid+extra
+}
+
+export fn frameStartMillis(frame: Int, fps: Int) -> Int {
+  require(!(frame<0) && frame<604800001 && 0<fps && fps<241,"invalid frame or fps")
+  (frame*1000+fps-1)/fps
+}
+
+export fn shiftSpan(s: Span, delta: Int) -> Span {
+  require(valid(s) && !(delta<0-s.fromMs) && !(9223372036854775807-s.toMs<delta),"invalid shifted interval")
+  record{fromMs:s.fromMs+delta,toMs:s.toMs+delta}
+}
+
+export fn timelineMarks(s: Span, step: Int) -> List[Int] {
+  require(valid(s),"invalid timeline interval")
+  let first = ceilToGrid(s.fromMs,step)
+  let n = if first<s.toMs {1+(s.toMs-1-first)/step}else{0}
+  require(n<129,"too many timeline marks")
+  for i in range(0,n) {first+i*step}
+}
+
+export fn frameSampleOffset(ms: Int, fps: Int) -> Int {
+  require(!(ms<0) && ms<604800001,"invalid frame sample time")
+  let f = frameAtMillis(ms,fps)
+  ms-(f*1000+fps-1)/fps
+}

@@ -1,0 +1,98 @@
+export fn fee() -> Int { 4 }
+
+export fn feesForOrders(orders: Int) -> Int {
+  require(!(orders < 0), "order count cannot be negative")
+  orders * fee()
+}
+
+export fn cappedFees(orders: Int, cap: Int) -> Int {
+  require(!(orders < 0) && !(cap < 0), "order count and fee cap must not be negative")
+  let unit = fee()
+  # Compare before multiplying, so Int64-sized order counts may still be capped.
+  if cap / unit < orders { cap } else { orders * unit }
+}
+
+# Integer units. No assumed currency or included taxes.
+export fn tieredFees(orders: Int, threshold: Int, initialUnit: Int, laterUnit: Int, cap: Int) -> Int {
+  fn valid(v: Int) -> Bool { !(v < 0) && v < 1000000001 }
+  require(all([orders, threshold, initialUnit, laterUnit, cap], valid), "fee inputs must be in 0..1000000000")
+  let first = if orders < threshold { orders } else { threshold }
+  let total = first * initialUnit + (orders - first) * laterUnit
+  if cap < total { cap } else { total }
+}
+
+export fn feeQuote(orders: Int, cap: Int) -> Record{orders: Int, unit: Int, total: Int, capped: Bool} {
+  let total = cappedFees(orders, cap)
+  let unit = fee()
+  record{orders: orders, unit: unit, total: total, capped: cap / unit < orders}
+}
+
+type FeeBand = Record{through: Int, unit: Int}
+
+export fn multiTierFees(orders: Int, bands: List[FeeBand], lastUnit: Int, cap: Int) -> Int {
+  fn valid(n: Int) -> Bool { !(n < 0) && n < 1000000001 }
+  fn bandValid(b: FeeBand) -> Bool { 0 < b.through && valid(b.through) && valid(b.unit) }
+  require(valid(orders) && valid(lastUnit) && valid(cap) && len(bands) < 33 && all(bands,bandValid), "invalid fee bands or values")
+  let n = len(bands)
+  fn throughAt(index: Int) -> Int { if index == 0 { 0 } else { bands[index-1].through } }
+  fn limit(value: Int) -> Int { if orders < value { orders } else { value } }
+  fn allowed(i: Int) -> Bool { throughAt(i) < throughAt(i+1) }
+  require(all(range(0,n),allowed), "fee band ceilings must increase")
+  fn charge(i: Int) -> Int { (limit(throughAt(i+1))-limit(throughAt(i))) * bands[i].unit }
+  let total = sum(for i in range(0,n) { charge(i) }) + (orders-limit(throughAt(n)))*lastUnit
+  if total < cap { total } else { cap }
+}
+
+# New arithmetic and planning utilities.
+fn feeValue(x: Int) -> Bool { !(x<0) && x<1000000001 }
+
+export fn flatServiceFee(qty: Int,unit: Int) -> Int {
+  require(feeValue(qty) && feeValue(unit),"invalid service rate")
+  qty*unit
+}
+
+export fn rateFee(base: Int,bps: Int) -> Int {
+  require(feeValue(base) && !(bps<0) && bps<10001,"invalid fee basis points")
+  (base*bps+5000)/10000
+}
+
+export fn boundedRateFee(base: Int,bps: Int,minimum: Int,maximum: Int) -> Int {
+  require(feeValue(minimum) && feeValue(maximum) && !(maximum<minimum),"invalid fee bounds")
+  let raw=rateFee(base,bps)
+  if raw<minimum {minimum}else{if maximum<raw {maximum}else{raw}}
+}
+
+export fn batchServiceFee(qty: Int,batchSize: Int,batchFee: Int) -> Int {
+  require(feeValue(qty) && feeValue(batchSize) && 0<batchSize && feeValue(batchFee),"invalid fee batch")
+  ((qty+batchSize-1)/batchSize)*batchFee
+}
+
+export fn freeAllowanceFee(qty: Int,free: Int,unit: Int) -> Int {
+  require(feeValue(qty) && feeValue(free),"invalid free allowance")
+  flatServiceFee(if free<qty {qty-free}else{0},unit)
+}
+
+export fn feeBudgetUnits(budget: Int,unit: Int) -> Int {
+  require(feeValue(budget) && feeValue(unit) && 0<unit,"invalid fee budget")
+  budget/unit
+}
+
+export fn feeSavings(original: Int,revised: Int) -> Int {
+  require(feeValue(original) && feeValue(revised),"invalid fee quote")
+  original-revised
+}
+
+export fn effectiveFeeBps(value: Int,charge: Int) -> Int {
+  require(feeValue(value) && 0<value && feeValue(charge),"invalid effective fee base")
+  charge*10000/value
+}
+
+export fn fixedPlusRateFee(base: Int,bps: Int,fixed: Int) -> Int {
+  require(feeValue(fixed),"invalid fixed fee")
+  fixed+rateFee(base,bps)
+}
+
+export fn waiveFeeAt(base: Int,threshold: Int,charge: Int) -> Int {
+  require(feeValue(base) && feeValue(threshold) && feeValue(charge),"invalid waiver input")
+  if base<threshold {charge}else{0}
+}
