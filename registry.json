@@ -612,6 +612,36 @@
       "sha256": "509c22796afa82a755a0401f637c8d73db34ca8bfb03a3a62d82855f97242a69",
       "default": false,
       "requires": "fees@1.4.0"
+    },
+    {
+      "reference": "batchkit@1.0.0",
+      "sha256": "ea0a219617ab03ed34351b052a343ada359aee987867e6a8beda6ab8da7726ff",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "progresskit@1.0.0",
+      "sha256": "f180ae9c8ce8b9b02f0427553e03a3bddabaa634333cd8e9bccd941c0b83667f",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "schedulekit@1.2.0",
+      "sha256": "66ed3ed6a8f3cca509b1ac544013d58f2ed115dcb9791d7628b2c1883f9b956f",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "tablekit@1.3.0",
+      "sha256": "968d48ac9be69cffecde315a14203042acaf5aa8e5f5ee8e7b9ea3feb2eac54e",
+      "default": false,
+      "requires": "textkit@1.3.0"
+    },
+    {
+      "reference": "timekit@1.4.0",
+      "sha256": "61b1d75d89862cba3e32f562db954a63d3ad1ce7eba857a5e4291082c5b90073",
+      "default": false,
+      "requires": ""
     }
   ]
 }

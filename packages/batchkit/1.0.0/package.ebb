@@ -1,0 +1,26 @@
+type Batch = Record{begin: Int,end: Int}
+fn boundedBatchInt(n: Int) -> Bool { !(n < 0) && n < 1000000001 }
+fn validateBatch(total: Int,size: Int) -> Bool {
+  require(boundedBatchInt(total) && 0<size && boundedBatchInt(size),"invalid batch size or total")
+  true
+}
+export fn batchCount(total: Int,size: Int) -> Int {
+  require(validateBatch(total,size),"invalid batch")
+  (total+size-1)/size
+}
+export fn batchRange(total: Int,size: Int,index: Int) -> Batch {
+  let n=batchCount(total,size)
+  require(!(index<0) && index<n,"batch index out of range")
+  let first=index*size
+  record{begin:first,end:if total<first+size {total}else{first+size}}
+}
+export fn batchRanges(total: Int,size: Int) -> List[Batch] {
+  let n=batchCount(total,size)
+  require(n<129,"batch plan exceeds 128 ranges")
+  for i in range(0,n) {batchRange(total,size,i)}
+}
+export fn pendingBatches(total: Int,size: Int,done: Int) -> Int {
+  let n=batchCount(total,size)
+  require(!(done<0) && !(n<done),"invalid completed batch count")
+  n-done
+}

@@ -1,0 +1,29 @@
+type Stage = Record{weight: Int,done: Int,total: Int}
+fn goalCount(n: Int) -> Bool { !(n<0) && n<1000001 }
+fn stageOK(s: Stage) -> Bool {0<s.weight && goalCount(s.weight) && goalCount(s.done) && goalCount(s.total) && 0<s.total && !(s.total<s.done)}
+fn checkStages(rows: List[Stage]) -> Bool {
+  require(len(rows)<129 && all(rows,stageOK),"invalid progress stages")
+  true
+}
+export fn goalProgressBps(done: Int,total: Int) -> Int {
+  require(goalCount(done) && goalCount(total) && 0<total && !(total<done),"invalid progress goal")
+  done*10000/total
+}
+export fn weightedProgressBps(rows: List[Stage]) -> Option[Int] {
+  require(checkStages(rows),"invalid progress stages")
+  let weight=sum(for row in rows {row.weight})
+  let value=sum(for row in rows {goalProgressBps(row.done,row.total)*row.weight})
+  if weight==0 {none(Int)}else{some(value/weight)}
+}
+export fn progressMilestone(done: Int,total: Int,milestones: List[Int]) -> Option[Int] {
+  let progress=goalProgressBps(done,total)
+  fn validMark(n: Int)->Bool {!(n<0) && n<10001}
+  require(len(milestones)<129 && all(milestones,validMark),"invalid milestone")
+  fn reached(n: Int)->Bool {!(progress<n)}
+  fn own(n: Int)->Int {n}
+  maxBy(filter(milestones,reached),own)
+}
+export fn remainingWork(rows: List[Stage]) -> Int {
+  require(checkStages(rows),"invalid progress stages")
+  sum(for row in rows {row.total-row.done})
+}
