@@ -1,0 +1,9 @@
+import {totalWeight,activeEntries,weightOf,chanceBps,weightWindows,omitEntries,overrideWeight,heaviestEntry,pickTicketBatch,pickWithExclusions} from "pkg:spawnkit@1.1.0"
+
+let rows=[record{id:"a",weight:0},record{id:"b",weight:3},record{id:"c",weight:1}]
+require(totalWeight(rows)==4 && len(activeEntries(rows))==2 && unwrapOr(weightOf(rows,"a"),-1)==0 && unwrapOr(chanceBps(rows,"b"),-1)==7500,"weights")
+let rangesFound=weightWindows(rows)
+require(rangesFound[1].start==3 && rangesFound[1].end==4 && len(omitEntries(rows,["a"]))==2,"rangesFound and exclusions")
+let changed=overrideWeight(rows,"a",7)
+require(unwrapOr(heaviestEntry(changed),rows[0]).id=="a" && pickTicketBatch(rows,[3,0])[0]=="c" && pickWithExclusions(rows,["b"],0)=="c","selection")
+print("OK")

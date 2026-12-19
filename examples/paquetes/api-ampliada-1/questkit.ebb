@@ -1,0 +1,7 @@
+import {findObjective,completedObjectives,remainingSteps,setObjectiveProgress,addObjectiveProgress,resetQuest,questFinished,nextObjective,objectiveProgressBps,prerequisitesMet} from "pkg:questkit@1.1.0"
+
+let input=[record{id:"a",goal:3,done:3,weight:1},record{id:"b",goal:4,done:1,weight:2}]
+require(unwrapOr(findObjective(input,"a"),input[1]).goal==3 && completedObjectives(input)[0]=="a" && remainingSteps(input)==3,"details")
+require(setObjectiveProgress(input,"b",0)[1].done==0 && addObjectiveProgress(input,"b",9)[1].done==4 && resetQuest(input)[0].done==0,"updates")
+require(questFinished(addObjectiveProgress(input,"b",3)) && unwrapOr(nextObjective(input),"?")=="b" && unwrapOr(objectiveProgressBps(input,"b"),-1)==2500 && prerequisitesMet(input,["a"]) && !prerequisitesMet(input,["b"]),"progress and requirements")
+print("OK")

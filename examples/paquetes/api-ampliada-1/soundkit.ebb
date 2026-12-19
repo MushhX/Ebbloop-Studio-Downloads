@@ -1,0 +1,9 @@
+import {beatDurationMicros,barDurationMillis,subdivisionGrid,delayTapMillis,millisToSamples,resampleCount,sampleWindow,bpmFromInterval,crossfadeBounds,tempoAdjustedMillis} from "pkg:soundkit@1.1.0"
+
+require(beatDurationMicros(120000)==500000 && barDurationMillis(120000,3)==1500,"beats and bars")
+require(subdivisionGrid(10,120000,4,3)[2]==260 && delayTapMillis(120000,3,4)==375,"subdivision and tap")
+require(millisToSamples(1,44100)==44 && resampleCount(44100,44100,48000)==48000,"sample conversions")
+let window=sampleWindow(1,2,44100)
+let blend=crossfadeBounds(100,50,20)
+require(window.first==44 && window.count==45 && bpmFromInterval(500)==120000 && blend.fromMs==130 && blend.toMs==150 && tempoAdjustedMillis(800,120000,60000)==1600,"rangesFound and tempo")
+print("OK")

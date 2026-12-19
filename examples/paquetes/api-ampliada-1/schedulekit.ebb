@@ -1,0 +1,12 @@
+import {overlapMinutes,busyAt,clipBookings,mergeBookings,freeWindows,bookedMinutes,utilizationBps,conflictingBookingIndices,canBook,latestAvailability} from "pkg:schedulekit@1.1.0"
+
+let frame=record{begin:0,end:20}
+let a=record{begin:3,end:8}
+let b=record{begin:6,end:12}
+let busy=[b,a]
+require(overlapMinutes(a,b)==2 && busyAt(busy,10) && !busyAt(busy,12),"half-open attendance")
+require(clipBookings(busy,record{begin:7,end:9})[0].begin==7 && mergeBookings(busy,frame)[0].end==12,"clip and merge")
+require(freeWindows(busy,frame,5)[0].begin==12 && bookedMinutes(busy,frame)==9 && utilizationBps(busy,frame)==4500,"usable gaps and counted once")
+require(len(conflictingBookingIndices(busy,record{begin:7,end:9}))==2 && canBook(busy,record{begin:12,end:13}) && unwrapOr(latestAvailability(busy,frame,4),-1)==16,"options for booking")
+require(mergeBookings([record{begin:0,end:10},record{begin:10,end:1440}],record{begin:0,end:1440})[0].end==1440 && bookedMinutes([record{begin:2,end:1440},record{begin:2,end:9}],record{begin:0,end:1440})==1438,"full day, touching and nested intervals")
+print("OK")

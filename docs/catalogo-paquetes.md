@@ -25,12 +25,12 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | splitkit | 1.0.0 | Repartir unidades enteras por pesos sin perder el total; los empates conservan el orden. |
 | tablekit | 1.1.0 | Proyectar columnas y localizar filas por su texto normalizado. |
 | botkit | 1.4.0 | Preparar respuestas y formularios, y resolver alias sin ambigüedad. [Conector opcional](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/botkit-v1.3.0). |
-| schedulekit | 1.0.0 | Buscar el primer hueco de un horario diario a partir de intervalos ocupados. |
+| schedulekit | 1.1.0 | Validar, fusionar y recortar horarios, medir ocupación y listar huecos o reservas. |
 | votekit | 1.0.0 | Contar votos válidos, rechazar votos dobles y devolver todos los empates. |
-| colorlab | 1.0.0 | Mezclar colores RGB en unidades enteras y exportarlos como hexadecimal. |
-| questkit | 1.0.0 | Medir objetivos completados, ponderar su avance y listar los que faltan. |
-| soundkit | 1.0.0 | Programar golpes de metrónomo y calcular duraciones de audio sin redondeo acumulado. |
-| spawnkit | 1.0.0 | Elegir una entrada ponderada en tablas de juego mediante una tirada aportada por quien llama. |
+| colorlab | 1.1.0 | Mezcla, paletas, composión alfa, empaquetado RGB e indicadores de luminosidad. |
+| questkit | 1.1.0 | Editar progreso, localizar objetivos, calcular pendientes y desbloquear objetivos por requisitos. |
+| soundkit | 1.1.0 | Tempo, compases, subdivisiones, retardos, frecuencias de muestreo y ventanas de audio. |
+| spawnkit | 1.1.0 | Validar pesos, consultar probabilidades, excluir entradas y preparar tablas de aparición. |
 
 Por ejemplo:
 
@@ -64,3 +64,8 @@ Ejemplo de repartos y tablas: [tablas y facturas](../examples/paquetes/tablas-y-
 - [Horarios, votos y mapas](../examples/paquetes/horarios-votos-y-mapas.ebb).
 - [Colores, progreso y recursos](../examples/paquetes/colores-progreso-y-recursos.ebb).
 - [Audio, Minecraft y eventos](../examples/paquetes/audio-minecraft-y-eventos.ebb).
+- [API de colorlab 1.1.0](../examples/paquetes/api-ampliada-1/colorlab.ebb).
+- [API de questkit 1.1.0](../examples/paquetes/api-ampliada-1/questkit.ebb).
+- [API de schedulekit 1.1.0](../examples/paquetes/api-ampliada-1/schedulekit.ebb).
+- [API de soundkit 1.1.0](../examples/paquetes/api-ampliada-1/soundkit.ebb).
+- [API de spawnkit 1.1.0](../examples/paquetes/api-ampliada-1/spawnkit.ebb).

@@ -1,0 +1,10 @@
+import {invertRGB,luma8,grayscaleRGB,offsetRGB,rgbDistanceSquared,nearestPalette,gradientRGB,compositeRGB,packRGB,unpackRGB} from "pkg:colorlab@1.1.0"
+
+let c=record{r:10,g:255,b:128}
+let dark=record{r:0,g:0,b:0}
+let white=record{r:255,g:255,b:255}
+require(invertRGB(c).r==245 && luma8(white)==255 && grayscaleRGB(c).r==grayscaleRGB(c).b,"color basics")
+require(offsetRGB(c,20).g==255 && rgbDistanceSquared(dark,white)==195075,"clipping and distance")
+require(unwrapOr(nearestPalette(c,[white,c]),white).r==10 && gradientRGB(dark,white,3)[1].r==128,"palette and gradient")
+require(compositeRGB(dark,white,128).r==128 && packRGB(c)==720768 && unpackRGB(720768).b==128,"alpha and RGB integers")
+print("OK")
