@@ -1,0 +1,16 @@
+type RGB = Record{r: Int, g: Int, b: Int}
+fn channel(n: Int) -> Bool { !(n < 0) && n < 256 }
+fn colorOk(c: RGB) -> Bool { channel(c.r) && channel(c.g) && channel(c.b) }
+
+export fn mixRGB(a: RGB, b: RGB, weightBps: Int) -> RGB {
+  require(colorOk(a) && colorOk(b) && !(weightBps < 0) && weightBps < 10001, "invalid color or blend weight")
+  fn mix(x: Int, y: Int) -> Int { (x*(10000-weightBps)+y*weightBps+5000)/10000 }
+  record{r:mix(a.r,b.r),g:mix(a.g,b.g),b:mix(a.b,b.b)}
+}
+
+export fn rgbHex(c: RGB) -> String {
+  require(colorOk(c), "invalid RGB channel")
+  let digits = ["0","1","2","3","4","5","6","7","8","9","A","B","C","D","E","F"]
+  fn pair(n: Int) -> String { digits[n/16] + digits[floorMod(n,16)] }
+  "#" + pair(c.r) + pair(c.g) + pair(c.b)
+}

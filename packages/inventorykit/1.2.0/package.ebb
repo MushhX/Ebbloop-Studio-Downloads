@@ -1,0 +1,47 @@
+# Small inventory planning helpers; outputs are recommendations, not stock writes.
+type Stock = Record{sku: String, counted: Int, reorderAt: Int, target: Int}
+type Reorder = Record{sku: String, quantity: Int}
+type Count = Record{expected: Int, counted: Int, delta: Int}
+
+fn code(x: Stock) -> String { x.sku }
+fn stockCount(v: Int) -> Bool { !(v < 0) && v < 1000000001 }
+
+export fn restockPlan(rows: List[Stock]) -> List[Reorder] {
+  fn valid(x: Stock) -> Bool {
+    x.sku != "" && trim(x.sku) == x.sku && isPrintable(x.sku) && textLength(x.sku) < 65 &&
+      stockCount(x.counted) && stockCount(x.reorderAt) && stockCount(x.target) && !(x.target < x.reorderAt)
+  }
+  require(len(rows) < 10001 && all(rows, valid), "invalid inventory row or too many rows")
+  require(len(distinctBy(rows, code)) == len(rows), "duplicate SKU")
+  fn low(x: Stock) -> Bool { !(x.reorderAt < x.counted) && x.counted < x.target }
+  fn order(x: Stock) -> Reorder { record{sku: x.sku, quantity: x.target - x.counted} }
+  for x in filter(rows, low) { order(x) }
+}
+
+export fn inventoryVariance(expected: Int, counted: Int) -> Count {
+  require(stockCount(expected) && stockCount(counted), "stock count must be in 0..1000000000")
+  record{expected: expected, counted: counted, delta: counted - expected}
+}
+
+type Valued = Record{sku: String, units: Int, unitValue: Int}
+fn valuedSku(row: Valued) -> String { row.sku }
+
+# All values in the caller's integer units (e.g. cents).
+export fn inventoryValue(rows: List[Valued]) -> Record{skus: Int, units: Int, value: Int} {
+  fn valid(row: Valued) -> Bool {
+    row.sku != "" && trim(row.sku) == row.sku && isPrintable(row.sku) && textLength(row.sku) < 65 &&
+      stockCount(row.units) && !(row.unitValue < 0) && row.unitValue < 1000001
+  }
+  require(len(rows) < 1001 && all(rows, valid), "invalid or oversized valuation data")
+  require(len(distinctBy(rows, valuedSku)) == len(rows), "duplicate SKU")
+  let units = for row in rows { row.units }
+  let values = for row in rows { row.units * row.unitValue }
+  record{skus: len(rows), units: sum(units), value: sum(values)}
+}
+
+export fn restockCases(counted: Int, target: Int, caseSize: Int, caseCost: Int) -> Record{cases: Int, units: Int, cost: Int} {
+  require(stockCount(counted) && stockCount(target) && 0 < caseSize && caseSize < 1000001 && stockCount(caseCost), "invalid restock case")
+  let missing = if counted < target { target-counted } else { 0 }
+  let cases = (missing+caseSize-1)/caseSize
+  record{cases:cases,units:cases*caseSize,cost:cases*caseCost}
+}

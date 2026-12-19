@@ -390,6 +390,42 @@
       "sha256": "c736c390fdcaaeda60621427dcf7e7387e2f7b4e7c837cceddcca85ddd617ee3",
       "default": false,
       "requires": ""
+    },
+    {
+      "reference": "colorlab@1.0.0",
+      "sha256": "394e4253726866ef13ee5b1ecafcf1c0633aeabdf9edfd499df328a31c7b85f9",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "questkit@1.0.0",
+      "sha256": "5c13bb6a84ba9ce41aac476c4c23d61c741e4c7c923e15fdb03810cc04315370",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "scorekit@1.2.0",
+      "sha256": "876585b5d60658e644ef3485460be8eb612f497bdc088a0c63a3843562f4f001",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "inventorykit@1.2.0",
+      "sha256": "62bb27c78cbfa11a9d1c78f8c87c155882bf98749ba9ad9c1efaf526afce4e98",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "timekit@1.2.0",
+      "sha256": "25672bf7b38cbd4c517c65ac89231158579212aa7594f5a31808e9fc520a468b",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "tablekit@1.1.0",
+      "sha256": "2c8ad3d2b10570c441d24d256151c60f70dfe2988e818dd6b53bb0555d3ff948",
+      "default": false,
+      "requires": "textkit@1.3.0"
     }
   ]
 }

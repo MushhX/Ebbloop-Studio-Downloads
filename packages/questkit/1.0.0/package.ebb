@@ -1,0 +1,18 @@
+type Objective = Record{id: String, done: Int, goal: Int, weight: Int}
+type Quest = Record{progressBps: Option[Int], completed: Int, pending: List[String]}
+
+export fn questProgress(objectives: List[Objective]) -> Quest {
+  fn valid(o: Objective) -> Bool {
+    o.id != "" && trim(o.id)==o.id && isPrintable(o.id) && textLength(o.id)<65 &&
+    !(o.done < 0) && !(o.goal < o.done) && 0 < o.goal && o.goal < 1000001 && 0 < o.weight && o.weight < 1001
+  }
+  fn key(o: Objective) -> String { o.id }
+  require(len(objectives)<129 && all(objectives,valid), "invalid quest objective")
+  require(len(distinctBy(objectives,key))==len(objectives), "duplicate objective ID")
+  fn unfinished(o: Objective) -> Bool { o.done < o.goal }
+  let pending = for o in filter(objectives,unfinished) { o.id }
+  let weight = sum(for o in objectives { o.weight })
+  let weighted = sum(for o in objectives { ((o.done*10000 + o.goal/2)/o.goal)*o.weight })
+  record{progressBps:if weight==0 { none(Int) } else { some((weighted+weight/2)/weight) },
+    completed:len(objectives)-len(pending),pending:pending}
+}
