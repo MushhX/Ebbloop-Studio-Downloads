@@ -10,16 +10,18 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | roster | 1.3.0 | Limitar plazas y lista de espera, mostrar desbordamiento y consultar una posición. |
 | fees | 1.3.0 | Calcular tarifas por tramos y aplicar un tope. Usa unidades enteras. |
 | totals | 2.3.0 | Desglosar descuentos, tarifas y total. El descuento se indica en puntos básicos. |
-| mcgrid | 1.3.0 | Detectar si se cruzan dos regiones y saber qué rango de chunks ocupan. |
+| mcgrid | 1.4.0 | Comprobar regiones y enumerar los chunks que cubren con un límite explícito. |
 | modelmetrics | 1.4.0 | Comparar varios umbrales de 0 a 1000 con precisión, recuperación y F1; localizar errores. |
-| mcpack | 1.2.0 | Generar manifiestos Bedrock individuales y detectar identificadores de otro namespace. |
-| roundkit | 1.2.0 | Pausar y reanudar cuentas atrás y obtener el ganador de una ronda finalizada. |
-| scenekit | 1.2.0 | Desplazar pistas y detectar huecos de cámara en una línea de tiempo. |
+| mcpack | 1.3.0 | Generar manifiestos Bedrock y distinguir dependencias que faltan de dependencias con versión incorrecta. |
+| roundkit | 1.3.0 | Pausar y reanudar cuentas atrás, gestionar bajas entre rondas y obtener el ganador. |
+| scenekit | 1.3.0 | Consultar qué pistas están activas, detectar huecos de cámara y obtener el final de una pista. |
 | scorekit | 1.1.0 | Generar clasificaciones con empates (1, 1, 3) y seleccionar un corte sin separar empatados. |
 | timekit | 1.1.0 | Convertir cortes en fotogramas, descomponer milisegundos y medir solapes. |
 | inventorykit | 1.1.0 | Planear reposiciones, calcular diferencias y valorar existencias en unidades enteras. |
 | statskit | 1.0.0 | Resumir series, calcular percentiles por rango más próximo y sumar ventanas móviles. |
 | dataquality | 1.0.0 | Detectar claves vacías o normalizadas repetidas y filas de ancho irregular. |
+| bracketkit | 1.0.0 | Emparejar la ronda inicial por orden de siembra y asignar pases automáticos. |
+| tilekit | 1.0.0 | Consultar vecinos transitables y localizar el primer paso inválido en un mapa de casillas. |
 | botkit | 1.3.0 | Crear respuestas y formularios de Discord; [el conector es opcional](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/botkit-v1.3.0). |
 
 Por ejemplo:
@@ -46,4 +48,7 @@ Las herramientas de inventario devuelven planes, no modifican existencias.
 ¿Quieres publicar el tuyo? Sigue la [guía de autoría](crear-paquetes.md).
 
 Consulta también las demos de [utilidades principales](../examples/paquetes/demo.ebb) y [eventos y herramientas](../examples/paquetes/events.ebb).
+
 Ejemplo de este lote: [estadística, datos y eventos](../examples/paquetes/datos-y-metricas.ebb).
+
+Ejemplo de Minecraft y torneos: [mapas y eventos](../examples/paquetes/mapas-y-eventos.ebb).

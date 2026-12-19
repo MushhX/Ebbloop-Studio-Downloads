@@ -1,0 +1,33 @@
+import {seededOpening, openingByes} from "pkg:bracketkit@1.0.0"
+import {walkableNeighbours, firstStepIssue} from "pkg:tilekit@1.0.0"
+import chunksInRegion from "pkg:mcgrid@1.4.0"
+import dependencyReport from "pkg:mcpack@1.3.0"
+import {newRoundEvent, setPlayerOnline, eligibleOnline, withdrawBeforeRound, beginCountdown, advanceRound, endRound, roundWinner} from "pkg:roundkit@1.3.0"
+import {trackEnd, activeCues} from "pkg:scenekit@1.3.0"
+
+let pairing = seededOpening(["A","B","C","D","E","F"])
+require(len(pairing) == 4 && pairing[0].first == "A" && unwrapOr(pairing[3].second,"") == "E", "seeded field")
+require(jsonEncode(openingByes(["A","B","C","D","E","F"])) == "[\"A\",\"B\"]", "top seeds get byes")
+let board = [[true,true,false],[true,false,true]]
+let start = record{x:0,y:0}
+let right = record{x:1,y:0}
+let down = record{x:0,y:1}
+require(len(walkableNeighbours(board,start)) == 2 && unwrapOr(firstStepIssue(board,[start,right]), -1) == -1, "walkable edge")
+require(unwrapOr(firstStepIssue(board,[start,right,down]),-1) == 2, "diagonal step rejected")
+let chunks = chunksInRegion(record{x:-17,y:0,z:16},record{x:0,y:2,z:0},6)
+require(len(chunks)==6 && chunks[0].x == -2 && chunks[5].z == 1, "chunk enumeration")
+let first="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+let second="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+let result = dependencyReport([record{uuid:first,version:[1,0,0]},record{uuid:second,version:[1,0,0]}],
+ [record{uuid:upper(first),version:[2,0,0]}])
+require(result.missing[0] == second && result.wrongVersion[0] == first, "pack dependency version and missing report")
+let waiting = setPlayerOnline(newRoundEvent(["A","B","C"],1),"C",false)
+require(len(eligibleOnline(waiting))==2, "online roster")
+let changed = withdrawBeforeRound(waiting,"C")
+let game = endRound(advanceRound(beginCountdown(changed,10),11))
+require(unwrapOr(roundWinner(withdrawBeforeRound(game,"B")),"")=="A","winner after withdrawal")
+let startCue = record{id:"c",track:"camera",startMs:10,durationMs:20,label:"shot"}
+let marker = record{id:"m",track:"effects",startMs:30,durationMs:0,label:"marker"}
+let picks = activeCues([startCue,marker],30)
+require(len(picks)==1 && picks[0].id=="m" && unwrapOr(trackEnd([startCue,marker],"camera"),0)==30, "playhead and track end")
+print("6 package releases OK")
