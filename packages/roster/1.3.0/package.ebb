@@ -1,0 +1,43 @@
+import {uniqueLabels, labelKey} from "pkg:textkit@1.3.0"
+
+type RosterPlan = Record{confirmed: List[String], waiting: List[String]}
+
+export fn planRoster(labels: List[String], capacity: Int) -> RosterPlan {
+  require(!(capacity < 0), "capacity cannot be negative")
+  let cleaned = uniqueLabels(labels)
+  let cutoff = if capacity < len(cleaned) { capacity } else { len(cleaned) }
+  record{confirmed: slice(cleaned, 0, cutoff), waiting: slice(cleaned, cutoff, len(cleaned))}
+}
+
+export fn rosterGroups(labels: List[String], groupSize: Int) -> List[List[String]] {
+  require(0 < groupSize, "group size must be positive")
+  chunk(uniqueLabels(labels), groupSize)
+}
+
+export fn promoteWaiting(labels: List[String], capacity: Int, withdrawn: List[String]) -> RosterPlan {
+  let uniqueWithdrawals = uniqueLabels(withdrawn)
+  let withdrawnKeys = countBy(uniqueWithdrawals, labelKey)
+  fn stillIn(label: String) -> Bool { !has(withdrawnKeys, labelKey(label)) }
+  planRoster(filter(labels, stillIn), capacity)
+}
+
+export fn boundedRoster(labels: List[String], capacity: Int, waitingCapacity: Int) -> Record{confirmed: List[String], waiting: List[String], overflow: List[String]} {
+  require(!(waitingCapacity < 0), "waiting capacity cannot be negative")
+  let planned = planRoster(labels, capacity)
+  let take = if waitingCapacity < len(planned.waiting) { waitingCapacity } else { len(planned.waiting) }
+  record{confirmed: planned.confirmed, waiting: slice(planned.waiting, 0, take),
+    overflow: slice(planned.waiting, take, len(planned.waiting))}
+}
+
+export fn rosterPosition(labels: List[String], capacity: Int, label: String) -> Record{status: String, position: Option[Int]} {
+  let planned = planRoster(labels, capacity)
+  let wanted = labelKey(label)
+  fn matches(i: Int) -> Bool { labelKey(planned.waiting[i]) == wanted }
+  let waiting = filter(range(0, len(planned.waiting)), matches)
+  let confirmed = countBy(planned.confirmed, labelKey)
+  if has(confirmed, wanted) { record{status: "confirmed", position: none(Int)} }
+  else {
+    if len(waiting) == 1 { record{status: "waiting", position: some(waiting[0] + 1)} }
+    else { record{status: "unlisted", position: none(Int)} }
+  }
+}

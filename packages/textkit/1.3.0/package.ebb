@@ -1,0 +1,40 @@
+# Normalize display labels without transliterating or stripping accents.
+export fn cleanLabel(raw: String) -> String {
+  normalizeNFC(trim(raw))
+}
+
+export fn labelKey(raw: String) -> String {
+  normalizeNFC(foldCase(cleanLabel(raw)))
+}
+
+export fn uniqueLabels(labels: List[String]) -> List[String] {
+  let cleaned = for raw in labels { cleanLabel(raw) }
+  fn present(label: String) -> Bool { label != "" }
+  distinctBy(filter(cleaned, present), labelKey)
+}
+
+export fn parseLabels(text: String, separator: String) -> List[String] {
+  require(separator != "", "label separator cannot be empty")
+  uniqueLabels(split(text, separator))
+}
+
+export fn safeLabels(labels: List[String]) -> List[String] {
+  fn valid(label: String) -> Bool {
+    let clean = cleanLabel(label)
+    isPrintable(clean) && textLength(clean) < 129
+  }
+  require(all(labels, valid), "labels must be printable and at most 128 characters")
+  uniqueLabels(labels)
+}
+
+export fn duplicateLabels(labels: List[String]) -> List[String] {
+  let valid = safeLabels(labels)
+  let counts = countBy(labels, labelKey)
+  fn repeated(label: String) -> Bool { 1 < unwrapOr(lookup(counts, labelKey(label)), 0) }
+  filter(valid, repeated)
+}
+
+export fn joinCleanLabels(labels: List[String], separator: String) -> String {
+  require(separator != "" && textLength(separator) < 33 && isPrintable(separator), "invalid label separator")
+  join(safeLabels(labels), separator)
+}

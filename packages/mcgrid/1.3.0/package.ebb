@@ -1,0 +1,47 @@
+type Point = Record{x: Int, y: Int, z: Int}
+type Chunk = Record{x: Int, z: Int, localX: Int, localZ: Int}
+
+export fn chunkAt(x: Int, z: Int) -> Chunk {
+  record{x: floorDiv(x, 16), z: floorDiv(z, 16), localX: floorMod(x, 16), localZ: floorMod(z, 16)}
+}
+
+fn between(value: Int, a: Int, b: Int) -> Bool {
+  if a < b { !(value < a) && !(b < value) }
+  else { !(value < b) && !(a < value) }
+}
+
+export fn inRegion(point: Point, cornerA: Point, cornerB: Point) -> Bool {
+  between(point.x, cornerA.x, cornerB.x) &&
+    between(point.y, cornerA.y, cornerB.y) &&
+    between(point.z, cornerA.z, cornerB.z)
+}
+
+export fn chunkDistance(x1: Int, z1: Int, x2: Int, z2: Int) -> Int {
+  let a = chunkAt(x1, z1)
+  let b = chunkAt(x2, z2)
+  let dx = if a.x < b.x { b.x - a.x } else { a.x - b.x }
+  let dz = if a.z < b.z { b.z - a.z } else { a.z - b.z }
+  if dx < dz { dz } else { dx }
+}
+
+export fn chunkBounds(x: Int, z: Int) -> Record{minX: Int, maxX: Int, minZ: Int, maxZ: Int} {
+  let index = chunkAt(x, z)
+  let minX = index.x * 16
+  let minZ = index.z * 16
+  record{minX: minX, maxX: minX + 15, minZ: minZ, maxZ: minZ + 15}
+}
+
+fn overlapAxis(a: Int, b: Int, c: Int, d: Int) -> Bool {
+  between(a, c, d) || between(b, c, d) || between(c, a, b) || between(d, a, b)
+}
+
+export fn regionsIntersect(a: Point, b: Point, c: Point, d: Point) -> Bool {
+  overlapAxis(a.x, b.x, c.x, d.x) && overlapAxis(a.y, b.y, c.y, d.y) && overlapAxis(a.z, b.z, c.z, d.z)
+}
+
+export fn regionChunkRange(a: Point, b: Point) -> Record{minX: Int, maxX: Int, minZ: Int, maxZ: Int} {
+  let x = chunkAt(a.x, a.z)
+  let y = chunkAt(b.x, b.z)
+  record{minX: if x.x < y.x { x.x } else { y.x }, maxX: if x.x < y.x { y.x } else { x.x },
+    minZ: if x.z < y.z { x.z } else { y.z }, maxZ: if x.z < y.z { y.z } else { x.z }}
+}

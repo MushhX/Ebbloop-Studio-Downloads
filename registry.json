@@ -174,6 +174,78 @@
       "sha256": "240a1f17cb46643c9ab9c045b647f92962501724880906e97a03b5900bfd1238",
       "default": false,
       "requires": "textkit@1.2.0"
+    },
+    {
+      "reference": "textkit@1.3.0",
+      "sha256": "c843b1182361310c57885ad84084d1b019860d7db6bea1bd1e0a62971fc65f48",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "roster@1.3.0",
+      "sha256": "1b4cf4feed4e9347551b5ee188130ec549eeb185603945edb75226d738a9fe84",
+      "default": false,
+      "requires": "textkit@1.3.0"
+    },
+    {
+      "reference": "fees@1.3.0",
+      "sha256": "4128ec1d8e421a977674f5eeae78fabdd0185d6e75501e14b8f4d321e4d2dee8",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "totals@2.3.0",
+      "sha256": "5dcdfde4661348306a3eb89b1b7a5a045cc950e7325fab50289b643e97a1717a",
+      "default": false,
+      "requires": "fees@1.3.0"
+    },
+    {
+      "reference": "mcgrid@1.3.0",
+      "sha256": "bcad2fba9c387d342f264bf17682d404229c89997f09c448a3d689abe5913b1d",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "modelmetrics@1.3.0",
+      "sha256": "202db0e61cc2a5efce946b65dea55748a4491a3f00d04c17be8703894544fcca",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "mcpack@1.2.0",
+      "sha256": "37464cbcc944665ee1e99c80e81b1eb6cb26f944cd724a3751772ac8ef875e43",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "roundkit@1.2.0",
+      "sha256": "b7d04df308bb789d06f938be82e31035f6320ebe24cdf8cb4ff5fb7bd770880f",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "scenekit@1.2.0",
+      "sha256": "d4d5ca75257e0a4db59b12578ab2786e8d44bb0ace474ded1dc0922c46b1e6e7",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "scorekit@1.0.0",
+      "sha256": "86c145ed74eef004b528e4d361a3ca80d4486d16bc53fa61faff808e69bfc9f6",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "timekit@1.0.0",
+      "sha256": "7827a95b885ca57385edcd21700e1043d72968471ac8ffd963a1b15fc39620e3",
+      "default": true,
+      "requires": ""
+    },
+    {
+      "reference": "inventorykit@1.0.0",
+      "sha256": "1d7e1b1d47cd31923d2c381cc25e42df5b3e7fb8eb785d9614752c63cc280db5",
+      "default": true,
+      "requires": ""
     }
   ]
 }

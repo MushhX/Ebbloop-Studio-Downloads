@@ -1,0 +1,24 @@
+# Deterministic timeline helpers. All inputs are elapsed time, not civil time.
+type Clock = Record{hours: Int, minutes: Int, seconds: Int, milliseconds: Int}
+type Span = Record{fromMs: Int, toMs: Int}
+
+export fn splitMillis(ms: Int) -> Clock {
+  require(!(ms < 0), "negative duration")
+  record{hours: ms / 3600000, minutes: floorMod(ms / 60000, 60),
+    seconds: floorMod(ms / 1000, 60), milliseconds: floorMod(ms, 1000)}
+}
+
+fn valid(s: Span) -> Bool { !(s.fromMs < 0) && !(s.toMs < s.fromMs) }
+
+export fn overlapMillis(a: Span, b: Span) -> Int {
+  require(valid(a) && valid(b), "intervals must be nonnegative and ordered")
+  let overlapStart = if a.fromMs < b.fromMs { b.fromMs } else { a.fromMs }
+  let until = if a.toMs < b.toMs { a.toMs } else { b.toMs }
+  if overlapStart < until { until - overlapStart } else { 0 }
+}
+
+export fn frameAtMillis(ms: Int, fps: Int) -> Int {
+  require(!(ms < 0) && 0 < fps && fps < 241, "expected positive fps up to 240 and nonnegative time")
+  # Quotient and remainder avoid ms*fps overflow.
+  (ms / 1000) * fps + (floorMod(ms, 1000) * fps) / 1000
+}

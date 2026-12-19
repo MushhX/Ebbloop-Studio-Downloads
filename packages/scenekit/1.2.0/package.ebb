@@ -1,0 +1,78 @@
+type Cue = Record{id: String, track: String, startMs: Int, durationMs: Int, label: String}
+
+fn start(cue: Cue) -> Int { cue.startMs }
+fn cueId(cue: Cue) -> String { cue.id }
+fn camera(cue: Cue) -> Bool { cue.track == "camera" && 0 < cue.durationMs }
+fn fits(first: Cue, next: Cue) -> Bool { !(next.startMs < first.startMs + first.durationMs) }
+
+fn identityBool(value: Bool) -> Bool { value }
+
+export fn sortCues(cues: List[Cue]) -> List[Cue] {
+  fn valid(cue: Cue) -> Bool {
+    let tracks = ["camera", "music", "dialogue", "effects"]
+    trim(cue.id) != "" && textLength(cue.id) < 129 && isPrintable(cue.id) &&
+      len(intersectList(tracks, [cue.track])) == 1 &&
+      !(cue.startMs < 0) && cue.startMs < 86400001 &&
+      !(cue.durationMs < 0) && cue.durationMs < 86400001 &&
+      cue.startMs + cue.durationMs < 86400001
+  }
+  require(len(cues) < 513 && all(cues, valid), "invalid cue or timeline limit exceeded")
+  require(len(distinctBy(cues, cueId)) == len(cues), "duplicate cue ID")
+  let ordered = sortBy(cues, start)
+  let cameras = filter(ordered, camera)
+  if 1 < len(cameras) {
+    let end = len(cameras)
+    require(all(zipWith(slice(cameras, 0, end - 1), slice(cameras, 1, end), fits), identityBool), "camera cues overlap")
+    ordered
+  } else { ordered }
+}
+
+
+
+export fn cuesJSON(cues: List[Cue]) -> String {
+  jsonEncodeCanonical(record{format: "ebb-scene-cues-v1", cues: sortCues(cues)})
+}
+
+export fn cuesCSV(cues: List[Cue]) -> String {
+  let header = [["id", "track", "start_ms", "duration_ms", "label"]]
+  fn row(c: Cue) -> List[String] { [c.id, c.track, toText(c.startMs), toText(c.durationMs), c.label] }
+  let data = for c in sortCues(cues) { row(c) }
+  # Prepend the header without relying on list concatenation.
+  fn select(index: Int) -> List[String] {
+    if index == 0 { header[0] } else { data[index - 1] }
+  }
+  csvEncodeSpreadsheet(for index in range(0, len(data) + 1) { select(index) })
+}
+
+export fn cuesInWindow(cues: List[Cue], fromMs: Int, toMs: Int) -> List[Cue] {
+  require(!(fromMs < 0) && fromMs < toMs && toMs < 86400001, "window must have positive length within the timeline")
+  fn visible(c: Cue) -> Bool {
+    if c.durationMs == 0 { !(c.startMs < fromMs) && c.startMs < toMs }
+    else { c.startMs < toMs && fromMs < c.startMs + c.durationMs }
+  }
+  filter(sortCues(cues), visible)
+}
+
+export fn shiftCues(cues: List[Cue], offsetMs: Int) -> List[Cue] {
+  require(! (offsetMs < -86400000) && offsetMs < 86400001, "timeline shift exceeds one day")
+  let previous = sortCues(cues)
+  fn shifted(c: Cue) -> Cue {
+    record{id: c.id, track: c.track, startMs: c.startMs + offsetMs, durationMs: c.durationMs, label: c.label}
+  }
+  sortCues(for c in previous { shifted(c) })
+}
+
+type Gap = Record{fromMs: Int, toMs: Int}
+export fn cameraGaps(cues: List[Cue], untilMs: Int) -> List[Gap] {
+  require(!(untilMs < 0) && untilMs < 86400001, "timeline end must be in 0..86400000")
+  let clips = filter(sortCues(cues), camera)
+  fn fitsTimeline(c: Cue) -> Bool { !(untilMs < c.startMs + c.durationMs) }
+  require(all(clips, fitsTimeline), "camera cue extends beyond the declared timeline")
+  fn gap(i: Int) -> Gap {
+    let a = if i == 0 { 0 } else { clips[i - 1].startMs + clips[i - 1].durationMs }
+    let b = if i == len(clips) { untilMs } else { clips[i].startMs }
+    record{fromMs: a, toMs: b}
+  }
+  fn notEmpty(g: Gap) -> Bool { g.fromMs < g.toMs }
+  filter((for i in range(0, len(clips) + 1) { gap(i) }), notEmpty)
+}

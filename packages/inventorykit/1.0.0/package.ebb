@@ -1,0 +1,24 @@
+# Small inventory planning helpers; outputs are recommendations, not stock writes.
+type Stock = Record{sku: String, counted: Int, reorderAt: Int, target: Int}
+type Reorder = Record{sku: String, quantity: Int}
+type Count = Record{expected: Int, counted: Int, delta: Int}
+
+fn code(x: Stock) -> String { x.sku }
+fn stockCount(v: Int) -> Bool { !(v < 0) && v < 1000000001 }
+
+export fn restockPlan(rows: List[Stock]) -> List[Reorder] {
+  fn valid(x: Stock) -> Bool {
+    x.sku != "" && trim(x.sku) == x.sku && isPrintable(x.sku) && textLength(x.sku) < 65 &&
+      stockCount(x.counted) && stockCount(x.reorderAt) && stockCount(x.target) && !(x.target < x.reorderAt)
+  }
+  require(len(rows) < 10001 && all(rows, valid), "invalid inventory row or too many rows")
+  require(len(distinctBy(rows, code)) == len(rows), "duplicate SKU")
+  fn low(x: Stock) -> Bool { !(x.reorderAt < x.counted) && x.counted < x.target }
+  fn order(x: Stock) -> Reorder { record{sku: x.sku, quantity: x.target - x.counted} }
+  for x in filter(rows, low) { order(x) }
+}
+
+export fn inventoryVariance(expected: Int, counted: Int) -> Count {
+  require(stockCount(expected) && stockCount(counted), "stock count must be in 0..1000000000")
+  record{expected: expected, counted: counted, delta: counted - expected}
+}

@@ -1,0 +1,28 @@
+export fn fee() -> Int { 4 }
+
+export fn feesForOrders(orders: Int) -> Int {
+  require(!(orders < 0), "order count cannot be negative")
+  orders * fee()
+}
+
+export fn cappedFees(orders: Int, cap: Int) -> Int {
+  require(!(orders < 0) && !(cap < 0), "order count and fee cap must not be negative")
+  let unit = fee()
+  # Compare before multiplying, so Int64-sized order counts may still be capped.
+  if cap / unit < orders { cap } else { orders * unit }
+}
+
+# Integer units. No assumed currency or included taxes.
+export fn tieredFees(orders: Int, threshold: Int, initialUnit: Int, laterUnit: Int, cap: Int) -> Int {
+  fn valid(v: Int) -> Bool { !(v < 0) && v < 1000000001 }
+  require(all([orders, threshold, initialUnit, laterUnit, cap], valid), "fee inputs must be in 0..1000000000")
+  let first = if orders < threshold { orders } else { threshold }
+  let total = first * initialUnit + (orders - first) * laterUnit
+  if cap < total { cap } else { total }
+}
+
+export fn feeQuote(orders: Int, cap: Int) -> Record{orders: Int, unit: Int, total: Int, capped: Bool} {
+  let total = cappedFees(orders, cap)
+  let unit = fee()
+  record{orders: orders, unit: unit, total: total, capped: cap / unit < orders}
+}

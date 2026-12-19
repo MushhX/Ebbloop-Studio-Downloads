@@ -1,0 +1,72 @@
+fn matches(value: String, pattern: String) -> Bool {
+  fn yes(list: List[String]) -> Bool { len(list) == 1 }
+  fn no(message: String) -> Bool { false }
+  matchResult(regexFindAll(value, pattern, 1), yes, no)
+}
+
+export fn namespacedId(value: String) -> Bool {
+  textLength(value) < 129 && matches(value, "^[a-z0-9_][a-z0-9_.-]*:[a-z0-9_][a-z0-9_./-]*$")
+}
+
+export fn paperPlugin(name: String, version: String, mainClass: String, apiVersion: String) -> String {
+  require(matches(name, "^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$"), "invalid Paper plugin name")
+  require(matches(version, "^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$"), "invalid Paper plugin version")
+  require(textLength(mainClass) < 129 && matches(mainClass, "^([A-Za-z_][A-Za-z0-9_]*\\.)+[A-Za-z_][A-Za-z0-9_]*$"), "invalid qualified Java class")
+  require(matches(apiVersion, "^[0-9]{1,3}([.][0-9]{1,3}){1,2}$"), "invalid Paper API version")
+  "name: " + jsonEncode(name) + "\nversion: " + jsonEncode(version) + "\nmain: " + jsonEncode(mainClass) + "\napi-version: " + jsonEncode(apiVersion) + "\n"
+}
+
+type Pack = Record{name: String, description: String, uuid: String, moduleUuid: String, version: List[Int], minEngine: List[Int]}
+type Dependency = Record{uuid: String, version: List[Int]}
+
+fn validVersion(version: List[Int]) -> Bool {
+  fn digit(value: Int) -> Bool { !(value < 0) && value < 2147483648 }
+  len(version) == 3 && all(version, digit)
+}
+
+fn manifest(pack: Pack, kind: String, dependencies: List[Dependency]) -> String {
+  require(trim(pack.name) != "" && textLength(pack.name) < 129, "invalid pack name")
+  require(isUUID(pack.uuid) && isUUID(pack.moduleUuid), "invalid pack UUID")
+  require(lower(pack.uuid) != lower(pack.moduleUuid), "header and module UUID must differ")
+  require(validVersion(pack.version) && validVersion(pack.minEngine), "pack versions need three nonnegative integers")
+  jsonEncodePretty(record{format_version: 2,
+    header: record{name: pack.name, description: pack.description, uuid: lower(pack.uuid), version: pack.version, min_engine_version: pack.minEngine},
+    modules: [record{type: kind, uuid: lower(pack.moduleUuid), version: pack.version}],
+    dependencies: dependencies})
+}
+
+export fn bedrockPair(behavior: Pack, resources: Pack) -> Record{behavior: String, resources: String} {
+  let ids = [lower(behavior.uuid), lower(behavior.moduleUuid), lower(resources.uuid), lower(resources.moduleUuid)]
+  require(len(uniqueList(ids)) == 4, "all four pack UUIDs must differ")
+  let resourceManifest = manifest(resources, "resources", empty(Dependency))
+  let behaviorManifest = manifest(behavior, "data", [record{uuid: lower(resources.uuid), version: resources.version}])
+  record{behavior: behaviorManifest, resources: resourceManifest}
+}
+
+export fn missingReferences(references: List[String], defined: List[String]) -> List[String] {
+  require(all(references, namespacedId) && all(defined, namespacedId), "invalid namespaced identifier")
+  diffList(references, defined)
+}
+
+export fn referenceReport(references: List[String], defined: List[String]) -> Record{missing: List[String], unused: List[String], duplicateDefinitions: List[String]} {
+  let missing = missingReferences(references, defined)
+  fn identity(value: String) -> String { value }
+  let counts = countBy(defined, identity)
+  fn duplicate(id: String) -> Bool { 1 < unwrapOr(lookup(counts, id), 0) }
+  record{missing: missing, unused: diffList(defined, references), duplicateDefinitions: filter(uniqueList(defined), duplicate)}
+}
+
+export fn bedrockResources(pack: Pack) -> String {
+  manifest(pack, "resources", empty(Dependency))
+}
+
+export fn bedrockBehavior(pack: Pack) -> String {
+  manifest(pack, "data", empty(Dependency))
+}
+
+export fn foreignNamespace(defined: List[String], namespace: String) -> List[String] {
+  require(matches(namespace, "^[a-z0-9_][a-z0-9_.-]*$") && textLength(namespace) < 65, "invalid namespace")
+  require(all(defined, namespacedId), "invalid namespaced identifier")
+  fn foreign(id: String) -> Bool { !startsWith(id, namespace + ":") }
+  filter(uniqueList(defined), foreign)
+}
