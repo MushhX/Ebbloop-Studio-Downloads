@@ -1,0 +1,16 @@
+type Busy = Record{begin: Int, end: Int}
+
+export fn firstAvailability(busy: List[Busy], begin: Int, end: Int, duration: Int) -> Option[Int] {
+  require(!(begin < 0) && begin < end && end < 1441 && 0 < duration && duration < 1441 && len(busy) < 257, "invalid schedule window")
+  fn valid(b: Busy) -> Bool { !(b.begin < 0) && b.begin < b.end && b.end < 1441 }
+  require(all(busy,valid), "invalid busy interval")
+  let candidates = for b in busy { b.end }
+  fn available(start: Int) -> Bool {
+    let finish = start + duration
+    fn conflict(b: Busy) -> Bool { start < b.end && b.begin < finish }
+    !(start < begin) && !(end < finish) && len(filter(busy,conflict)) == 0
+  }
+  fn key(n: Int) -> Int { n }
+  let matches = sortBy(filter(candidates,available),key)
+  if available(begin) { some(begin) } else { if len(matches)==0 { none(Int) } else { some(matches[0]) } }
+}

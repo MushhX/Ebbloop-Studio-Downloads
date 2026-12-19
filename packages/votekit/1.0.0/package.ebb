@@ -1,0 +1,26 @@
+type Ballot = Record{voter: String, option: String}
+type Tally = Record{option: String, count: Int}
+
+export fn tallyBallots(options: List[String], ballots: List[Ballot]) -> List[Tally] {
+  fn valid(id: String) -> Bool { id != "" && trim(id)==id && isPrintable(id) && textLength(id)<65 }
+  require(0 < len(options) && len(options)<129 && all(options,valid), "invalid voting options")
+  require(len(uniqueList(options))==len(options), "duplicate voting option")
+  require(len(ballots)<1025, "too many ballots")
+  fn key(id: String) -> String { id }
+  let available = countBy(options,key)
+  fn validVote(b: Ballot) -> Bool { valid(b.voter) && has(available,b.option) }
+  require(all(ballots,validVote), "unknown choice or invalid voter")
+  fn voterID(b: Ballot) -> String { b.voter }
+  require(len(distinctBy(ballots,voterID))==len(ballots), "duplicate voter")
+  fn optionID(b: Ballot) -> String { b.option }
+  let votes = countBy(ballots,optionID)
+  for id in options { record{option:id,count:unwrapOr(lookup(votes,id),0)} }
+}
+
+export fn leadingOptions(options: List[String], ballots: List[Ballot]) -> List[String] {
+  let tally = tallyBallots(options,ballots)
+  fn reverseCount(row: Tally) -> Int { 0-row.count }
+  let best = sortBy(tally,reverseCount)[0].count
+  fn tied(row: Tally) -> Bool { 0 < best && row.count==best }
+  for row in filter(tally,tied) { row.option }
+}
