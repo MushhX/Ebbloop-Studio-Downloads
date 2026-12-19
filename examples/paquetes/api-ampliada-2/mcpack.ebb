@@ -1,0 +1,9 @@
+import {packVersionText,comparePackVersions,engineMeetsMinimum,packVersionPart,idNamespace,idPath,namespacesUsed,duplicatePackUUIDs,worldPackList,dependencySatisfied} from "pkg:mcpack@1.4.0"
+
+let uid="a0000000-0000-4000-8000-000000000001"
+let upperID="A0000000-0000-4000-8000-000000000001"
+let dependency=record{uuid:uid,version:[1,2,3]}
+require(packVersionText([1,2,3])=="1.2.3" && comparePackVersions([1,3,0],[1,2,9])==1 && engineMeetsMinimum([1,2,3],[1,2,3]) && packVersionPart([1,2,3],0)==1,"version helpers")
+require(idNamespace("ebb:test/path")=="ebb" && idPath("ebb:test/path")=="test/path" && len(namespacesUsed(["ebb:a","mc:b","ebb:c"]))==2,"id helpers")
+require(duplicatePackUUIDs([uid,upperID])[0]==uid && contains(worldPackList([dependency]),"pack_id") && dependencySatisfied(dependency,[record{uuid:upperID,version:[1,2,3]}]),"UUID and world list")
+print("OK")

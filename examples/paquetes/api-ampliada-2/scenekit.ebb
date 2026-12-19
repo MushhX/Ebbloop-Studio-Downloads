@@ -1,0 +1,10 @@
+import {cuesByTrack,sceneDuration,cueAtID,cueMarkers,earliestCueAfter,cueOverlapMillis,moveCue,dropTrack,trackContentMillis,timedCueCount} from "pkg:scenekit@1.5.0"
+
+let a=record{id:"a",track:"music",startMs:0,durationMs:80,label:"Loop"}
+let b=record{id:"b",track:"effects",startMs:40,durationMs:50,label:"Noise"}
+let c=record{id:"c",track:"effects",startMs:20,durationMs:0,label:"Marker"}
+let cues=[a,b,c]
+require(cuesByTrack(cues,"effects")[0].id=="c" && sceneDuration(cues)==90 && unwrapOr(cueAtID(cues,"a"),c).id=="a","first and last")
+require(cueMarkers(cues,"effects")[0].id=="c" && unwrapOr(earliestCueAfter(cues,"effects",20),a).id=="b" && cueOverlapMillis(a,b)==40,"track timing")
+require(moveCue(cues,"b",10)[1].id=="b" && dropTrack(cues,"effects")[0].id=="a" && trackContentMillis(cues,"effects")==50 && timedCueCount(cues,"effects",40)==1,"editing and audit")
+print("OK")

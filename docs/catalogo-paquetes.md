@@ -10,11 +10,11 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | roster | 1.4.0 | Comparar altas y bajas entre listas, limitar plazas y consultar la posición de espera. |
 | fees | 1.4.0 | Calcular tarifas con hasta 32 tramos ordenados y un tope en unidades enteras. |
 | totals | 2.4.0 | Desglosar descuentos, tarifas, impuestos con el tipo que indiques y total. |
-| mcgrid | 1.5.0 | Contar bloques de una región inclusiva y enumerar chunks con límites. |
+| mcgrid | 1.6.0 | Calcular distancias, intersecciones, dimensiones, traslados y límites de regiones. |
 | modelmetrics | 1.4.0 | Comparar varios umbrales de 0 a 1000 con precisión, recuperación y F1; localizar errores. |
-| mcpack | 1.3.0 | Generar manifiestos Bedrock y distinguir dependencias que faltan de dependencias con versión incorrecta. |
-| roundkit | 1.4.0 | Gestionar rondas, listar jugadores elegibles y calcular cuántos faltan para empezar. |
-| scenekit | 1.4.0 | Recortar pistas con marcas instantáneas, detectar huecos y consultar eventos activos. |
+| mcpack | 1.4.0 | Comparar versiones, validar manifiestos, detectar UUID repetidos y preparar referencias de mundos. |
+| roundkit | 1.5.0 | Gestionar incorporaciones, estados en lote, eliminaciones y consultas de asistencia. |
+| scenekit | 1.5.0 | Consultar marcadores, medir pistas, mover escenas y detectar solapes o huecos. |
 | scorekit | 1.2.0 | Comparar posiciones entre dos clasificaciones y separar nuevas altas de mejoras. |
 | timekit | 1.2.0 | Calcular fotogramas a velocidad entera o fraccionaria, como 30000/1001. |
 | inventorykit | 1.2.0 | Planear reposiciones, valorar existencias y calcular compras en cajas completas. |
@@ -24,7 +24,7 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | tilekit | 1.1.0 | Consultar rutas y comprobar si un objeto rectangular cabe en casillas transitables. |
 | splitkit | 1.0.0 | Repartir unidades enteras por pesos sin perder el total; los empates conservan el orden. |
 | tablekit | 1.1.0 | Proyectar columnas y localizar filas por su texto normalizado. |
-| botkit | 1.4.0 | Preparar respuestas y formularios, y resolver alias sin ambigüedad. [Conector opcional](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/botkit-v1.3.0). |
+| botkit | 1.5.0 | Validar argumentos, planificar límites locales y preparar respuestas, alias y formularios. |
 | schedulekit | 1.1.0 | Validar, fusionar y recortar horarios, medir ocupación y listar huecos o reservas. |
 | votekit | 1.0.0 | Contar votos válidos, rechazar votos dobles y devolver todos los empates. |
 | colorlab | 1.1.0 | Mezcla, paletas, composión alfa, empaquetado RGB e indicadores de luminosidad. |
@@ -69,3 +69,10 @@ Ejemplo de repartos y tablas: [tablas y facturas](../examples/paquetes/tablas-y-
 - [API de schedulekit 1.1.0](../examples/paquetes/api-ampliada-1/schedulekit.ebb).
 - [API de soundkit 1.1.0](../examples/paquetes/api-ampliada-1/soundkit.ebb).
 - [API de spawnkit 1.1.0](../examples/paquetes/api-ampliada-1/spawnkit.ebb).
+- [API de botkit-routing](../examples/paquetes/api-ampliada-2/botkit-routing.ebb).
+- [API de botkit](../examples/paquetes/api-ampliada-2/botkit.ebb).
+- [API de mcgrid](../examples/paquetes/api-ampliada-2/mcgrid.ebb).
+- [API de mcpack](../examples/paquetes/api-ampliada-2/mcpack.ebb).
+- [API de roundkit-match](../examples/paquetes/api-ampliada-2/roundkit-match.ebb).
+- [API de roundkit](../examples/paquetes/api-ampliada-2/roundkit.ebb).
+- [API de scenekit](../examples/paquetes/api-ampliada-2/scenekit.ebb).

@@ -1,0 +1,6 @@
+import {commandArgument,argumentCountMatches,commandUsage,argumentsAfterFlag,commandRoute,unnamedArguments} from "pkg:botkit@1.5.0"
+let tokensIn=["alpha","--group","red","beta"]
+require(unwrapOr(commandArgument(tokensIn,2),"")=="red" && argumentCountMatches(tokensIn,3,4) && commandUsage("!","go",["name"])=="!go name","argument helpers")
+require(unwrapOr(argumentsAfterFlag(tokensIn,"--group"),"")=="red" && unnamedArguments(tokensIn)[1]=="beta","flag helpers")
+require(unwrapOr(commandRoute("PING",["status"],[record{alias:"Ping",target:"status"}]),"")=="status","alias routes")
+print("OK")

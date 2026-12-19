@@ -1,0 +1,4 @@
+import {cooldownRemaining,burstSlots,commandPage,retryBudget} from "pkg:botkit@1.5.0"
+require(cooldownRemaining(110,100,20)==10 && burstSlots(100,50,3,[50,51,100])==1,"time limits")
+require(commandPage(["foo","far","fax"],"f",1,2)[0]=="fax" && unwrapOr(retryBudget(100,"0.1",200,0,1),0)==200 && unwrapOr(retryBudget(100,"0.1",200,1,1),0)==0,"paging and retry budget")
+print("OK")

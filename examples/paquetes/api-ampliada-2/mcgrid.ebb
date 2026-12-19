@@ -1,0 +1,12 @@
+import {normalizeRegion,regionSize,regionMidpoint,regionIntersection,regionEnclosure,moveRegion,clampToRegion,blockTaxiDistance,blockDistanceSquared,regionContainsRegion} from "pkg:mcgrid@1.6.0"
+
+let a=record{x:-5,y:1,z:0}
+let b=record{x:0,y:2,z:5}
+let c=record{x:0,y:2,z:4}
+let d=record{x:2,y:3,z:9}
+let box=normalizeRegion(b,a)
+require(box.minCorner.x==-5 && regionSize(a,b).x==6 && regionMidpoint(a,b).x==-3,"inclusive region")
+require(unwrapOr(regionIntersection(a,b,c,d),box).minCorner.z==4 && regionEnclosure(a,b,c,d).maxCorner.z==9,"intersection and enclosure")
+require(moveRegion(a,b,record{x:1,y:0,z:-2}).minCorner.z==-2 && clampToRegion(d,a,b).x==0,"translation and clamp")
+require(blockTaxiDistance(a,b)==11 && blockDistanceSquared(a,b)==51 && regionContainsRegion(a,b,c,b) && !regionContainsRegion(a,b,c,d),"distance and containment")
+print("OK")

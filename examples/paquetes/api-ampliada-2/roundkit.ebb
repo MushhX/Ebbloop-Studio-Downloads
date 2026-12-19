@@ -1,0 +1,6 @@
+import {playerStatus,roundAttendance,readyToStart,addLobbyPlayers,applyPresence,newRoundEvent} from "pkg:roundkit@1.5.0"
+let base=newRoundEvent(["Ada"],0)
+let lobby=addLobbyPlayers(base,["Ben","Cam"])
+let absent=applyPresence(lobby,[record{id:"Ben",online:false}])
+require(playerStatus(absent,"Ben")=="offline" && roundAttendance(absent).offline==1 && readyToStart(absent,2),"attendance")
+print("OK")

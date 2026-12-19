@@ -1,0 +1,10 @@
+import {countdownProgressBps,addLobbyPlayers,applyPresence,eliminateBatch,withdrawBatch,remainingEligible,readyPlayers,newRoundEvent,beginCountdown,advanceRound} from "pkg:roundkit@1.5.0"
+let base=newRoundEvent(["Ada"],0)
+let lobby=addLobbyPlayers(base,["Ben","Cam"])
+let absent=applyPresence(lobby,[record{id:"Ben",online:false}])
+let waiting=beginCountdown(absent,100)
+let halfway=advanceRound(waiting,50)
+let live=advanceRound(halfway,100)
+require(unwrapOr(countdownProgressBps(halfway,100),0)==5000 && eliminateBatch(live,["Cam"]).alive[1]=="Ben","start and elimination")
+require(len(withdrawBatch(lobby,["Ada","Cam"]).alive)==1 && len(remainingEligible(absent,["Nia","Ben"]))==1 && readyPlayers(absent,["Cam","Ben"])[0]=="Cam","waiting and eligibility")
+print("OK")
