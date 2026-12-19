@@ -1,0 +1,7 @@
+import {lineTotal, sumLineTotals, creditApplied, netAfterCredit, refundRemaining} from "pkg:totals@2.5.0"
+require(lineTotal(3,17) == 51, "test lineTotal")
+require(sumLineTotals([record{qty:3,unit:7},record{qty:0,unit:10}]) == 21, "test sumLineTotals")
+require(creditApplied(25,33) == 25, "test creditApplied")
+require(netAfterCredit(25,33) == 0, "test netAfterCredit")
+require(refundRemaining(23,5) == 18, "test refundRemaining")
+print("OK")

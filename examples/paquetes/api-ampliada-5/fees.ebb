@@ -1,0 +1,7 @@
+import {flatServiceFee, rateFee, boundedRateFee, batchServiceFee, freeAllowanceFee} from "pkg:fees@1.5.0"
+require(flatServiceFee(3,8) == 24, "test flatServiceFee")
+require(rateFee(55,1000) == 6, "test rateFee")
+require(boundedRateFee(55,1000,7,9) == 7, "test boundedRateFee")
+require(batchServiceFee(11,5,4) == 12, "test batchServiceFee")
+require(freeAllowanceFee(5,2,7) == 21, "test freeAllowanceFee")
+print("OK")

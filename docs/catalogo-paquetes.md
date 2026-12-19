@@ -8,21 +8,21 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | --- | --- | --- |
 | textkit | 1.5.0 | Etiquetas Unicode, búsqueda, conteo, agrupación y truncado por grafemas. |
 | roster | 1.5.0 | Gestionar plazas, ausencias, entradas y bajas; formar grupos y revisar la asistencia. |
-| fees | 1.4.0 | Calcular tarifas con hasta 32 tramos ordenados y un tope en unidades enteras. |
-| totals | 2.4.0 | Desglosar descuentos, tarifas, impuestos con el tipo que indiques y total. |
+| fees | 1.5.0 | Tarifas por lote, puntos base, topes y comparativas. |
+| totals | 2.5.0 | Calcular lineas, abonos limitados, pagos pendientes y promedios. |
 | mcgrid | 1.6.0 | Calcular distancias, intersecciones, dimensiones, traslados y límites de regiones. |
 | modelmetrics | 1.5.0 | Evaluar especificidad, prevalencia, medias equilibradas, errores de regresión y calibración. |
 | mcpack | 1.4.0 | Comparar versiones, validar manifiestos, detectar UUID repetidos y preparar referencias de mundos. |
 | roundkit | 1.5.0 | Gestionar incorporaciones, estados en lote, eliminaciones y consultas de asistencia. |
 | scenekit | 1.5.0 | Consultar marcadores, medir pistas, mover escenas y detectar solapes o huecos. |
 | scorekit | 1.3.0 | Gestionar puntuaciones, clasificaciones densas, cortes, empates y evolución. |
-| timekit | 1.2.0 | Calcular fotogramas a velocidad entera o fraccionaria, como 30000/1001. |
-| inventorykit | 1.2.0 | Planear reposiciones, valorar existencias y calcular compras en cajas completas. |
+| timekit | 1.3.0 | Recortar intervalos, alinear tiempos y calcular fotogramas y marcas. |
+| inventorykit | 1.3.0 | Disponibilidad, reservas, faltantes, caducidad y conciliacion por SKU. |
 | statskit | 1.2.0 | Media y cuantiles, rangos, acumulados, diferencias y medias móviles en enteros. |
 | dataquality | 1.2.0 | Localizar ausencias, claves desconocidas, categorías inválidas y filas fuera de esquema. |
 | bracketkit | 1.2.0 | Avanzar cuadros de torneo, comprobar resultados y mostrar cruces o pases automáticos. |
 | tilekit | 1.2.0 | Analizar mapas de casillas, medir rutas y transformar tableros transitables. |
-| splitkit | 1.0.0 | Repartir unidades enteras por pesos sin perder el total; los empates conservan el orden. |
+| splitkit | 1.1.0 | Repartos iguales, cuotas, porcentajes y comprobaciones de conciliacion. |
 | tablekit | 1.2.0 | Seleccionar y filtrar filas, auditar columnas y exportar CSV apto para hojas de cálculo. |
 | botkit | 1.5.0 | Validar argumentos, planificar límites locales y preparar respuestas, alias y formularios. |
 | schedulekit | 1.1.0 | Validar, fusionar y recortar horarios, medir ocupación y listar huecos o reservas. |
@@ -86,3 +86,13 @@ Ejemplo de repartos y tablas: [tablas y facturas](../examples/paquetes/tablas-y-
 - [API de statskit](../examples/paquetes/api-ampliada-4/statskit.ebb).
 - [API de tablekit](../examples/paquetes/api-ampliada-4/tablekit.ebb).
 - [API de textkit](../examples/paquetes/api-ampliada-4/textkit.ebb).
+- [API de fees-part](../examples/paquetes/api-ampliada-5/fees-part.ebb).
+- [API de fees](../examples/paquetes/api-ampliada-5/fees.ebb).
+- [API de inventorykit-part](../examples/paquetes/api-ampliada-5/inventorykit-part.ebb).
+- [API de inventorykit](../examples/paquetes/api-ampliada-5/inventorykit.ebb).
+- [API de splitkit-part](../examples/paquetes/api-ampliada-5/splitkit-part.ebb).
+- [API de splitkit](../examples/paquetes/api-ampliada-5/splitkit.ebb).
+- [API de timekit-part](../examples/paquetes/api-ampliada-5/timekit-part.ebb).
+- [API de timekit](../examples/paquetes/api-ampliada-5/timekit.ebb).
+- [API de totals-part](../examples/paquetes/api-ampliada-5/totals-part.ebb).
+- [API de totals](../examples/paquetes/api-ampliada-5/totals.ebb).

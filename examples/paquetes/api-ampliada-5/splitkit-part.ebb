@@ -1,0 +1,7 @@
+import {awardTotal, awardSpread, remainingUnits, awardById, untouchedShares, evenSplit} from "pkg:splitkit@1.1.0"
+require(awardTotal(evenSplit(13,["a","b","c"])) == 13, "test awardTotal")
+require(awardSpread(evenSplit(7,["a","b","c"])) == 1, "test awardSpread")
+require(remainingUnits(9,evenSplit(7,["a","b"])) == 2, "test remainingUnits")
+require(unwrapOr(awardById(evenSplit(7,["a","b"]),"b"),0) == 3, "test awardById")
+require(len(untouchedShares(evenSplit(1,["a","b","c"]))) == 2, "test untouchedShares")
+print("OK")

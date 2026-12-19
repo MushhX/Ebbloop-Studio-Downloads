@@ -1,0 +1,7 @@
+import {evenSplit, shareFloor, shareCeiling, weightBasisPoints, minimumAward} from "pkg:splitkit@1.1.0"
+require(evenSplit(5,["a","b"])[0].units == 3, "test evenSplit")
+require(shareFloor(7,2,3) == 4, "test shareFloor")
+require(shareCeiling(7,2,3) == 5, "test shareCeiling")
+require(weightBasisPoints([record{id:"x",weight:1},record{id:"y",weight:2}])[0].units == 3333, "test weightBasisPoints")
+require(minimumAward([record{id:"a",units:4},record{id:"b",units:2}]) == 2, "test minimumAward")
+print("OK")

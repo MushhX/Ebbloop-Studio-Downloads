@@ -1,0 +1,7 @@
+import {ceilToGrid, frameStartMillis, shiftSpan, timelineMarks, frameSampleOffset} from "pkg:timekit@1.3.0"
+require(ceilToGrid(199,50) == 200, "test ceilToGrid")
+require(frameStartMillis(1,24) == 42, "test frameStartMillis")
+require(shiftSpan(record{fromMs:10,toMs:25},0-5).fromMs == 5, "test shiftSpan")
+require(len(timelineMarks(record{fromMs:12,toMs:30},5)) == 3, "test timelineMarks")
+require(frameSampleOffset(95,25) == 15, "test frameSampleOffset")
+print("OK")

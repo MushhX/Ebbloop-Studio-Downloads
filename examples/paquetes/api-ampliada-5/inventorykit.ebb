@@ -1,0 +1,7 @@
+import {availableUnits, backorderUnits, projectedUnits, safeToPromise, stockCoverDays} from "pkg:inventorykit@1.3.0"
+require(availableUnits(10,4) == 6, "test availableUnits")
+require(backorderUnits(4,10) == 6, "test backorderUnits")
+require(projectedUnits(10,3,15) == 0-2, "test projectedUnits")
+require(safeToPromise(10,3,2) == 5, "test safeToPromise")
+require(stockCoverDays(20,3) == 6, "test stockCoverDays")
+print("OK")

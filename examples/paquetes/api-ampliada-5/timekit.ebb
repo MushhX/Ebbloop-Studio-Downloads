@@ -1,0 +1,7 @@
+import {spanDuration, spanContains, spanIntersection, spanGap, floorToGrid} from "pkg:timekit@1.3.0"
+require(spanDuration(record{fromMs:10,toMs:25}) == 15, "test spanDuration")
+require(!spanContains(record{fromMs:10,toMs:25},25), "test spanContains")
+require(spanIntersection(record{fromMs:10,toMs:25},record{fromMs:20,toMs:30}).toMs == 25, "test spanIntersection")
+require(spanGap(record{fromMs:10,toMs:25},record{fromMs:30,toMs:40}) == 5, "test spanGap")
+require(floorToGrid(199,50) == 150, "test floorToGrid")
+print("OK")

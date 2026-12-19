@@ -1,0 +1,7 @@
+import {countVarianceBps, pickableRows, reserveStock, expiryUnits, coverageBps} from "pkg:inventorykit@1.3.0"
+require(countVarianceBps(40,38) == 0-500, "test countVarianceBps")
+require(len(pickableRows([record{sku:"x",counted:1,reorderAt:2,target:3}])) == 1, "test pickableRows")
+require(reserveStock(10,7,5).unfilled == 2, "test reserveStock")
+require(expiryUnits([record{units:2,expiresDay:4},record{units:7,expiresDay:6}],4,6) == 2, "test expiryUnits")
+require(coverageBps(7,8) == 8750, "test coverageBps")
+print("OK")

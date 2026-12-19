@@ -1,0 +1,8 @@
+import {paymentBalance, invoiceChange, meanLinePrice, splitDeposit, planInstallments} from "pkg:totals@2.5.0"
+require(paymentBalance(10,12).overpaid == 2, "test paymentBalance")
+require(invoiceChange(17,11) == 0-6, "test invoiceChange")
+require(meanLinePrice([5,6]) == 6, "test meanLinePrice")
+require(splitDeposit(101,5000).remainder == 50, "test splitDeposit")
+let testPlan=planInstallments(10,3)
+require(sum(testPlan) == 10 && testPlan[0] == 4 && testPlan[2] == 3, "test planInstallments")
+print("OK")

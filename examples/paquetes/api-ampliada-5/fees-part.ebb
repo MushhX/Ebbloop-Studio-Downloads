@@ -1,0 +1,7 @@
+import {feeBudgetUnits, feeSavings, effectiveFeeBps, fixedPlusRateFee, waiveFeeAt} from "pkg:fees@1.5.0"
+require(feeBudgetUnits(15,4) == 3, "test feeBudgetUnits")
+require(feeSavings(17,12) == 5, "test feeSavings")
+require(effectiveFeeBps(40,3) == 750, "test effectiveFeeBps")
+require(fixedPlusRateFee(200,100,3) == 5, "test fixedPlusRateFee")
+require(waiveFeeAt(100,100,5) == 0, "test waiveFeeAt")
+print("OK")
