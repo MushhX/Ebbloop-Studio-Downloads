@@ -6,10 +6,10 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 
 | Paquete | Versión | Qué puedes hacer |
 | --- | --- | --- |
-| textkit | 1.3.0 | Detectar duplicados con normalización y unir etiquetas limpias. |
-| roster | 1.3.0 | Limitar plazas y lista de espera, mostrar desbordamiento y consultar una posición. |
-| fees | 1.3.0 | Calcular tarifas por tramos y aplicar un tope. Usa unidades enteras. |
-| totals | 2.3.0 | Desglosar descuentos, tarifas y total. El descuento se indica en puntos básicos. |
+| textkit | 1.4.0 | Detectar duplicados normalizados, unir etiquetas limpias y sugerir etiquetas por prefijo. |
+| roster | 1.4.0 | Comparar altas y bajas entre listas, limitar plazas y consultar la posición de espera. |
+| fees | 1.4.0 | Calcular tarifas con hasta 32 tramos ordenados y un tope en unidades enteras. |
+| totals | 2.4.0 | Desglosar descuentos, tarifas, impuestos con el tipo que indiques y total. |
 | mcgrid | 1.4.0 | Comprobar regiones y enumerar los chunks que cubren con un límite explícito. |
 | modelmetrics | 1.4.0 | Comparar varios umbrales de 0 a 1000 con precisión, recuperación y F1; localizar errores. |
 | mcpack | 1.3.0 | Generar manifiestos Bedrock y distinguir dependencias que faltan de dependencias con versión incorrecta. |
@@ -22,6 +22,8 @@ no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 | dataquality | 1.0.0 | Detectar claves vacías o normalizadas repetidas y filas de ancho irregular. |
 | bracketkit | 1.0.0 | Emparejar la ronda inicial por orden de siembra y asignar pases automáticos. |
 | tilekit | 1.0.0 | Consultar vecinos transitables y localizar el primer paso inválido en un mapa de casillas. |
+| splitkit | 1.0.0 | Repartir unidades enteras por pesos sin perder el total; los empates conservan el orden. |
+| tablekit | 1.0.0 | Elegir y reordenar columnas de una tabla por encabezado normalizado. |
 | botkit | 1.3.0 | Crear respuestas y formularios de Discord; [el conector es opcional](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/botkit-v1.3.0). |
 
 Por ejemplo:
@@ -52,3 +54,5 @@ Consulta también las demos de [utilidades principales](../examples/paquetes/dem
 Ejemplo de este lote: [estadística, datos y eventos](../examples/paquetes/datos-y-metricas.ebb).
 
 Ejemplo de Minecraft y torneos: [mapas y eventos](../examples/paquetes/mapas-y-eventos.ebb).
+
+Ejemplo de repartos y tablas: [tablas y facturas](../examples/paquetes/tablas-y-facturas.ebb).

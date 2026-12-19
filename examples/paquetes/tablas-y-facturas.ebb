@@ -1,0 +1,22 @@
+import splitUnits from "pkg:splitkit@1.0.0"
+import selectColumns from "pkg:tablekit@1.0.0"
+import multiTierFees from "pkg:fees@1.4.0"
+import invoiceTaxQuote from "pkg:totals@2.4.0"
+import rosterDelta from "pkg:roster@1.4.0"
+import labelPrefix from "pkg:textkit@1.4.0"
+
+let shares = splitUnits(10,[record{id:"a",weight:1},record{id:"b",weight:1},record{id:"c",weight:1},record{id:"zero",weight:0}])
+require(shares[0].units == 4 && shares[1].units == 3 && shares[2].units == 3 && shares[3].units == 0, "integer split conservation and ties")
+let uneven = splitUnits(5,[record{id:"light",weight:1},record{id:"heavy",weight:3}])
+require(uneven[0].units == 1 && uneven[1].units == 4, "weighted split")
+let projected = selectColumns(["Nombre", "Saldo"],[["Ada","10"],["Nia","5"]],["saldo"," Nombre "])
+require(projected.header[1] == "Nombre" && projected.rows[0][0] == "10" && projected.rows[1][1] == "Nia", "select and reorder columns")
+let bands = [record{through:2,unit:10},record{through:5,unit:7}]
+require(multiTierFees(6,bands,2,100) == 43 && multiTierFees(6,bands,2,40) == 40, "count each band and cap")
+let quote = invoiceTaxQuote([1000],1000,2,7,2100,false)
+let quoteFees = invoiceTaxQuote([1000],1000,2,7,2100,true)
+require(quote.tax == 189 && quote.total == 1096 && quoteFees.tax == 190, "invoice rounding and fee tax base")
+let delta = rosterDelta([" Ada ", "Mia", "Zoe"],["mia","Teo","ADA","Ada"])
+require(delta.joined[0] == "Teo" && delta.left[0] == "Zoe" && delta.retained[0] == "mia" && len(delta.retained) == 2, "roster identity")
+require(jsonEncode(labelPrefix("Á",[" álex ","Álex","Ana","Ángela"],2)) == "[\"álex\",\"Ángela\"]", "casefold without removing accents")
+print("6 package releases OK")
