@@ -1,0 +1,154 @@
+type State = Record{phase: String, number: Int, now: Int, deadline: Int, alive: List[String], offline: List[String]}
+
+export fn newRoundEvent(ids: List[String], now: Int) -> State {
+  fn valid(id: String) -> Bool { trim(id) == id && id != "" && textLength(id) < 129 && isPrintable(id) }
+  require(0 < len(ids) && len(ids) < 513 && all(ids, valid), "expected 1..512 valid player IDs")
+  require(len(uniqueList(ids)) == len(ids), "duplicate player ID")
+  require(!(now < 0), "negative clock")
+  record{phase: "lobby", number: 0, now: now, deadline: 0, alive: ids, offline: empty(String)}
+}
+
+export fn advanceRound(s: State, now: Int) -> State {
+  require(!(now < s.now), "clock cannot go backwards")
+  let starts = s.phase == "countdown" && !(now < s.deadline)
+  record{phase: if starts { "playing" } else { s.phase }, number: s.number, now: now,
+    deadline: if starts { 0 } else { s.deadline }, alive: s.alive, offline: s.offline}
+}
+
+export fn beginCountdown(s: State, durationMs: Int) -> State {
+  require(s.phase == "lobby" || s.phase == "between", "countdown cannot start in this phase")
+  require(0 < durationMs && durationMs < 600001, "countdown must be 1..600000 ms")
+  require(len(diffList(s.alive, s.offline)) != 0, "no players online")
+  record{phase: "countdown", number: s.number + 1, now: s.now, deadline: s.now + durationMs, alive: s.alive, offline: s.offline}
+}
+
+export fn setPlayerOnline(s: State, id: String, online: Bool) -> State {
+  require(s.phase != "finished", "event is finished")
+  require(len(intersectList(s.alive, [id])) == 1, "player is not eligible")
+  let offline = if online { diffList(s.offline, [id]) } else { unionList(s.offline, [id]) }
+  record{phase: s.phase, number: s.number, now: s.now, deadline: s.deadline, alive: s.alive, offline: offline}
+}
+
+export fn eliminatePlayer(s: State, id: String) -> State {
+  require(s.phase == "playing", "elimination requires a playing round")
+  require(len(intersectList(s.alive, [id])) == 1, "player is not eligible")
+  record{phase: s.phase, number: s.number, now: s.now, deadline: 0, alive: diffList(s.alive, [id]), offline: diffList(s.offline, [id])}
+}
+
+export fn endRound(s: State) -> State {
+  require(s.phase == "playing", "only a playing round can end")
+  record{phase: if len(s.alive) < 2 { "finished" } else { "between" }, number: s.number, now: s.now,
+    deadline: 0, alive: s.alive, offline: s.offline}
+}
+
+export fn cancelCountdown(s: State) -> State {
+  require(s.phase == "countdown" && 0 < s.number, "no countdown to cancel")
+  record{phase: if s.number == 1 { "lobby" } else { "between" }, number: s.number - 1, now: s.now,
+    deadline: 0, alive: s.alive, offline: s.offline}
+}
+
+export fn advanceRoundReady(s: State, now: Int, minOnline: Int) -> State {
+  require(0 < minOnline && minOnline < 513, "minimum online players must be 1..512")
+  let next = advanceRound(s, now)
+  if s.phase == "countdown" && next.phase == "playing" && len(diffList(s.alive, s.offline)) < minOnline {
+    let canceled = cancelCountdown(s)
+    advanceRound(canceled, now)
+  } else { next }
+}
+
+export fn remainingCountdown(s: State) -> Int {
+  if s.phase == "paused" { s.deadline }
+  else { if s.phase == "countdown" && s.now < s.deadline { s.deadline - s.now } else { 0 } }
+}
+
+export fn pauseCountdown(s: State) -> State {
+  require(s.phase == "countdown" && s.now < s.deadline, "there is no pending countdown to pause")
+  record{phase: "paused", number: s.number, now: s.now, deadline: remainingCountdown(s),
+    alive: s.alive, offline: s.offline}
+}
+
+export fn resumeCountdown(s: State, now: Int) -> State {
+  require(s.phase == "paused" && !(now < s.now) && 0 < s.deadline && s.deadline < 600001, "invalid countdown resume")
+  require(!(9223372036854775807 - s.deadline < now) && len(diffList(s.alive, s.offline)) != 0, "cannot resume countdown")
+  record{phase: "countdown", number: s.number, now: now, deadline: now + s.deadline, alive: s.alive, offline: s.offline}
+}
+
+export fn roundWinner(s: State) -> Option[String] {
+  if s.phase == "finished" && len(s.alive) == 1 { some(s.alive[0]) } else { none(String) }
+}
+
+export fn eligibleOnline(s: State) -> List[String] { diffList(s.alive,s.offline) }
+
+export fn withdrawBeforeRound(s: State, id: String) -> State {
+  require(s.phase == "lobby" || s.phase == "between", "withdrawal requires a lobby or between-round phase")
+  require(len(intersectList(s.alive,[id])) == 1, "player is not eligible")
+  let remaining = diffList(s.alive,[id])
+  let phase = if (s.phase == "between" && len(remaining) < 2) || len(remaining) == 0 { "finished" } else { s.phase }
+  record{phase: phase, number: s.number, now: s.now, deadline: 0, alive: remaining,
+    offline: diffList(s.offline,[id])}
+}
+
+export fn playersNeeded(s: State, minimum: Int) -> Int {
+  require(0 < minimum && minimum < 513, "minimum players must be 1..512")
+  require(s.phase=="lobby" || s.phase=="between" || s.phase=="countdown" || s.phase=="paused", "event is not waiting to start")
+  let online = len(eligibleOnline(s))
+  if online < minimum { minimum-online } else { 0 }
+}
+
+type Presence = Record{id: String,online: Bool}
+fn containsID(ids: List[String],id: String) -> Bool { len(intersectList(ids,[id]))==1 }
+
+export fn playerStatus(s: State,id: String) -> String {
+  if !containsID(s.alive,id) { "ineligible" }
+  else { if containsID(s.offline,id) { "offline" } else { "online" } }
+}
+export fn roundAttendance(s: State) -> Record{eligible: Int,online: Int,offline: Int} {
+  let online=len(eligibleOnline(s))
+  record{eligible:len(s.alive),online:online,offline:len(s.alive)-online}
+}
+export fn readyToStart(s: State,minimum: Int) -> Bool {
+  require(0<minimum && minimum<513,"minimum players must be 1..512")
+  (s.phase=="lobby" || s.phase=="between") && !(len(eligibleOnline(s)) < minimum)
+}
+export fn countdownProgressBps(s: State,originalMillis: Int) -> Option[Int] {
+  require(0<originalMillis && originalMillis<600001,"invalid countdown origin")
+  if s.phase=="countdown" || s.phase=="paused" {
+    let remaining=remainingCountdown(s)
+    require(!(originalMillis < remaining),"remaining exceeds original duration")
+    some(((originalMillis-remaining)*10000+originalMillis/2)/originalMillis)
+  } else { none(Int) }
+}
+export fn addLobbyPlayers(s: State,players: List[String]) -> State {
+  require(s.phase=="lobby","only the lobby accepts new players")
+  let fresh=newRoundEvent(players,s.now)
+  require(len(intersectList(s.alive,fresh.alive))==0 && len(s.alive)+len(players)<513,"duplicate lobby player or room full")
+  record{phase:s.phase,number:s.number,now:s.now,deadline:s.deadline,alive:unionList(s.alive,fresh.alive),offline:s.offline}
+}
+export fn applyPresence(s: State,updates: List[Presence]) -> State {
+  require(s.phase!="finished" && len(updates)<513,"invalid presence update")
+  fn id(u: Presence) -> String { u.id }
+  fn eligible(u: Presence) -> Bool { containsID(s.alive,u.id) }
+  fn connected(u: Presence) -> Bool { u.online }
+  fn disconnected(u: Presence) -> Bool { !u.online }
+  require(len(distinctBy(updates,id))==len(updates) && all(updates,eligible),"duplicate or ineligible presence ID")
+  let up=for u in filter(updates,connected) { u.id }
+  let down=for u in filter(updates,disconnected) { u.id }
+  record{phase:s.phase,number:s.number,now:s.now,deadline:s.deadline,alive:s.alive,offline:unionList(diffList(s.offline,up),down)}
+}
+export fn eliminateBatch(s: State,players: List[String]) -> State {
+  require(s.phase=="playing" && len(players)<513,"only a playing round accepts eliminations")
+  require(len(uniqueList(players))==len(players) && len(diffList(players,s.alive))==0,"duplicate or ineligible elimination ID")
+  record{phase:s.phase,number:s.number,now:s.now,deadline:0,alive:diffList(s.alive,players),offline:diffList(s.offline,players)}
+}
+export fn withdrawBatch(s: State,players: List[String]) -> State {
+  require((s.phase=="lobby" || s.phase=="between") && len(players)<513,"withdrawal requires a waiting phase")
+  require(len(uniqueList(players))==len(players) && len(diffList(players,s.alive))==0,"duplicate or ineligible withdrawal ID")
+  record{phase:s.phase,number:s.number,now:s.now,deadline:s.deadline,alive:diffList(s.alive,players),offline:diffList(s.offline,players)}
+}
+export fn remainingEligible(s: State,candidates: List[String]) -> List[String] {
+  require(len(candidates)<513,"too many eligibility queries")
+  intersectList(uniqueList(candidates),s.alive)
+}
+export fn readyPlayers(s: State,candidates: List[String]) -> List[String] {
+  diffList(remainingEligible(s,candidates),s.offline)
+}

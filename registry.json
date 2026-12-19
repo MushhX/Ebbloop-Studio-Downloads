@@ -492,6 +492,36 @@
       "sha256": "9e9882cf1f1a1e8a5742f77a7528988880d0fd4eab6f96f596908d9d6f9a2c80",
       "default": false,
       "requires": ""
+    },
+    {
+      "reference": "botkit@1.5.0",
+      "sha256": "8f3c7cd4d80438222afe57fe85b57eee050080d8f5d6ba3c87fc9620b9afa994",
+      "default": false,
+      "requires": "textkit@1.2.0"
+    },
+    {
+      "reference": "mcgrid@1.6.0",
+      "sha256": "ea5bd935064d207134d3b1c30ba46aaa38275d14f0b576e1983afa6c6375c282",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "mcpack@1.4.0",
+      "sha256": "cb77c290678f79c8f8096951f67f84dcff81135ec6d8b908c3199897e31f67d5",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "roundkit@1.5.0",
+      "sha256": "8b0f8e6aacd7a30bf5c25c1e545a485ed6be9c2c01739ec3e78d42eef167e072",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "scenekit@1.5.0",
+      "sha256": "8a9e521104943d207646148c0009ca631092bbc07f92ac712bb8b187fff2cac0",
+      "default": false,
+      "requires": ""
     }
   ]
 }

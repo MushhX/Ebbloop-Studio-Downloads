@@ -1,0 +1,137 @@
+fn matches(value: String, pattern: String) -> Bool {
+  fn yes(list: List[String]) -> Bool { len(list) == 1 }
+  fn no(message: String) -> Bool { false }
+  matchResult(regexFindAll(value, pattern, 1), yes, no)
+}
+
+export fn namespacedId(value: String) -> Bool {
+  textLength(value) < 129 && matches(value, "^[a-z0-9_][a-z0-9_.-]*:[a-z0-9_][a-z0-9_./-]*$")
+}
+
+export fn paperPlugin(name: String, version: String, mainClass: String, apiVersion: String) -> String {
+  require(matches(name, "^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$"), "invalid Paper plugin name")
+  require(matches(version, "^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$"), "invalid Paper plugin version")
+  require(textLength(mainClass) < 129 && matches(mainClass, "^([A-Za-z_][A-Za-z0-9_]*\\.)+[A-Za-z_][A-Za-z0-9_]*$"), "invalid qualified Java class")
+  require(matches(apiVersion, "^[0-9]{1,3}([.][0-9]{1,3}){1,2}$"), "invalid Paper API version")
+  "name: " + jsonEncode(name) + "\nversion: " + jsonEncode(version) + "\nmain: " + jsonEncode(mainClass) + "\napi-version: " + jsonEncode(apiVersion) + "\n"
+}
+
+type Pack = Record{name: String, description: String, uuid: String, moduleUuid: String, version: List[Int], minEngine: List[Int]}
+type Dependency = Record{uuid: String, version: List[Int]}
+
+fn validVersion(version: List[Int]) -> Bool {
+  fn digit(value: Int) -> Bool { !(value < 0) && value < 2147483648 }
+  len(version) == 3 && all(version, digit)
+}
+
+fn manifest(pack: Pack, kind: String, dependencies: List[Dependency]) -> String {
+  require(trim(pack.name) != "" && textLength(pack.name) < 129, "invalid pack name")
+  require(isUUID(pack.uuid) && isUUID(pack.moduleUuid), "invalid pack UUID")
+  require(lower(pack.uuid) != lower(pack.moduleUuid), "header and module UUID must differ")
+  require(validVersion(pack.version) && validVersion(pack.minEngine), "pack versions need three nonnegative integers")
+  jsonEncodePretty(record{format_version: 2,
+    header: record{name: pack.name, description: pack.description, uuid: lower(pack.uuid), version: pack.version, min_engine_version: pack.minEngine},
+    modules: [record{type: kind, uuid: lower(pack.moduleUuid), version: pack.version}],
+    dependencies: dependencies})
+}
+
+export fn bedrockPair(behavior: Pack, resources: Pack) -> Record{behavior: String, resources: String} {
+  let ids = [lower(behavior.uuid), lower(behavior.moduleUuid), lower(resources.uuid), lower(resources.moduleUuid)]
+  require(len(uniqueList(ids)) == 4, "all four pack UUIDs must differ")
+  let resourceManifest = manifest(resources, "resources", empty(Dependency))
+  let behaviorManifest = manifest(behavior, "data", [record{uuid: lower(resources.uuid), version: resources.version}])
+  record{behavior: behaviorManifest, resources: resourceManifest}
+}
+
+export fn missingReferences(references: List[String], defined: List[String]) -> List[String] {
+  require(all(references, namespacedId) && all(defined, namespacedId), "invalid namespaced identifier")
+  diffList(references, defined)
+}
+
+export fn referenceReport(references: List[String], defined: List[String]) -> Record{missing: List[String], unused: List[String], duplicateDefinitions: List[String]} {
+  let missing = missingReferences(references, defined)
+  fn identity(value: String) -> String { value }
+  let counts = countBy(defined, identity)
+  fn duplicate(id: String) -> Bool { 1 < unwrapOr(lookup(counts, id), 0) }
+  record{missing: missing, unused: diffList(defined, references), duplicateDefinitions: filter(uniqueList(defined), duplicate)}
+}
+
+export fn bedrockResources(pack: Pack) -> String {
+  manifest(pack, "resources", empty(Dependency))
+}
+
+export fn bedrockBehavior(pack: Pack) -> String {
+  manifest(pack, "data", empty(Dependency))
+}
+
+export fn foreignNamespace(defined: List[String], namespace: String) -> List[String] {
+  require(matches(namespace, "^[a-z0-9_][a-z0-9_.-]*$") && textLength(namespace) < 65, "invalid namespace")
+  require(all(defined, namespacedId), "invalid namespaced identifier")
+  fn foreign(id: String) -> Bool { !startsWith(id, namespace + ":") }
+  filter(uniqueList(defined), foreign)
+}
+
+# Compare versions already parsed from Bedrock manifest UUID dependencies.
+export fn dependencyReport(requiredPacks: List[Dependency], installedPacks: List[Dependency]) -> Record{missing: List[String], wrongVersion: List[String]} {
+  fn valid(d: Dependency) -> Bool { isUUID(d.uuid) && validVersion(d.version) }
+  fn packId(d: Dependency) -> String { lower(d.uuid) }
+  fn exact(d: Dependency) -> String { lower(d.uuid) + ":" + jsonEncode(d.version) }
+  require(len(requiredPacks) < 257 && len(installedPacks) < 257 && all(requiredPacks,valid) && all(installedPacks,valid), "invalid pack dependency list")
+  require(len(distinctBy(requiredPacks,packId)) == len(requiredPacks) &&
+    len(distinctBy(installedPacks,packId)) == len(installedPacks), "duplicate pack dependency UUID")
+  let ids = countBy(installedPacks,packId)
+  let versions = countBy(installedPacks,exact)
+  fn absent(d: Dependency) -> Bool { !has(ids,packId(d)) }
+  fn differs(d: Dependency) -> Bool { has(ids,packId(d)) && !has(versions,exact(d)) }
+  record{missing: for d in filter(requiredPacks,absent) { packId(d) },
+    wrongVersion: for d in filter(requiredPacks,differs) { packId(d) }}
+}
+
+export fn packVersionText(v: List[Int]) -> String {
+  require(validVersion(v),"pack version needs three nonnegative integers")
+  join(for n in v { toText(n) },".")
+}
+export fn comparePackVersions(a: List[Int],b: List[Int]) -> Int {
+  require(validVersion(a) && validVersion(b),"pack version needs three nonnegative integers")
+  fn difference(i: Int) -> Bool { a[i]!=b[i] }
+  let changed=filter([0,1,2],difference)
+  if len(changed)==0 { 0 } else { if a[changed[0]] < b[changed[0]] { -1 } else { 1 } }
+}
+export fn engineMeetsMinimum(actual: List[Int],minimum: List[Int]) -> Bool {
+  !(comparePackVersions(actual,minimum) < 0)
+}
+export fn packVersionPart(version: List[Int],part: Int) -> Int {
+  require(validVersion(version) && !(part < 0) && part < 3,"invalid version component")
+  version[part]
+}
+fn namespaceHead(id: String) -> String { split(id,":")[0] }
+export fn idNamespace(id: String) -> String {
+  require(namespacedId(id),"invalid namespaced identifier")
+  namespaceHead(id)
+}
+export fn idPath(id: String) -> String {
+  require(namespacedId(id),"invalid namespaced identifier")
+  split(id,":")[1]
+}
+export fn namespacesUsed(ids: List[String]) -> List[String] {
+  require(len(ids)<1025 && all(ids,namespacedId),"invalid or oversized identifier list")
+  uniqueList(for id in ids { namespaceHead(id) })
+}
+export fn duplicatePackUUIDs(ids: List[String]) -> List[String] {
+  fn uuidOk(id: String) -> Bool { isUUID(id) }
+  require(len(ids)<513 && all(ids,uuidOk),"invalid UUID list")
+  let normalized=for id in ids { lower(id) }
+  fn key(id: String) -> String { id }
+  let counts=countBy(normalized,key)
+  fn repeated(id: String) -> Bool { 1 < unwrapOr(lookup(counts,id),0) }
+  filter(uniqueList(normalized),repeated)
+}
+export fn worldPackList(dependencies: List[Dependency]) -> String {
+  let state=dependencyReport(dependencies,dependencies)
+  require(len(state.missing)==0,"invalid world pack list")
+  jsonEncodePretty(for d in dependencies { record{pack_id:lower(d.uuid),version:d.version} })
+}
+export fn dependencySatisfied(required: Dependency,installed: List[Dependency]) -> Bool {
+  let state=dependencyReport([required],installed)
+  len(state.missing)==0 && len(state.wrongVersion)==0
+}
