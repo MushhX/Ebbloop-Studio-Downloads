@@ -109,7 +109,7 @@ ebb packages --verify-installed
 ebb run asistencia-integrada.ebb
 ~~~
 
-El instalador fija en el mismo archivo de bloqueo las versiónes 1.2.0, 1.3.0
+El instalador fija en el mismo archivo de bloqueo las versiones 1.2.0, 1.3.0
 y 1.4.0 de TextKit que requiere cada dependencia. Cada paquete usa su versión
 fijada. Instalar sin @version conserva la versión por defecto del catálogo;
 no implica instalar la versión más nueva de la tabla anterior.
