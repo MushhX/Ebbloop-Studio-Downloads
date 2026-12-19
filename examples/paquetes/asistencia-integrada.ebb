@@ -1,0 +1,19 @@
+# Offline attendance report using three independently versioned packages.
+import commandRoute from "pkg:botkit@1.5.0"
+import rosterCheckIn from "pkg:roster@1.5.0"
+import spreadsheetTableCSV from "pkg:tablekit@1.2.0"
+
+let action = commandRoute("Lista", ["attendance"], [record{alias:"lista",target:"attendance"}])
+require(unwrapOr(action,"") == "attendance", "unknown report command")
+let report = rosterCheckIn(["Ada","Ben","Cam"], [" ada ","CAM","Guest"])
+let presentRows = for name in report.present { [name,"present"] }
+let absentRows = for name in report.absent { [name,"absent"] }
+let guestRows = for name in report.unexpected { [name,"guest"] }
+require(len(presentRows) == 2 && len(absentRows) == 1 && len(guestRows) == 1, "incorrect attendance")
+let presentCount = len(presentRows)
+let expectedCount = presentCount + len(absentRows)
+let rows = for i in range(0,expectedCount+len(guestRows)) {
+  if i < presentCount { presentRows[i] }
+  else { if i < expectedCount { absentRows[i-presentCount] } else { guestRows[i-expectedCount] } }
+}
+print(spreadsheetTableCSV(["Name","Status"], rows))

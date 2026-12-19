@@ -96,3 +96,20 @@ Ejemplo de repartos y tablas: [tablas y facturas](../examples/paquetes/tablas-y-
 - [API de timekit](../examples/paquetes/api-ampliada-5/timekit.ebb).
 - [API de totals-part](../examples/paquetes/api-ampliada-5/totals-part.ebb).
 - [API de totals](../examples/paquetes/api-ampliada-5/totals.ebb).
+
+## Ejemplo: informe de asistencia con tres paquetes
+
+[Descarga el ejemplo de asistencia](../examples/paquetes/asistencia-integrada.ebb).
+Usa BotKit para resolver un alias, Roster para comparar confirmados con llegadas
+y TableKit para exportar CSV. No conecta con Discord ni necesita credenciales.
+
+~~~powershell
+ebb i botkit@1.5.0 roster@1.5.0 tablekit@1.2.0
+ebb packages --verify-installed
+ebb run asistencia-integrada.ebb
+~~~
+
+El instalador fija en el mismo archivo de bloqueo las versiónes 1.2.0, 1.3.0
+y 1.4.0 de TextKit que requiere cada dependencia. Cada paquete usa su versión
+fijada. Instalar sin @version conserva la versión por defecto del catálogo;
+no implica instalar la versión más nueva de la tabla anterior.
