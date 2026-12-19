@@ -552,6 +552,36 @@
       "sha256": "4a5144bb6363319fff2c45d613aef7b8a600431416565e661e17816f0ae5b432",
       "default": false,
       "requires": ""
+    },
+    {
+      "reference": "textkit@1.5.0",
+      "sha256": "d69f88d4d2ecad158bc62eaa9e061afc357ac83c4a3bc23f7391918b9cbff4d4",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "tablekit@1.2.0",
+      "sha256": "5144c61b78aa97df1e4f4002384f310459ee71d18b7c8a1c5f314e6439f7bc09",
+      "default": false,
+      "requires": "textkit@1.3.0"
+    },
+    {
+      "reference": "dataquality@1.2.0",
+      "sha256": "94153e4240d4e6f4b7fd2d04332d5ce4ba4cd06a1cd6b381997cce756f5a77f2",
+      "default": false,
+      "requires": "textkit@1.3.0"
+    },
+    {
+      "reference": "statskit@1.2.0",
+      "sha256": "0a92170a38e909c76cc375315fbf75b128f6c4ee79a536437228e798bb2c3976",
+      "default": false,
+      "requires": ""
+    },
+    {
+      "reference": "modelmetrics@1.5.0",
+      "sha256": "75ac0fd146f1e86fba4b9a4de20b8df118f9606def1249cf01d35a9c6d7f6cb0",
+      "default": false,
+      "requires": ""
     }
   ]
 }

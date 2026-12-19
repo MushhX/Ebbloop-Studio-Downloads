@@ -1,0 +1,100 @@
+import {labelKey, duplicateLabels} from "pkg:textkit@1.3.0"
+
+export fn auditKeys(values: List[String]) -> Record{total: Int, blankRows: List[Int], repeatedKeys: List[String], repeatedRows: List[Int]} {
+  require(len(values) < 4097, "key audit is limited to 4096 rows")
+  let repeated = duplicateLabels(values)
+  let indexed = countBy(repeated, labelKey)
+  let rows = range(0, len(values))
+  fn blank(i: Int) -> Bool { labelKey(values[i]) == "" }
+  fn dupe(i: Int) -> Bool { has(indexed, labelKey(values[i])) }
+  record{total: len(values), blankRows: filter(rows, blank), repeatedKeys: repeated, repeatedRows: filter(rows, dupe)}
+}
+
+export fn irregularRows(rows: List[List[String]], width: Int) -> List[Int] {
+  require(!(width < 0) && width < 1025 && len(rows) < 4097, "invalid table size")
+  fn irregular(i: Int) -> Bool { len(rows[i]) != width }
+  filter(range(0, len(rows)), irregular)
+}
+
+type MissingCell = Record{row: Int, column: Int}
+export fn requiredCells(rows: List[List[String]], columns: List[Int]) -> List[MissingCell] {
+  require(len(rows)<257 && len(columns)<17, "audit supports 256 rows and 16 required columns")
+  fn valid(c: Int) -> Bool { !(c < 0) && c < 1024 }
+  require(all(columns,valid) && len(uniqueList(columns))==len(columns), "invalid or repeated required column")
+  if len(columns)==0 { empty(MissingCell) }
+  else {
+    let count = len(columns)
+    fn coords(i: Int) -> MissingCell { record{row:i/count,column:columns[floorMod(i,count)]} }
+    fn missing(i: Int) -> Bool {
+      let cell = coords(i)
+      let row = rows[cell.row]
+      if len(row) < cell.column+1 { true } else { labelKey(row[cell.column])=="" }
+    }
+    for i in filter(range(0,len(rows)*count),missing) { coords(i) }
+  }
+}
+
+fn qualityLimit(values: List[String]) -> Bool { require(len(values)<513,"quality audit supports at most 512 values"); true }
+
+export fn blankValueIndices(values: List[String]) -> List[Int] {
+  require(qualityLimit(values),"invalid value list")
+  fn blank(i: Int) -> Bool { labelKey(values[i])=="" }
+  filter(range(0,len(values)),blank)
+}
+export fn nonPrintableIndices(values: List[String]) -> List[Int] {
+  require(qualityLimit(values),"invalid value list")
+  fn invalid(i: Int) -> Bool { values[i]!="" && !isPrintable(values[i]) }
+  filter(range(0,len(values)),invalid)
+}
+export fn unknownCategoryIndices(values: List[String],allowed: List[String]) -> List[Int] {
+  require(qualityLimit(values) && qualityLimit(allowed),"invalid category list")
+  let known=countBy(allowed,labelKey)
+  fn unknown(i: Int) -> Bool { labelKey(values[i])=="" || !has(known,labelKey(values[i])) }
+  filter(range(0,len(values)),unknown)
+}
+export fn missingDictionaryKeys(expected: List[String],provided: List[String]) -> List[String] {
+  require(qualityLimit(expected) && qualityLimit(provided),"invalid dictionary key list")
+  let index=countBy(provided,labelKey)
+  let clean=uniqueList(for s in expected { labelKey(s) })
+  fn absent(key: String) -> Bool { key!="" && !has(index,key) }
+  filter(clean,absent)
+}
+export fn inconsistentCaseRows(values: List[String]) -> List[Int] {
+  require(qualityLimit(values),"invalid value list")
+  let keysFound=for s in values { labelKey(s) }
+  fn differs(i: Int) -> Bool {
+    let current=trim(values[i])
+    fn hasVariant(j: Int) -> Bool { keysFound[i]!="" && keysFound[j]==keysFound[i] && trim(values[j])!=current }
+    len(filter(range(0,i),hasVariant))!=0
+  }
+  require(len(values)<129,"case audit supports at most 128 values")
+  filter(range(0,len(values)),differs)
+}
+export fn overlengthRows(values: List[String],maxGraphemes: Int) -> List[Int] {
+  require(qualityLimit(values) && !(maxGraphemes < 0) && maxGraphemes<4097,"invalid length bound")
+  fn tooLong(i: Int) -> Bool { maxGraphemes<graphemeLength(values[i]) }
+  filter(range(0,len(values)),tooLong)
+}
+export fn numericOutlierRows(values: List[Int],minimum: Int,maximum: Int) -> List[Int] {
+  require(len(values)<513 && !(maximum<minimum),"invalid numeric bounds")
+  fn invalid(i: Int) -> Bool { values[i]<minimum || maximum<values[i] }
+  filter(range(0,len(values)),invalid)
+}
+export fn nonIntegerRows(values: List[String]) -> List[Int] {
+  require(qualityLimit(values),"invalid integer list")
+  fn invalid(i: Int) -> Bool { !isSome(tryParseInt(trim(values[i]))) }
+  filter(range(0,len(values)),invalid)
+}
+export fn widthSummary(rows: List[List[String]]) -> Record{shortest: Option[Int],longest: Option[Int],uniform: Bool} {
+  require(len(rows)<513,"width audit supports at most 512 rows")
+  fn same(n: Int) -> Int { n }
+  let sorted=sortBy(for row in rows { len(row) },same)
+  let n=len(sorted)
+  if n==0 { record{shortest:none(Int),longest:none(Int),uniform:true} }
+  else { record{shortest:some(sorted[0]),longest:some(sorted[n-1]),uniform:sorted[0]==sorted[n-1]} }
+}
+export fn completenessBps(values: List[String]) -> Option[Int] {
+  let count=len(blankValueIndices(values))
+  let n=len(values)
+  if n==0 { none(Int) } else { some(((n-count)*10000+n/2)/n) }
+}

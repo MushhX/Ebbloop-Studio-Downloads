@@ -1,0 +1,104 @@
+# Normalize display labels without transliterating or stripping accents.
+export fn cleanLabel(raw: String) -> String {
+  normalizeNFC(trim(raw))
+}
+
+export fn labelKey(raw: String) -> String {
+  normalizeNFC(foldCase(cleanLabel(raw)))
+}
+
+export fn uniqueLabels(labels: List[String]) -> List[String] {
+  let cleaned = for raw in labels { cleanLabel(raw) }
+  fn present(label: String) -> Bool { label != "" }
+  distinctBy(filter(cleaned, present), labelKey)
+}
+
+export fn parseLabels(text: String, separator: String) -> List[String] {
+  require(separator != "", "label separator cannot be empty")
+  uniqueLabels(split(text, separator))
+}
+
+export fn safeLabels(labels: List[String]) -> List[String] {
+  fn valid(label: String) -> Bool {
+    let clean = cleanLabel(label)
+    isPrintable(clean) && textLength(clean) < 129
+  }
+  require(all(labels, valid), "labels must be printable and at most 128 characters")
+  uniqueLabels(labels)
+}
+
+export fn duplicateLabels(labels: List[String]) -> List[String] {
+  let valid = safeLabels(labels)
+  let counts = countBy(labels, labelKey)
+  fn repeated(label: String) -> Bool { 1 < unwrapOr(lookup(counts, labelKey(label)), 0) }
+  filter(valid, repeated)
+}
+
+export fn joinCleanLabels(labels: List[String], separator: String) -> String {
+  require(separator != "" && textLength(separator) < 33 && isPrintable(separator), "invalid label separator")
+  join(safeLabels(labels), separator)
+}
+
+export fn labelPrefix(query: String, labels: List[String], cap: Int) -> List[String] {
+  require(!(cap < 0) && cap < 129, "suggestion cap must be in 0..128")
+  let prefix = labelKey(query)
+  fn matching(label: String) -> Bool { startsWith(labelKey(label),prefix) }
+  let found = filter(safeLabels(labels), matching)
+  let count = if cap < len(found) { cap } else { len(found) }
+  slice(found,0,count)
+}
+
+type LabelCount = Record{label: String,count: Int}
+fn boundedLabels(labels: List[String]) -> Bool { len(labels)<513 }
+
+export fn sameLabel(first: String,second: String) -> Bool { labelKey(first)==labelKey(second) }
+export fn firstLabelPosition(needle: String,labels: List[String]) -> Option[Int] {
+  require(boundedLabels(labels),"label lookup supports at most 512 entries")
+  fn matches(i: Int) -> Bool { labelKey(labels[i])==labelKey(needle) }
+  let matchesAt=filter(range(0,len(labels)),matches)
+  if len(matchesAt)==0 { none(Int) } else { some(matchesAt[0]) }
+}
+export fn labelFrequency(labels: List[String]) -> List[LabelCount] {
+  require(boundedLabels(labels),"label count supports at most 512 entries")
+  let cleaned=safeLabels(labels)
+  let counts=countBy(labels,labelKey)
+  for label in cleaned { record{label:label,count:unwrapOr(lookup(counts,labelKey(label)),0)} }
+}
+export fn frequentLabels(labels: List[String],minimum: Int) -> List[LabelCount] {
+  require(0<minimum && minimum<513,"label frequency must be 1..512")
+  fn enough(row: LabelCount) -> Bool { !(row.count < minimum) }
+  filter(labelFrequency(labels),enough)
+}
+export fn labelSubstring(needle: String,labels: List[String],cap: Int) -> List[String] {
+  require(boundedLabels(labels) && !(cap < 0) && cap<129,"invalid label search limit")
+  let target=labelKey(needle)
+  fn matches(s: String) -> Bool { contains(labelKey(s),target) }
+  let found=filter(safeLabels(labels),matches)
+  slice(found,0,if len(found)<cap { len(found) } else { cap })
+}
+export fn excludeLabels(labels: List[String],excluded: List[String]) -> List[String] {
+  require(boundedLabels(labels) && boundedLabels(excluded),"label exclusion supports at most 512 entries")
+  let dropped=countBy(excluded,labelKey)
+  fn keep(s: String) -> Bool { !has(dropped,labelKey(s)) }
+  filter(safeLabels(labels),keep)
+}
+export fn sharedLabels(first: List[String],second: List[String]) -> List[String] {
+  require(boundedLabels(first) && boundedLabels(second),"label matching supports at most 512 entries")
+  let wanted=countBy(second,labelKey)
+  fn inBoth(s: String) -> Bool { has(wanted,labelKey(s)) }
+  filter(safeLabels(first),inBoth)
+}
+export fn truncateLabel(raw: String,budget: Int) -> String {
+  require(!(budget < 0) && budget<257,"grapheme budget must be 0..256")
+  let clean=cleanLabel(raw)
+  if graphemeLength(clean)<budget+1 { clean } else { sliceGraphemes(clean,0,budget) }
+}
+export fn fitLabel(raw: String,budget: Int,suffix: String) -> String {
+  require(isPrintable(suffix) && graphemeLength(suffix)<budget+1,"suffix exceeds grapheme budget")
+  let clean=truncateLabel(raw,budget)
+  if clean==cleanLabel(raw) { clean } else { truncateLabel(clean,budget-graphemeLength(suffix))+suffix }
+}
+export fn sortedLabels(labels: List[String]) -> List[String] {
+  require(boundedLabels(labels),"label sort supports at most 512 entries")
+  sortBy(safeLabels(labels),labelKey)
+}

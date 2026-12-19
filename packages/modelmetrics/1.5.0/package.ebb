@@ -1,0 +1,131 @@
+type Counts = Record{tp: Int, tn: Int, fp: Int, fnCount: Int}
+type Report = Record{counts: Counts, accuracyMilli: Option[Int], precisionMilli: Option[Int], recallMilli: Option[Int]}
+
+fn outcome(expected: Bool, predicted: Bool) -> String {
+  if expected { if predicted { "tp" } else { "fn" } }
+  else { if predicted { "fp" } else { "tn" } }
+}
+
+fn fractionMilli(n: Int, d: Int) -> Option[Int] {
+  if d == 0 { none(Int) } else { some((n * 1000 + d / 2) / d) }
+}
+
+export fn binaryMetrics(expected: List[Bool], predicted: List[Bool]) -> Report {
+  require(len(expected) == len(predicted), "expected and predicted must have the same length")
+  let results = zipWith(expected, predicted, outcome)
+  fn identity(value: String) -> String { value }
+  let tally = countBy(results, identity)
+  let tp = unwrapOr(lookup(tally, "tp"), 0)
+  let tn = unwrapOr(lookup(tally, "tn"), 0)
+  let fp = unwrapOr(lookup(tally, "fp"), 0)
+  let missed = unwrapOr(lookup(tally, "fn"), 0)
+  record{
+    counts: record{tp: tp, tn: tn, fp: fp, fnCount: missed},
+    accuracyMilli: fractionMilli(tp + tn, len(results)),
+    precisionMilli: fractionMilli(tp, tp + fp),
+    recallMilli: fractionMilli(tp, tp + missed)
+  }
+}
+
+export fn f1Milli(expected: List[Bool], predicted: List[Bool]) -> Option[Int] {
+  let counts = binaryMetrics(expected, predicted).counts
+  let hits = 2 * counts.tp
+  fractionMilli(hits, hits + counts.fp + counts.fnCount)
+}
+
+export fn errorRates(expected: List[Bool], predicted: List[Bool]) -> Record{falsePositiveMilli: Option[Int], falseNegativeMilli: Option[Int]} {
+  let counts = binaryMetrics(expected, predicted).counts
+  record{falsePositiveMilli: fractionMilli(counts.fp, counts.fp + counts.tn),
+    falseNegativeMilli: fractionMilli(counts.fnCount, counts.fnCount + counts.tp)}
+}
+
+export fn thresholdMetrics(expected: List[Bool], scoresMilli: List[Int], thresholdMilli: Int) -> Report {
+  fn unit(v: Int) -> Bool { !(v < 0) && v < 1001 }
+  require(unit(thresholdMilli) && all(scoresMilli, unit), "scores and threshold must be in 0..1000")
+  binaryMetrics(expected, for value in scoresMilli { !(value < thresholdMilli) })
+}
+
+export fn errorIndices(expected: List[Bool], predicted: List[Bool]) -> Record{falsePositives: List[Int], falseNegatives: List[Int]} {
+  require(len(expected) == len(predicted), "expected and predicted must have the same length")
+  let indices = range(0, len(expected))
+  fn fp(i: Int) -> Bool { !expected[i] && predicted[i] }
+  fn fnCase(i: Int) -> Bool { expected[i] && !predicted[i] }
+  record{falsePositives: filter(indices, fp), falseNegatives: filter(indices, fnCase)}
+}
+
+type ThresholdRow = Record{thresholdMilli: Int, precisionMilli: Option[Int], recallMilli: Option[Int], f1Milli: Option[Int]}
+
+export fn thresholdSweep(expected: List[Bool], scoresMilli: List[Int], thresholds: List[Int]) -> List[ThresholdRow] {
+  require(0 < len(thresholds) && len(thresholds) < 17 && len(uniqueList(thresholds)) == len(thresholds) &&
+    len(expected) < 2049, "sweep requires 1..16 distinct thresholds and up to 2048 labels")
+  fn row(t: Int) -> ThresholdRow {
+    let r = thresholdMetrics(expected, scoresMilli, t)
+    let hits = 2 * r.counts.tp
+    record{thresholdMilli: t, precisionMilli: r.precisionMilli, recallMilli: r.recallMilli,
+      f1Milli: fractionMilli(hits, hits + r.counts.fp + r.counts.fnCount)}
+  }
+  for t in thresholds { row(t) }
+}
+
+export fn specificityMilli(expected: List[Bool],predicted: List[Bool]) -> Option[Int] {
+  let c=binaryMetrics(expected,predicted).counts
+  fractionMilli(c.tn,c.tn+c.fp)
+}
+export fn negativePredictiveMilli(expected: List[Bool],predicted: List[Bool]) -> Option[Int] {
+  let c=binaryMetrics(expected,predicted).counts
+  fractionMilli(c.tn,c.tn+c.fnCount)
+}
+export fn balancedAccuracyMilli(expected: List[Bool],predicted: List[Bool]) -> Option[Int] {
+  let report=binaryMetrics(expected,predicted)
+  let c=report.counts
+  let positives=c.tp+c.fnCount
+  let negatives=c.tn+c.fp
+  if positives==0 || negatives==0 { none(Int) }
+  else {
+    let denominator=2*positives*negatives
+    some(((c.tp*negatives+c.tn*positives)*1000+denominator/2)/denominator)
+  }
+}
+export fn prevalenceMilli(expected: List[Bool]) -> Option[Int] {
+  require(len(expected)<4097,"prevalence supports at most 4096 labels")
+  fn positive(v: Bool) -> Bool { v }
+  fractionMilli(len(filter(expected,positive)),len(expected))
+}
+export fn predictionAgreementMilli(first: List[Bool],second: List[Bool]) -> Option[Int] {
+  binaryMetrics(first,second).accuracyMilli
+}
+export fn jaccardMilli(expected: List[Bool],predicted: List[Bool]) -> Option[Int] {
+  let c=binaryMetrics(expected,predicted).counts
+  fractionMilli(c.tp,c.tp+c.fp+c.fnCount)
+}
+fn errorsFor(expected: List[Int],predicted: List[Int]) -> List[Int] {
+  fn bounded(n: Int) -> Bool { !(n< -1000000) && n<1000001 }
+  require(len(expected)==len(predicted) && len(expected)<1025 && all(expected,bounded) && all(predicted,bounded),"invalid regression series")
+  fn difference(a: Int,b: Int) -> Int { b-a }
+  zipWith(expected,predicted,difference)
+}
+export fn meanAbsoluteError(expected: List[Int],predicted: List[Int]) -> Option[Int] {
+  let errors=errorsFor(expected,predicted)
+  fn magnitude(n: Int) -> Int { if n<0 { 0-n } else { n } }
+  let n=len(errors)
+  if n==0 { none(Int) } else { some((sum(for e in errors { magnitude(e) })+n/2)/n) }
+}
+export fn meanSquaredError(expected: List[Int],predicted: List[Int]) -> Option[Int] {
+  let errors=errorsFor(expected,predicted)
+  let n=len(errors)
+  if n==0 { none(Int) } else { some((sum(for e in errors { e*e })+n/2)/n) }
+}
+export fn predictionBias(expected: List[Int],predicted: List[Int]) -> Option[Int] {
+  let errors=errorsFor(expected,predicted)
+  let n=len(errors); let total=sum(errors)
+  if n==0 { none(Int) } else {
+    if total<0 { some(0-((0-total+n/2)/n)) } else { some((total+n/2)/n) }
+  }
+}
+export fn brierMilli(expected: List[Bool],probabilitiesMilli: List[Int]) -> Option[Int] {
+  fn probability(n: Int) -> Bool { !(n<0) && n<1001 }
+  require(len(expected)==len(probabilitiesMilli) && len(expected)<1025 && all(probabilitiesMilli,probability),"invalid probability series")
+  fn squared(label: Bool,p: Int) -> Int { let error=p-(if label { 1000 } else { 0 }); error*error }
+  let n=len(expected)
+  if n==0 { none(Int) } else { some((sum(zipWith(expected,probabilitiesMilli,squared))+n*500)/(n*1000)) }
+}
