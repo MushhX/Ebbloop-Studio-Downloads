@@ -1,0 +1,28 @@
+# Compare exported permissions against a reviewed list without changing access.
+type Grant = Record{role: String, resource: String, action: String}
+type GrantReview = Record{missing: List[Grant], unapproved: List[Grant], matches: Bool}
+
+fn isGrantLabel(value: String)->Bool {
+  value!="" && textLength(value)<65 && isPrintable(value) && trim(value)==value
+}
+fn validGrant(g: Grant)->Bool {
+  isGrantLabel(g.role) && isGrantLabel(g.resource) && isGrantLabel(g.action)
+}
+fn grantKey(g: Grant)->String {
+  jsonEncode([g.role,g.resource,g.action])
+}
+fn validateGrants(grants: List[Grant])->Bool {
+  len(grants)<65 && all(grants,validGrant) && len(distinctBy(grants,grantKey))==len(grants)
+}
+export fn compareAccess(approved: List[Grant],observed: List[Grant])->GrantReview {
+  require(validateGrants(approved) && validateGrants(observed),"invalid or duplicate access grants")
+  let missing=antiJoinBy(approved,observed,grantKey,grantKey)
+  let unapproved=antiJoinBy(observed,approved,grantKey,grantKey)
+  record{missing:missing,unapproved:unapproved,matches:len(missing)+len(unapproved)==0}
+}
+
+export fn accessForRole(grants: List[Grant],role: String)->List[Grant] {
+  require(validateGrants(grants) && isGrantLabel(role),"invalid or duplicate access grants")
+  fn matches(g: Grant)->Bool {g.role==role}
+  filter(grants,matches)
+}

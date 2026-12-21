@@ -1,0 +1,28 @@
+# Offline summaries of activity already recorded by the operator.
+type Event = Record{category: String,level: String,count: Int}
+type Review = Record{info: Int,warning: Int,critical: Int}
+fn knownEvent(e: Event) -> Bool {
+  isPrintable(e.category) && trim(e.category)==e.category && e.category!="" && textLength(e.category)<65 &&
+    (e.level=="info" || e.level=="warning" || e.level=="critical") && 0<e.count && e.count<1000001
+}
+fn validateEvents(events: List[Event]) -> Bool {
+  len(events)<257 && all(events,knownEvent)
+}
+fn eventCategory(e: Event)->String {e.category}
+fn eventCount(e: Event)->Int {e.count}
+export fn auditTotals(events: List[Event])->Review {
+  require(validateEvents(events),"invalid audit batch")
+  fn info(e: Event)->Bool {e.level=="info"}
+  fn warning(e: Event)->Bool {e.level=="warning"}
+  fn critical(e: Event)->Bool {e.level=="critical"}
+  record{info:sum(filter(events,info),eventCount),warning:sum(filter(events,warning),eventCount),critical:sum(filter(events,critical),eventCount)}
+}
+export fn auditCategoryCounts(events: List[Event])->Dict[Int] {
+  require(validateEvents(events),"invalid audit batch")
+  sumBy(events,eventCategory,eventCount)
+}
+export fn criticalCategories(events: List[Event])->List[String] {
+  require(validateEvents(events),"invalid audit batch")
+  fn critical(e: Event)->Bool {e.level=="critical"}
+  uniqueList(for e in filter(events,critical) {e.category})
+}

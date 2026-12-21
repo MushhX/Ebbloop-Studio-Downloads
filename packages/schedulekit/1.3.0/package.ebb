@@ -1,0 +1,89 @@
+type Busy = Record{begin: Int, end: Int}
+
+
+fn dayMinute(n: Int) -> Bool { !(n < 0) && n < 1441 }
+fn busyOk(b: Busy) -> Bool { dayMinute(b.begin) && dayMinute(b.end) && b.begin < b.end }
+fn during(b: Busy,minute: Int) -> Bool { !(minute < b.begin) && minute < b.end }
+fn scheduleOk(busy: List[Busy]) -> Bool { require(len(busy)<257 && all(busy,busyOk),"invalid busy intervals"); true }
+fn containsTime(busy: List[Busy],minute: Int) -> Bool {
+  fn covers(b: Busy) -> Bool { during(b,minute) }
+  len(filter(busy,covers))!=0
+}
+export fn overlapMinutes(a: Busy,b: Busy) -> Int {
+  require(busyOk(a) && busyOk(b),"invalid busy interval")
+  let start=if a.begin < b.begin { b.begin } else { a.begin }
+  let finish=if a.end < b.end { a.end } else { b.end }
+  if start < finish { finish-start } else { 0 }
+}
+export fn busyAt(busy: List[Busy],minute: Int) -> Bool {
+  require(scheduleOk(busy) && dayMinute(minute),"invalid day minute")
+  containsTime(busy,minute)
+}
+export fn clipBookings(busy: List[Busy],frame: Busy) -> List[Busy] {
+  require(scheduleOk(busy) && busyOk(frame),"invalid schedule window")
+  fn overlaps(b: Busy) -> Bool { b.begin < frame.end && frame.begin < b.end }
+  fn clip(b: Busy) -> Busy { record{begin:if frame.begin < b.begin { b.begin } else { frame.begin },end:if b.end < frame.end { b.end } else { frame.end }} }
+  for b in filter(busy,overlaps) { clip(b) }
+}
+
+export fn mergeBookings(busy: List[Busy],frame: Busy) -> List[Busy] {
+  mergeIntervals(clipBookings(busy,frame))
+}
+export fn freeWindows(busy: List[Busy],frame: Busy,minMinutes: Int) -> List[Busy] {
+  require(0 < minMinutes && minMinutes < 1441,"invalid free window")
+  let merged=mergeBookings(busy,frame)
+  fn gap(i: Int) -> Busy {
+    record{begin:if i==0 { frame.begin } else { merged[i-1].end },
+      end:if i==len(merged) { frame.end } else { merged[i].begin }}
+  }
+  fn longEnough(b: Busy) -> Bool { !(b.end-b.begin < minMinutes) }
+  filter(for i in range(0,len(merged)+1) { gap(i) },longEnough)
+}
+export fn bookedMinutes(busy: List[Busy],frame: Busy) -> Int {
+  sum(for b in mergeBookings(busy,frame) { b.end-b.begin })
+}
+export fn utilizationBps(busy: List[Busy],frame: Busy) -> Int {
+  let total=bookedMinutes(busy,frame)
+  let span=frame.end-frame.begin
+  (10000*total+span/2)/span
+}
+export fn conflictingBookingIndices(busy: List[Busy],candidate: Busy) -> List[Int] {
+  require(scheduleOk(busy) && busyOk(candidate),"invalid candidate interval")
+  fn conflicts(i: Int) -> Bool { busy[i].begin < candidate.end && candidate.begin < busy[i].end }
+  filter(range(0,len(busy)),conflicts)
+}
+export fn canBook(busy: List[Busy],candidate: Busy) -> Bool {
+  len(conflictingBookingIndices(busy,candidate))==0
+}
+export fn latestAvailability(busy: List[Busy],frame: Busy,duration: Int) -> Option[Int] {
+  let gaps=freeWindows(busy,frame,duration)
+  if len(gaps)==0 { none(Int) } else { some(gaps[len(gaps)-1].end-duration) }
+}
+
+export fn expandBooking(slot: Busy,before: Int,after: Int) -> Busy {
+  require(busyOk(slot) && dayMinute(before) && dayMinute(after),"invalid booking buffer")
+  record{begin:if slot.begin<before {0}else{slot.begin-before},end:if 1440<slot.end+after {1440}else{slot.end+after}}
+}
+export fn largestFreeWindow(busy: List[Busy],frame: Busy) -> Option[Busy] {
+  fn length(b: Busy)->Int {b.end-b.begin}
+  maxBy(freeWindows(busy,frame,1),length)
+}
+export fn freeConsecutiveSlots(busy: List[Busy],frame: Busy,length: Int) -> Int {
+  require(0<length && dayMinute(length),"invalid slot length")
+  sum(for gap in freeWindows(busy,frame,length) { (gap.end-gap.begin)/length })
+}
+
+export fn firstAvailability(busy: List[Busy], begin: Int, end: Int, duration: Int) -> Option[Int] {
+  require(!(begin < 0) && begin < end && end < 1441 && 0 < duration && duration < 1441 && len(busy) < 257, "invalid schedule window")
+  let gaps=freeWindows(busy,record{begin:begin,end:end},duration)
+  if len(gaps)==0 {none(Int)} else {some(gaps[0].begin)}
+}
+
+type AvailabilitySummary = Record{busyMinutes: Int,freeMinutes: Int,longestGap: Int,gaps: Int}
+export fn availabilitySummary(busy: List[Busy],frame: Busy)->AvailabilitySummary {
+  let free=freeWindows(busy,frame,1)
+  fn width(x: Busy)->Int {x.end-x.begin}
+  let minutes=sum(free,width)
+  let longest=unwrapOr(maxBy(free,width),record{begin:0,end:0})
+  record{busyMinutes:frame.end-frame.begin-minutes,freeMinutes:minutes,longestGap:longest.end-longest.begin,gaps:len(free)}
+}

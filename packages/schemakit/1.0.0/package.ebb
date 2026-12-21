@@ -1,0 +1,11 @@
+# Offline typed data validation; diagnostics never include source values.
+type Column=Record{name: String,kind: String,required: Bool}
+type CSVResult=Record{valid: Bool,code: String,row: Int,column: Int,line: Int,character: Int}
+type JSONResult=Record{valid: Bool,code: String,path: String,nearByte: Int}
+
+export fn csvSchema(text: String,separator: String,columns: List[Column])->CSVResult {
+  csvSchemaCheck(text,separator,columns)
+}
+export fn jsonIntegers(text: String)->JSONResult {jsonValidate(Dict[Int],text)}
+export fn jsonTexts(text: String)->JSONResult {jsonValidate(Dict[String],text)}
+export fn jsonIntRows(text: String)->JSONResult {jsonValidate(List[List[Int]],text)}

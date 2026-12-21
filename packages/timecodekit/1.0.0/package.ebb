@@ -1,0 +1,43 @@
+# Integer-rate non-drop timecodes: 24, 25, 30, 50 and 60 fps.
+fn validRate(fps: Int)->Bool {fps==24 || fps==25 || fps==30 || fps==50 || fps==60}
+fn two(value: Int)->String {if value<10 {"0"+toText(value)} else {toText(value)}}
+
+export fn formatTimecode(frames: Int,fps: Int)->String {
+  require(validRate(fps) && !(frames<0) && frames<fps*360000,"invalid frame count or frame rate")
+  let whole = frames / fps
+  let hours=whole/3600
+  let minutes=whole/60-hours*60
+  let seconds=whole-(whole/60)*60
+  let index=frames-whole*fps
+  two(hours)+":"+two(minutes)+":"+two(seconds)+":"+two(index)
+}
+
+export fn parseTimecode(text: String,fps: Int)->Int {
+  require(validRate(fps) && textLength(text)==11,"invalid integer frame timecode")
+  let parts=split(text,":")
+  require(len(parts)==4,"expected HH:MM:SS:FF")
+  let numbers=for part in parts {parseInt(part)}
+  require(all(numbers,fn(n: Int){!(n<0) && n<100}),"invalid timecode fields")
+  require(numbers[1]<60 && numbers[2]<60 && numbers[3]<fps,"timecode field outside range")
+  let frames=(numbers[0]*3600+numbers[1]*60+numbers[2])*fps+numbers[3]
+  require(formatTimecode(frames,fps)==text,"timecode must use zero-padded fields")
+  frames
+}
+
+fn rounded(a: Int,b: Int,mode: String)->Int {
+  require(mode=="floor" || mode=="nearest" || mode=="ceil","unknown rounding mode")
+  if mode=="floor" {a/b}
+  else {if mode=="ceil" {(a+b-1)/b} else {(2*a+b)/(2*b)}}
+}
+
+export fn framesToMilliseconds(frames: Int,fps: Int,mode: String)->Int {
+  require(validRate(fps) && !(frames<0) && frames<fps*360000,"invalid frame count or frame rate")
+  rounded(frames*1000,fps,mode)
+}
+
+export fn millisecondsToFrames(ms: Int,fps: Int,mode: String)->Int {
+  require(validRate(fps) && !(ms<0) && ms<360000000,"invalid duration or frame rate")
+  let frames=rounded(ms*fps,1000,mode)
+  require(frames<fps*360000,"rounded frame is outside the two-digit hour range")
+  frames
+}

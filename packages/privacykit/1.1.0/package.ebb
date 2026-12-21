@@ -1,0 +1,68 @@
+# Destination-specific field projection for local reports. No file or network IO.
+type FieldRule = Record{destination: String,field: String,action: String}
+type FieldDecision = Record{field: String,index: Int,action: String}
+type DestinationPlan = Record{destination: String,decisions: List[FieldDecision],kept: Int,redacted: Int,dropped: Int}
+type PreparedReport = Record{destination: String,columns: List[String],rows: List[List[String]],redacted: Int,dropped: Int}
+fn policyName(name: String)->Bool {name!="" && trim(name)==name && textLength(name)<65 && isPrintable(name)}
+export fn destinationPlan(columns: List[String],rules: List[FieldRule],destination: String)->DestinationPlan {
+  require(0<len(columns) && len(columns)<13 && 0<len(rules) && len(rules)<33 && policyName(destination),"invalid privacy policy size or destination")
+  require(all(columns,policyName) && len(uniqueList(columns))==len(columns),"invalid or duplicate report column")
+  let knownFields=groupBy(columns,fn(c:String){c})
+  require(all(rules,fn(r:FieldRule){policyName(r.destination) && has(knownFields,r.field) && (r.action=="keep" || r.action=="redact" || r.action=="drop")}),"invalid field rule")
+  let byDestination=groupBy(rules,fn(r:FieldRule){r.destination})
+  let selected=unwrapOr(lookup(byDestination,destination),empty(FieldRule))
+  require(0<len(selected),"unknown report destination")
+  let selectedFields=for r in selected {r.field}
+  require(len(uniqueList(selectedFields))==len(selectedFields),"duplicate field rule for destination")
+  # Reject ambiguous policies for other destinations too before producing a plan.
+  let destinations=uniqueList(for r in rules {r.destination})
+  require(all(destinations,fn(d:String){
+    let items=unwrapOr(lookup(byDestination,d),empty(FieldRule))
+    let fields=for r in items {r.field}
+    len(uniqueList(fields))==len(fields)
+  }),"duplicate field rule for destination")
+  let byField=groupBy(selected,fn(r:FieldRule){r.field})
+  let decisions=for i in range(0,len(columns)) {
+    let field=columns[i]
+    let list=unwrapOr(lookup(byField,field),empty(FieldRule))
+    record{field:field,index:i,action:if len(list)==0 {"drop"} else {list[0].action}}
+  }
+  record{destination:destination,decisions:decisions,kept:countWhere(decisions,fn(d:FieldDecision){d.action=="keep"}),
+    redacted:countWhere(decisions,fn(d:FieldDecision){d.action=="redact"}),dropped:countWhere(decisions,fn(d:FieldDecision){d.action=="drop"})}
+}
+export fn prepareDestinationReport(columns: List[String],rows: List[List[String]],rules: List[FieldRule],destination: String)->PreparedReport {
+  require(len(rows)<17 && all(rows,fn(row:List[String]){len(row)==len(columns)}),"invalid report row shape or limit")
+  let plan=destinationPlan(columns,rules,destination)
+  require(0<plan.kept+plan.redacted,"destination has no permitted fields")
+  let output=filter(plan.decisions,fn(d:FieldDecision){d.action!="drop"})
+  record{destination:destination,columns:for d in output {d.field},
+    rows:for row in rows {for d in output {if d.action=="redact" {"[redacted]"} else {row[d.index]}}},
+    redacted:plan.redacted,dropped:plan.dropped}
+}
+
+# Preflight an already-prepared candidate report before publishing/writing it.
+# No field content is included in the decision; the caller must explicitly
+# pass the candidate through checkedDestinationExport to export the data.
+type ExportDecision = Record{allowed: Bool,schemaMatches: Bool,rowCountMatches: Bool,metadataMatches: Bool,mismatchedCells: Int}
+export fn reviewDestinationExport(columns: List[String],rows: List[List[String]],rules: List[FieldRule],destination: String,candidate: PreparedReport)->ExportDecision {
+  require(len(candidate.columns)<13 && len(candidate.rows)<17 && all(candidate.rows,fn(row:List[String]){len(row)<13}),"candidate report exceeds limits")
+  let expected=prepareDestinationReport(columns,rows,rules,destination)
+  let schema=len(candidate.columns)==len(expected.columns) && all(range(0,len(expected.columns)),fn(i:Int){candidate.columns[i]==expected.columns[i]})
+  let sameRows=len(candidate.rows)==len(expected.rows)
+  let metadata=candidate.destination==expected.destination && candidate.redacted==expected.redacted && candidate.dropped==expected.dropped
+  let widthOK=all(candidate.rows,fn(row:List[String]){len(row)==len(expected.columns)})
+  let cells=if schema && sameRows && widthOK {
+    sum(range(0,len(expected.rows)),fn(i:Int){
+      let a=expected.rows[i]
+      let b=candidate.rows[i]
+      countWhere(range(0,len(a)),fn(j:Int){a[j]!=b[j]})
+    })
+  } else {0}
+  record{allowed:schema && sameRows && metadata && widthOK && cells==0,schemaMatches:schema && widthOK,
+    rowCountMatches:sameRows,metadataMatches:metadata,mismatchedCells:cells}
+}
+export fn checkedDestinationExport(columns: List[String],rows: List[List[String]],rules: List[FieldRule],destination: String,candidate: PreparedReport)->PreparedReport {
+  let decision=reviewDestinationExport(columns,rows,rules,destination,candidate)
+  require(decision.allowed,"export blocked by destination policy")
+  candidate
+}

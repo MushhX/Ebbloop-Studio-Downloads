@@ -1,0 +1,32 @@
+type Component = Record{name: String,version: String,license: String}
+type ReleaseReview = Record{missingDependencies: List[String],extraDependencies: List[String],changedDependencies: List[String],missingLicenses: List[String],unapprovedLicenses: List[String],missingFiles: List[String],unexpectedFiles: List[String],ok: Bool}
+
+export fn reviewRelease(expected: List[Component],observed: List[Component],allowedLicenses: List[String],
+  expectedFiles: List[String],observedFiles: List[String])->ReleaseReview {
+  fn label(value: String)->Bool {value!="" && trim(value)==value && isPrintable(value) && textLength(value)<81}
+  fn component(c: Component)->Bool {label(c.name) && label(c.version) && (c.license=="" || label(c.license))}
+  fn name(c: Component)->String {c.name}
+  fn legalPath(p: String)->Bool {
+    if !label(p) || contains(p,"\\") || contains(p,":") {false}
+    else {
+      fn validPiece(s: String)->Bool {s!="" && s!="." && s!=".."}
+      all(split(p,"/"),validPiece)
+    }
+  }
+  require(len(expected)<33 && len(observed)<33 && len(allowedLicenses)<33 &&
+    0<len(expectedFiles) && len(expectedFiles)<65 && len(observedFiles)<65 &&
+    all(expected,component) && all(observed,component) && all(allowedLicenses,label) &&
+    all(expectedFiles,legalPath) && all(observedFiles,legalPath),"invalid release inventory")
+  require(len(uniqueList(allowedLicenses))==len(allowedLicenses) && len(uniqueList(expectedFiles))==len(expectedFiles) &&
+    len(uniqueList(observedFiles))==len(observedFiles),"duplicate release inventory entry")
+  let delta=reconcileBy(expected,observed,name)
+  fn unknown(c: Component)->Bool {c.license==""}
+  fn unapproved(c: Component)->Bool {c.license!="" && len(intersectList(allowedLicenses,[c.license]))==0}
+  let missingLicenses=for c in filter(observed,unknown) {c.name}
+  let deniedLicenses=for c in filter(observed,unapproved) {c.name}
+  let missing=diffList(expectedFiles,observedFiles)
+  let extra=diffList(observedFiles,expectedFiles)
+  let total=len(delta.removed)+len(delta.added)+len(delta.changed)+len(missingLicenses)+len(deniedLicenses)+len(missing)+len(extra)
+  record{missingDependencies:delta.removed,extraDependencies:delta.added,changedDependencies:delta.changed,
+    missingLicenses:missingLicenses,unapprovedLicenses:deniedLicenses,missingFiles:missing,unexpectedFiles:extra,ok:total==0}
+}

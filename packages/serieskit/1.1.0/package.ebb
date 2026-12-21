@@ -1,0 +1,35 @@
+# Integer series helpers. Threshold comparison is inclusive.
+type ThresholdReport = Record{total: Int, atOrAbove: Int, first: Option[Int]}
+
+export fn countAtOrAbove(values: List[Int],threshold: Int)->Int {
+  fn hit(n: Int)->Bool {!(n<threshold)}
+  countWhere(values,hit)
+}
+
+export fn firstAtOrAboveIn(values: List[Int],threshold: Int,start: Int,stop: Int)->Option[Int] {
+  fn hit(n: Int)->Bool {!(n<threshold)}
+  findIndex(values,hit,start,stop)
+}
+
+export fn thresholdReport(values: List[Int],threshold: Int)->ThresholdReport {
+  record{total:len(values),atOrAbove:countAtOrAbove(values,threshold),first:firstAtOrAboveIn(values,threshold,0,len(values))}
+}
+
+type ThresholdRun = Record{start: Int, stop: Int}
+
+export fn thresholdRuns(values: List[Int],threshold: Int,minimumSamples: Int)->List[ThresholdRun] {
+  fn hit(n: Int)->Bool {!(n<threshold)}
+  matchingRuns(values,hit,minimumSamples)
+}
+
+export fn longestThresholdRun(values: List[Int],threshold: Int,minimumSamples: Int)->Option[ThresholdRun] {
+  let runs=thresholdRuns(values,threshold,minimumSamples)
+  fn width(x: ThresholdRun)->Int {x.stop-x.start}
+  maxBy(runs,width)
+}
+
+export fn sustainedSampleCount(values: List[Int],threshold: Int,minimumSamples: Int)->Int {
+  let runs=thresholdRuns(values,threshold,minimumSamples)
+  fn width(x: ThresholdRun)->Int {x.stop-x.start}
+  sum(runs,width)
+}

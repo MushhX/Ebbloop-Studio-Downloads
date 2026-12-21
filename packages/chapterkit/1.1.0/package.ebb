@@ -1,0 +1,69 @@
+# Half-open, ordered media/project chapters.
+type Marker = Record{atMs: Int, title: String}
+type Chapter = Record{fromMs: Int, toMs: Int, title: String}
+
+export fn chapterWindows(markers: List[Marker], endMs: Int)->List[Chapter] {
+  require(0<endMs && endMs<360000000 && len(markers)<129,"invalid chapter count or duration")
+  fn valid(m: Marker)->Bool {!(m.atMs<0) && m.atMs<endMs && trim(m.title)!="" && textLength(m.title)<121 && isPrintable(m.title)}
+  require(all(markers,valid),"invalid chapter marker")
+  let ordered=sortBy(markers,fn(m: Marker){m.atMs})
+  let indices=range(0,len(ordered))
+  require(all(indices,fn(i: Int){i==0 || ordered[i-1].atMs<ordered[i].atMs}),"duplicate chapter timestamp")
+  for i in indices {
+    let last=if i+1<len(ordered) {ordered[i+1].atMs} else {endMs}
+    record{fromMs:ordered[i].atMs,toMs:last,title:trim(ordered[i].title)}
+  }
+}
+
+export fn activeChapter(markers: List[Marker],endMs: Int,atMs: Int)->Option[Chapter] {
+  require(!(atMs<0),"invalid chapter timestamp")
+  find(chapterWindows(markers,endMs),fn(c: Chapter){!(atMs<c.fromMs) && atMs<c.toMs})
+}
+
+fn two(n: Int)->String {if n<10 {"0"+toText(n)} else {toText(n)}}
+export fn chapterListText(markers: List[Marker],endMs: Int)->String {
+  let chapters=chapterWindows(markers,endMs)
+  let seconds=for c in chapters {c.fromMs/1000}
+  require(len(uniqueList(seconds))==len(seconds),"two markers fall in the same display second")
+  fn line(c: Chapter)->String {
+    let total=c.fromMs/1000
+    let h=total/3600
+    let m=total/60-h*60
+    let s=total-(total/60)*60
+    two(h)+":"+two(m)+":"+two(s)+" "+c.title
+  }
+  join(for c in chapters {line(c)},"\n")
+}
+
+# Match by stable ID: titles and positions are deliberately not identity.
+type IdentifiedMarker = Record{id: String,atMs: Int,title: String}
+type ChapterChange = Record{id: String,kind: String,oldAtMs: Int,newAtMs: Int,oldTitle: String,newTitle: String,moved: Bool,renamed: Bool}
+
+fn reviewedMarkers(markers: List[IdentifiedMarker],endMs: Int)->List[IdentifiedMarker] {
+  require(0<endMs && endMs<360000000 && len(markers)<33,"chapter comparison exceeds limits")
+  require(all(markers,fn(m: IdentifiedMarker){!(m.atMs<0) && m.atMs<endMs && trim(m.title)!="" && textLength(m.title)<121 && isPrintable(m.title)}),"invalid chapter marker")
+  require(len(uniqueList(for m in markers {m.atMs}))==len(markers),"duplicate chapter timestamp")
+  let ids=for m in markers {m.id}
+  require(all(ids,fn(id: String){trim(id)==id && id!="" && textLength(id)<65 && isPrintable(id)}),"invalid chapter ID")
+  require(len(uniqueList(ids))==len(ids),"duplicate chapter ID")
+  sortBy(markers,fn(m: IdentifiedMarker){m.atMs})
+}
+
+export fn compareChapters(previous: List[IdentifiedMarker],previousEndMs: Int,current: List[IdentifiedMarker],currentEndMs: Int)->List[ChapterChange] {
+  let before=reviewedMarkers(previous,previousEndMs)
+  let after=reviewedMarkers(current,currentEndMs)
+  let beforeByID=groupBy(before,fn(m: IdentifiedMarker){m.id})
+  let afterByID=groupBy(after,fn(m: IdentifiedMarker){m.id})
+  let changes=for m in after {
+    let old=lookup(beforeByID,m.id)
+    let match=if isSome(old) {beforeByID[m.id][0]} else {record{id:m.id,atMs:0-1,title:""}}
+    let moved=isSome(old) && match.atMs!=m.atMs
+    let renamed=isSome(old) && trim(match.title)!=trim(m.title)
+    let kind=if !isSome(old) {"added"} else {if moved || renamed {"changed"} else {"unchanged"}}
+    record{id:m.id,kind:kind,oldAtMs:match.atMs,newAtMs:m.atMs,oldTitle:trim(match.title),newTitle:trim(m.title),moved:moved,renamed:renamed}
+  }
+  let removed=for m in filter(before,fn(b: IdentifiedMarker){!isSome(lookup(afterByID,b.id))}) {
+    record{id:m.id,kind:"removed",oldAtMs:m.atMs,newAtMs:0-1,oldTitle:trim(m.title),newTitle:"",moved:false,renamed:false}
+  }
+  flatMap([filter(changes,fn(c: ChapterChange){c.kind!="unchanged"}),removed],fn(items: List[ChapterChange]){items})
+}

@@ -1,0 +1,40 @@
+# Test defensive numeric indicator rules against labelled, local examples.
+type LocalRule = Record{id: String,kind: String,minValue: Int,maxValue: Int}
+type LabeledSample = Record{id: String,kind: String,value: Int,label: String}
+type RuleOutcome = Record{sampleID: String,sampleIndex: Int,expected: String,predicted: String,matchedRules: List[String]}
+type RuleReport = Record{truePositive: Int,trueNegative: Int,falsePositive: Int,falseNegative: Int,
+  falsePositiveRows: List[Int],falseNegativeRows: List[Int],unmatchedRuleIDs: List[String],results: List[RuleOutcome]}
+fn ruleLabel(s: String)->Bool {trim(s)==s && s!="" && textLength(s)<65 && isPrintable(s)}
+
+export fn testRules(rules: List[LocalRule],samples: List[LabeledSample])->RuleReport {
+  require(0<len(rules) && len(rules)<9 && len(samples)<25,"rule test limits exceeded")
+  let ruleIds=for i in range(0,len(rules)) {
+    let r=rules[i]
+    require(ruleLabel(r.id) && ruleLabel(r.kind) && !(r.maxValue<r.minValue),"invalid rule at index "+toText(i))
+    r.id
+  }
+  let sampleIds=for i in range(0,len(samples)) {
+    let s=samples[i]
+    require(ruleLabel(s.id) && ruleLabel(s.kind) && (s.label=="alert" || s.label=="quiet"),
+      "invalid labelled example at index "+toText(i))
+    s.id
+  }
+  require(len(uniqueList(ruleIds))==len(ruleIds),"duplicate rule ID")
+  require(len(uniqueList(sampleIds))==len(sampleIds),"duplicate sample ID")
+  let compiled=groupBy(rules,fn(r: LocalRule){r.kind})
+  let results=for i in range(0,len(samples)) {
+    let s=samples[i]
+    let candidates=unwrapOr(lookup(compiled,s.kind),empty(LocalRule))
+    let matches=filter(candidates,fn(r: LocalRule){!(s.value<r.minValue) && !(r.maxValue<s.value)})
+    record{sampleID:s.id,sampleIndex:i,expected:s.label,predicted:if len(matches)==0 {"quiet"} else {"alert"},
+      matchedRules:for matchRule in matches {matchRule.id}}
+  }
+  let reached=countBy(flatMap(results,fn(o: RuleOutcome){o.matchedRules}),fn(id: String){id})
+  let fp=filter(results,fn(o: RuleOutcome){o.expected=="quiet" && o.predicted=="alert"})
+  let missed=filter(results,fn(o: RuleOutcome){o.expected=="alert" && o.predicted=="quiet"})
+  record{truePositive:countWhere(results,fn(o: RuleOutcome){o.expected=="alert" && o.predicted=="alert"}),
+    trueNegative:countWhere(results,fn(o: RuleOutcome){o.expected=="quiet" && o.predicted=="quiet"}),
+    falsePositive:len(fp),falseNegative:len(missed),falsePositiveRows:for row in fp {row.sampleIndex},
+    falseNegativeRows:for row in missed {row.sampleIndex},
+    unmatchedRuleIDs:filter(ruleIds,fn(id: String){!has(reached,id)}),results:results}
+}

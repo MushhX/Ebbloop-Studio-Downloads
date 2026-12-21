@@ -1,0 +1,32 @@
+# Decisions based on findings already collected by an offline audit.
+type PolicyRule = Record{check: String, allowed: Int}
+type CheckResult = Record{check: String, findings: Int}
+type PolicyReview = Record{passed: Bool, missing: List[String], exceeded: List[String], undeclared: List[String]}
+
+fn safePolicyID(id: String)->Bool {
+  id!="" && textLength(id)<65 && isPrintable(id) && trim(id)==id
+}
+fn safePolicyCount(n: Int)->Bool {!(n<0) && n<1000001}
+fn validRule(x: PolicyRule)->Bool {safePolicyID(x.check) && safePolicyCount(x.allowed)}
+fn validResult(x: CheckResult)->Bool {safePolicyID(x.check) && safePolicyCount(x.findings)}
+fn ruleKey(x: PolicyRule)->String {x.check}
+fn resultKey(x: CheckResult)->String {x.check}
+export fn evaluatePolicy(rules: List[PolicyRule], readings: List[CheckResult])->PolicyReview {
+  require(0<len(rules) && len(rules)<33 && len(readings)<33 && all(rules,validRule) && all(readings,validResult),"invalid audit policy or results")
+  require(len(distinctBy(rules,ruleKey))==len(rules) && len(distinctBy(readings,resultKey))==len(readings),"duplicate audit check")
+  let names=for r in rules {r.check}
+  let evidence=for r in readings {r.check}
+  let missing=diffList(names,evidence)
+  let undeclared=diffList(evidence,names)
+  fn resultCount(x: CheckResult)->Int {x.findings}
+  let countByCheck=sumBy(readings,resultKey,resultCount)
+  fn above(r: PolicyRule)->Bool {
+    r.allowed<unwrapOr(lookup(countByCheck,r.check),0)
+  }
+  let exceeded=for r in filter(rules,above) {r.check}
+  record{passed:len(missing)+len(exceeded)+len(undeclared)==0,missing:missing,exceeded:exceeded,undeclared:undeclared}
+}
+export fn enforcePolicy(report: PolicyReview)->Bool {
+  require(report.passed && len(report.missing)+len(report.exceeded)+len(report.undeclared)==0,"audit policy not satisfied")
+  true
+}

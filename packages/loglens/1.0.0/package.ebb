@@ -1,0 +1,32 @@
+type LogEntry = Record{time: Int,line: Int,level: String,source: String,message: String}
+type LogQuery = Record{fromTime: Int,toTime: Int,levels: List[String],source: String,containsText: String}
+type LogSummary = Record{matches: Int,lines: List[Int],byLevel: Dict[Int],firstTime: Option[Int],lastTime: Option[Int]}
+fn validLevel(value: String)->Bool {
+  value=="debug" || value=="info" || value=="warning" || value=="error" || value=="critical"
+}
+
+export fn queryLocalLog(entries: List[LogEntry],query: LogQuery)->LogSummary {
+  require(len(entries)<33 && len(query.levels)<6 && all(query.levels,validLevel) &&
+    len(uniqueList(query.levels))==len(query.levels) && !(query.fromTime<0) &&
+    query.fromTime<query.toTime && query.toTime<253402300800 &&
+    textLength(query.source)<65 && textLength(query.containsText)<97,"invalid local log query")
+  fn valid(entry: LogEntry)->Bool {
+    !(entry.time<0) && entry.time<253402300800 && 0<entry.line && validLevel(entry.level) &&
+    entry.source!="" && textLength(entry.source)<65 && isPrintable(entry.source) && textLength(entry.message)<501
+  }
+  require(all(entries,valid),"invalid local log entry")
+  let phrase=foldCase(query.containsText)
+  fn included(entry: LogEntry)->Bool {
+    !(entry.time<query.fromTime) && entry.time<query.toTime &&
+    (len(query.levels)==0 || len(intersectList(query.levels,[entry.level]))==1) &&
+    (query.source=="" || entry.source==query.source) &&
+    (phrase=="" || contains(foldCase(entry.message),phrase))
+  }
+  let found=filter(entries,included)
+  fn level(e: LogEntry)->String {e.level}
+  fn time(e: LogEntry)->Int {e.time}
+  let ordered=sortBy(found,time)
+  record{matches:len(found),lines:for e in found {e.line},byLevel:countBy(found,level),
+    firstTime:if len(ordered)==0 {none(Int)} else {some(ordered[0].time)},
+    lastTime:if len(ordered)==0 {none(Int)} else {some(ordered[len(ordered)-1].time)}}
+}

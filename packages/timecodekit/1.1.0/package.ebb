@@ -1,0 +1,100 @@
+# Integer-rate non-drop timecodes: 24, 25, 30, 50 and 60 fps.
+fn validRate(fps: Int)->Bool {fps==24 || fps==25 || fps==30 || fps==50 || fps==60}
+fn two(value: Int)->String {if value<10 {"0"+toText(value)} else {toText(value)}}
+
+export fn formatTimecode(frames: Int,fps: Int)->String {
+  require(validRate(fps) && !(frames<0) && frames<fps*360000,"invalid frame count or frame rate")
+  let whole = frames / fps
+  let hours=whole/3600
+  let minutes=whole/60-hours*60
+  let seconds=whole-(whole/60)*60
+  let index=frames-whole*fps
+  two(hours)+":"+two(minutes)+":"+two(seconds)+":"+two(index)
+}
+
+export fn parseTimecode(text: String,fps: Int)->Int {
+  require(validRate(fps) && textLength(text)==11,"invalid integer frame timecode")
+  let parts=split(text,":")
+  require(len(parts)==4,"expected HH:MM:SS:FF")
+  let numbers=for part in parts {parseInt(part)}
+  require(all(numbers,fn(n: Int){!(n<0) && n<100}),"invalid timecode fields")
+  require(numbers[1]<60 && numbers[2]<60 && numbers[3]<fps,"timecode field outside range")
+  let frames=(numbers[0]*3600+numbers[1]*60+numbers[2])*fps+numbers[3]
+  require(formatTimecode(frames,fps)==text,"timecode must use zero-padded fields")
+  frames
+}
+
+fn rounded(a: Int,b: Int,mode: String)->Int {
+  require(mode=="floor" || mode=="nearest" || mode=="ceil","unknown rounding mode")
+  if mode=="floor" {a/b}
+  else {if mode=="ceil" {(a+b-1)/b} else {(2*a+b)/(2*b)}}
+}
+
+export fn framesToMilliseconds(frames: Int,fps: Int,mode: String)->Int {
+  require(validRate(fps) && !(frames<0) && frames<fps*360000,"invalid frame count or frame rate")
+  rounded(frames*1000,fps,mode)
+}
+
+export fn millisecondsToFrames(ms: Int,fps: Int,mode: String)->Int {
+  require(validRate(fps) && !(ms<0) && ms<360000000,"invalid duration or frame rate")
+  let frames=rounded(ms*fps,1000,mode)
+  require(frames<fps*360000,"rounded frame is outside the two-digit hour range")
+  frames
+}
+
+# Fractional rates use an exact numerator over 1001, with no floating arithmetic.
+fn nominalFractional(rate: Int)->Int {
+  require(rate==24000 || rate==30000 || rate==60000,"unsupported fractional rate numerator")
+  rate/1000
+}
+
+fn skippedPerMinute(fps: Int,drop: Bool)->Int {
+  require(!drop || fps==30 || fps==60,"drop-frame requires 30000/1001 or 60000/1001")
+  if drop {fps/15} else {0}
+}
+
+export fn formatFractionalTimecode(frames: Int,rate: Int,drop: Bool)->String {
+  let fps=nominalFractional(rate)
+  let skipped=skippedPerMinute(fps,drop)
+  let longMinute=fps*60
+  let shortMinute=longMinute-skipped
+  let cycle=longMinute+shortMinute*9
+  require(!(frames<0) && frames<cycle*600,"invalid fractional frame count")
+  let cycles=frames/cycle
+  let tail=frames-cycles*cycle
+  let shortMinutes=if tail<longMinute {0} else {1+(tail-longMinute)/shortMinute}
+  let stamp=formatTimecode(frames+(cycles*9+shortMinutes)*skipped,fps)
+  if drop {
+    let parts=split(stamp,":")
+    parts[0]+":"+parts[1]+":"+parts[2]+";"+parts[3]
+  } else {stamp}
+}
+
+export fn parseFractionalTimecode(stamp: String,rate: Int,drop: Bool)->Int {
+  let fps=nominalFractional(rate)
+  let skipped=skippedPerMinute(fps,drop)
+  let parts=split(stamp,";")
+  require((drop && len(parts)==2) || (!drop && len(parts)==1),"timecode separator does not match drop-frame mode")
+  let normalized=if drop {parts[0]+":"+parts[1]} else {stamp}
+  let label=parseTimecode(normalized,fps)
+  let minutes=label/(fps*60)
+  let rem=label-minutes*fps*60
+  require(minutes==(minutes/10)*10 || !(rem<skipped),"timecode label is skipped in drop-frame mode")
+  let frames=label-skipped*(minutes-minutes/10)
+  require(formatFractionalTimecode(frames,rate,drop)==stamp,"invalid fractional timecode")
+  frames
+}
+
+export fn fractionalFramesToMilliseconds(frames: Int,rate: Int,mode: String)->Int {
+  let fps=nominalFractional(rate)
+  require(!(frames<0) && frames<fps*360000,"invalid fractional frame count")
+  rounded(frames*1001000,rate,mode)
+}
+
+export fn millisecondsToFractionalFrames(ms: Int,rate: Int,mode: String)->Int {
+  let fps=nominalFractional(rate)
+  require(!(ms<0) && ms<360360000,"invalid fractional duration")
+  let frames=rounded(ms*rate,1001000,mode)
+  require(frames<fps*360000,"rounded frame is outside the two-digit hour range")
+  frames
+}

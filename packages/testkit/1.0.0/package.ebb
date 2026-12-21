@@ -1,0 +1,34 @@
+type TextDifference = Record{equal: Bool, firstLine: Option[Int], expectedLines: Int, actualLines: Int}
+type CaseOutcome = Record{name: String,difference: TextDifference}
+type TestReport = Record{ok: Bool, passed: Int, failed: Int, cases: List[CaseOutcome]}
+
+export fn fixtureLines(text: String, lineEnding: String)->List[String] {
+  require(textLength(text)<4097 && (lineEnding=="exact" || lineEnding=="lf"),"invalid fixture or line ending mode")
+  let normalized=if lineEnding=="lf" {replaceText(replaceText(text,"\r\n","\n"),"\r","\n")} else {text}
+  let lines=split(normalized,"\n")
+  require(len(lines)<129,"fixture has too many lines")
+  lines
+}
+
+export fn compareFixture(expected: String,actual: String,lineEnding: String)->TextDifference {
+  let left=fixtureLines(expected,lineEnding)
+  let right=fixtureLines(actual,lineEnding)
+  let shared=if len(left)<len(right) {len(left)} else {len(right)}
+  fn mismatch(i: Int)->Bool {left[i]!=right[i]}
+  let first=findIndex(range(0,shared),mismatch,0,shared)
+  let firstLine=if isSome(first) {some(unwrapOr(first,0)+1)}
+    else {if len(left)!=len(right) {some(shared+1)} else {none(Int)}}
+  record{equal:!isSome(firstLine),firstLine:firstLine,expectedLines:len(left),actualLines:len(right)}
+}
+
+
+export fn checkTextCases<T>(names: List[String],inputs: List[T],expected: List[String],run: fn(T) -> String,lineEnding: String)->TestReport {
+  require(len(names)<17 && len(names)==len(inputs) && len(names)==len(expected) &&
+    (lineEnding=="exact" || lineEnding=="lf"),"invalid case batch")
+  fn valid(name: String)->Bool {name!="" && trim(name)==name && isPrintable(name) && textLength(name)<81}
+  require(all(names,valid) && len(uniqueList(names))==len(names),"invalid or duplicate case name")
+  let outcomes=for i in range(0,len(names)) {record{name:names[i],difference:compareFixture(expected[i],run(inputs[i]),lineEnding)}}
+  fn succeeded(x: CaseOutcome)->Bool {x.difference.equal}
+  let count=countWhere(outcomes,succeeded)
+  record{ok:count==len(names),passed:count,failed:len(names)-count,cases:outcomes}
+}

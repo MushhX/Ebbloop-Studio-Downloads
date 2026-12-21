@@ -1,0 +1,40 @@
+type DigestRow = Record{id: String,digest: String}
+export fn validSha256Digest(digest: String) -> Bool {
+  fn hexChar(c: String) -> Bool { contains("0123456789abcdef",c) }
+  textLength(digest)==64 && all(split(lower(digest),""),hexChar)
+}
+export fn verifyTextDigest(content: String,expected: String) -> Bool {
+  require(validSha256Digest(expected),"invalid expected SHA-256 digest")
+  sha256Text(content)==lower(expected)
+}
+fn integrityId(row: DigestRow) -> String {row.id}
+fn digestRowOK(row: DigestRow) -> Bool {
+  row.id!="" && trim(row.id)==row.id && textLength(row.id)<65 && isPrintable(row.id) && validSha256Digest(row.digest)
+}
+export fn mismatchingDigests(expected: List[DigestRow],observed: List[DigestRow]) -> List[String] {
+  require(len(expected)<65 && len(observed)<65 && all(expected,digestRowOK) && all(observed,digestRowOK),"invalid digest rows")
+  require(len(distinctBy(expected,integrityId))==len(expected) && len(distinctBy(observed,integrityId))==len(observed),"duplicate digest ID")
+  fn changed(row: DigestRow)->Bool {
+    fn equalEntry(x: DigestRow)->Bool {x.id==row.id && lower(x.digest)==lower(row.digest)}
+    !isSome(find(observed,equalEntry))
+  }
+  for row in filter(expected,changed) {row.id}
+}
+
+type DigestReview = Record{missing: List[String], changed: List[String], unexpected: List[String], matches: Bool}
+export fn compareDigestManifests(expected: List[DigestRow],observed: List[DigestRow]) -> DigestReview {
+  require(0<len(expected),"trusted manifest must not be empty")
+  let mismatching=mismatchingDigests(expected,observed)
+  let expectedIds=for x in expected {x.id}
+  let observedIds=for x in observed {x.id}
+  let missing=diffList(expectedIds,observedIds)
+  let changed=diffList(mismatching,missing)
+  let unexpected=diffList(observedIds,expectedIds)
+  record{missing:missing,changed:changed,unexpected:unexpected,matches:len(missing)+len(changed)+len(unexpected)==0}
+}
+
+type IntegrityCounts = Record{missing: Int,changed: Int,unexpected: Int,matches: Bool}
+export fn digestChangeCounts(expected: List[DigestRow],observed: List[DigestRow])->IntegrityCounts {
+  let result=compareDigestManifests(expected,observed)
+  record{missing:len(result.missing),changed:len(result.changed),unexpected:len(result.unexpected),matches:result.matches}
+}

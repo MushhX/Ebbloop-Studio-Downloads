@@ -1,0 +1,15 @@
+# Defensive, local review of Windows Firewall log text. No network access.
+type FirewallFinding = Record{pattern: String,source: String,destination: String,line: Int,packetCount: Int,serviceCount: Int}
+type FirewallReport = Record{rows: Int,inboundDrops: Int,otherDrops: Int,allowed: Int,ignored: Int,malformed: Int,clockResets: Int,repeatedDropPairs: Int,multiServicePairs: Int,detailsTruncated: Bool,findings: List[FirewallFinding]}
+
+export fn reviewFirewall(log: String,showAddresses: Bool)->FirewallReport {
+  firewallReview(log,record{windowSeconds:30,packetLimit:8,serviceLimit:5,details:showAddresses})
+}
+
+export fn reviewFirewallWith(log: String,windowSeconds: Int,packetLimit: Int,serviceLimit: Int,showAddresses: Bool)->FirewallReport {
+  firewallReview(log,record{windowSeconds:windowSeconds,packetLimit:packetLimit,serviceLimit:serviceLimit,details:showAddresses})
+}
+
+export fn firewallNeedsReview(report: FirewallReport)->Bool {
+  0<report.repeatedDropPairs || 0<report.multiServicePairs || 0<report.malformed || 0<report.clockResets
+}
