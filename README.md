@@ -4,6 +4,8 @@ Descargas oficiales y documentación de Ebbloop para Windows y Linux x64. Ebbloo
 
 **Versión documentada: [v0.6.7-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.7-alpha)**. Es una versión preliminar, no estable. Distribución bajo licencia [MIT](LICENSE), con manifiestos firmados Ed25519.
 
+> **[Prueba Ebbloop online](https://mushhx.github.io/Ebbloop-Playground/)**. Ejecuta codigo real en tu navegador, sin instalar nada ni crear una cuenta. Incluye ejemplos interactivos de funciones, colecciones y CSV.
+
 | Si quieres… | Empieza aquí |
 |---|---|
 | Instalarlo, usar el ZIP o comprobar una descarga | [Instalación y actualizaciones](docs/instalacion.md) |
