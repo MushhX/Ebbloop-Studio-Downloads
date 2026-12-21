@@ -2,15 +2,15 @@
 
 [Inicio](../README.md) · [Primer programa](primeros-pasos.md)
 
-En [v0.6.4-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.4-alpha), abre **Assets** y elige uno de estos archivos. No uses «Source code (zip)» para instalar: es una copia del repositorio de descargas, no el intérprete.
+En [v0.6.7-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.7-alpha), abre **Assets** y elige uno de estos archivos. No uses «Source code (zip)» para instalar: es una copia del repositorio de descargas, no el intérprete.
 
 | Sistema | Archivo | Qué incluye |
 |---|---|---|
-| Windows x64, instalador | `Ebbloop-Setup.exe` | Intérprete, atajo de Inicio y ejemplo factorial; PATH opcional. |
-| Windows x64, portátil | `Ebbloop-Studio-Windows-x64.zip` | Intérprete y colección de guías y ejemplos. |
-| Linux x64, portátil | `Ebbloop-Studio-Linux-x64.zip` | Intérprete y colección de guías y ejemplos. |
+| Windows x64, instalador | `Ebbloop-Setup.exe` | Intérprete, catálogo y Cut seleccionables; ejemplo y PATH opcionales. |
+| Windows x64, portátil | `Ebbloop-Studio-Windows-x64.zip` | Intérprete, módulos separados, guías y ejemplos. |
+| Linux x64, portátil | `Ebbloop-Studio-Linux-x64.zip` | Intérprete, módulos separados, guías y ejemplos. |
 
-No necesitas Go. El instalador de esta alfa no tiene firma digital. Descárgalo solo de la página indicada y comprueba su huella antes de abrirlo. Una huella confirma que el archivo coincide con la descarga publicada; no equivale a una firma.
+No necesitas Go. Desde 0.6.7-alpha las sumas de toda la distribución llevan firma Ed25519 oficial. No es una firma Authenticode de Windows. Comprueba los archivos antes de ejecutarlos; no confundas una suma sin firma con una autenticación del editor.
 
 ## Verificar SHA-256
 
@@ -28,6 +28,21 @@ grep '  Ebbloop-Studio-Linux-x64.zip$' SHA256SUMS.txt | sha256sum -c -
 ~~~
 
 Si no coincide, no ejecutes el archivo: vuelve a descargarlo desde la release.
+
+## Verificar la firma oficial y el origen
+
+Descarga también SHA256SUMS.ed25519. La clave pública oficial se conserva en
+[release-trust.ed25519.pub](../release-trust.ed25519.pub); consíguela por un
+canal de confianza. Con un Ebbloop ya confiable:
+
+~~~powershell
+$pub = (Get-Content .\release-trust.ed25519.pub -Raw).Trim()
+ebb release verify v0.6.7-alpha SHA256SUMS.txt SHA256SUMS.ed25519 $pub Ebbloop-Setup.exe
+ebb release provenance Ebbloop-Studio-Windows-x64.zip
+~~~
+
+El segundo comando verifica el inventario exacto, licencias y huellas internas
+del ZIP; no sustituye la verificación de la firma del archivo completo.
 
 ## Windows
 

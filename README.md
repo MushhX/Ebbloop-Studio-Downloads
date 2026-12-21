@@ -2,7 +2,7 @@
 
 Descargas oficiales y documentación de Ebbloop para Windows y Linux x64. Ebbloop ejecuta programas `.ebb`; puedes usarlo para automatizar informes, procesar datos y crear aplicaciones y gráficos de ejemplo sin instalar Go.
 
-**Versión documentada: [v0.6.4-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.4-alpha)**. Es una versión preliminar, no estable.
+**Versión documentada: [v0.6.7-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.7-alpha)**. Es una versión preliminar, no estable. Distribución bajo licencia [MIT](LICENSE), con manifiestos firmados Ed25519.
 
 | Si quieres… | Empieza aquí |
 |---|---|
@@ -11,6 +11,7 @@ Descargas oficiales y documentación de Ebbloop para Windows y Linux x64. Ebbloo
 | Crear un proyecto, depurarlo, guardar datos y empaquetarlo | [Proyectos y herramientas](docs/proyectos.md) |
 | Probar IA, una web local, Discord, 2D o 3D | [Ejemplos guiados](docs/ejemplos.md) |
 | Explorar qué paquetes puedo instalar | [Catálogo de paquetes](docs/catalogo-paquetes.md) |
+| Novedades, ecosistema modular, vídeo y firma | [Ebbloop 0.6.7 alpha](docs/version-0.6.7.md) |
 | Crear y publicar mis propios paquetes | [Guía de autoría](docs/crear-paquetes.md) |
 
 Para las funciones del catálogo de paquetes, usa [Ebbloop Studio v0.6.5-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.5-alpha) o posterior compatible.
@@ -26,6 +27,6 @@ Abre una terminal en la carpeta del **ZIP extraído**:
 
 El segundo comando imprime **720**. En Linux usa `./ebbloop ./examples/factorial.ebb`.
 
-El instalador de Windows es otra opción: instala el intérprete para tu cuenta, incluye una muestra y puede añadir el comando al PATH. Para seguir todos los tutoriales, usa el ZIP portátil, que contiene las carpetas `examples` y `docs`.
+El instalador de Windows permite seleccionar solo el intérprete, el catálogo offline y Ebbloop Cut. Incluye una muestra y puede añadir los comandos al PATH. Para seguir todos los tutoriales, usa el ZIP portátil, que contiene las carpetas `examples` y `docs`.
 
 Este repositorio es el canal de descargas. No contiene el código fuente del motor.
