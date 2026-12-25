@@ -1,0 +1,7 @@
+# Review metadata from a local secret detector. Never pass the secret itself.
+type SecretFinding=Record{id:String,kind:String,location:String,active:Bool,rotated:Bool}
+export fn secretExposureReview(rows:List[SecretFinding])->Record{findings:Int,active:Int,shared:Int,rotationRequired:Int,contained:Int} {
+ fn valid(x:SecretFinding)->Bool {x.id!="" && textLength(x.id)<129 && trim(x.id)==x.id && isPrintable(x.id) && (x.kind=="token" || x.kind=="password" || x.kind=="private-key" || x.kind=="connection-string") && (x.location=="local" || x.location=="repository" || x.location=="log" || x.location=="artifact")}
+ require(len(rows)<129 && all(rows,valid) && len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid secret finding metadata")
+ record{findings:len(rows),active:countWhere(rows,fn(x){x.active}),shared:countWhere(rows,fn(x){x.location!="local"}),rotationRequired:countWhere(rows,fn(x){x.active && !x.rotated}),contained:countWhere(rows,fn(x){!x.active && x.rotated})}
+}

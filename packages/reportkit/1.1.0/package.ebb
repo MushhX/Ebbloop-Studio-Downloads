@@ -1,0 +1,68 @@
+# Self-contained reports: all caller-supplied values are rendered only as HTML text.
+type Metric=Record{label: String,value: String}
+type Copy=Record{metrics: String,table: String,notes: String,emptyRows: String}
+
+fn localCopy(language: String)->Copy {
+  require(language=="es" || language=="en","report language must be en or es")
+  if language=="es" {
+    record{metrics:"Indicadores",table:"Detalle",notes:"Notas",emptyRows:"Sin filas"}
+  } else {
+    record{metrics:"Metrics",table:"Details",notes:"Notes",emptyRows:"No rows"}
+  }
+}
+
+fn bounded(value: String)->Bool {textLength(value)<257}
+fn headerOk(value: String)->Bool {bounded(value) && 0<textLength(trim(value))}
+fn reportShape(title: String,summary: String,columns: List[String],rows: List[List[String]],metrics: List[Metric],notes: List[String])->Bool {
+  require(0<textLength(trim(title)) && textLength(title)<121,"report title must be 1..120 code points")
+  require(textLength(summary)<513,"report summary must not exceed 512 code points")
+  require(0<len(columns) && len(columns)<9,"report needs 1..8 columns")
+  require(all(columns,headerOk),"report column labels must be nonempty and at most 256 code points")
+  require(len(rows)<25,"report allows at most 24 rows")
+  require(len(metrics)<9 && len(notes)<9,"report allows up to eight metrics and eight notes")
+  fn rowOk(row: List[String])->Bool {len(row)==len(columns) && all(row,bounded)}
+  require(all(rows,rowOk),"each report row must match the column count and cells must not exceed 256 code points")
+  fn metricOk(m: Metric)->Bool {headerOk(m.label) && bounded(m.value)}
+  require(all(metrics,metricOk) && all(notes,bounded),"invalid metric label or oversized text")
+  fn count(s: String)->Int {textLength(s)}
+  fn countRow(row: List[String])->Int {sum(row,count)}
+  fn countMetric(m: Metric)->Int {textLength(m.label)+textLength(m.value)}
+  let chars=textLength(title)+textLength(summary)+sum(columns,count)+sum(rows,countRow)+sum(metrics,countMetric)+sum(notes,count)
+  require(chars<12001,"report content must not exceed 12000 code points")
+  true
+}
+
+fn headingCell(value: String)->String {"<th scope=\"col\">"+htmlEscape(value)+"</th>"}
+fn valueCell(value: String)->String {"<td>"+htmlEscape(value)+"</td>"}
+fn printableRow(row: List[String])->String {"<tr>"+join(for value in row {valueCell(value)},"")+"</tr>"}
+fn metricCell(m: Metric)->String {"<div><dt>"+htmlEscape(m.label)+"</dt><dd>"+htmlEscape(m.value)+"</dd></div>"}
+fn noteCell(value: String)->String {"<li>"+htmlEscape(value)+"</li>"}
+
+export fn renderLocalizedReport(language: String,title: String,summary: String,columns: List[String],rows: List[List[String]],metrics: List[Metric],notes: List[String])->String {
+  let words=localCopy(language)
+  require(reportShape(title,summary,columns,rows,metrics,notes),"invalid report")
+  let safeTitle=htmlEscape(title)
+  let renderMetrics=if len(metrics)==0 {""} else {
+    "<section><h2>"+words.metrics+"</h2><dl>"+join(for m in metrics {metricCell(m)},"")+"</dl></section>"
+  }
+  let emptyMessage=if len(rows)==0 {"<p>"+words.emptyRows+"</p>"} else {""}
+  let header=join(for col in columns {headingCell(col)},"")
+  let body=join(for row in rows {printableRow(row)},"")
+  let renderNotes=if len(notes)==0 {""} else {"<section><h2>"+words.notes+"</h2><ul>"+join(for note in notes {noteCell(note)},"")+"</ul></section>"}
+  let css=":root{color-scheme:light dark;font:16px/1.55 system-ui,sans-serif}body{margin:0 auto;padding:clamp(1rem,4vw,2.5rem);max-width:68rem}h1,h2{line-height:1.2}p,td,dd,li{white-space:pre-wrap;overflow-wrap:anywhere}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem}dl div{padding:.75rem;border:1px solid GrayText;border-radius:.5rem}dd{margin:0;font:600 1.2rem system-ui}table{border-collapse:collapse;min-width:100%}th,td{text-align:start;vertical-align:top;padding:.45rem .65rem;border-bottom:1px solid GrayText}.scroll{overflow:auto}section{margin-block:1.75rem}@media print{body{max-width:none}.scroll{overflow:visible}}"
+  let head="<!doctype html><html lang=\""+language+"\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>"+safeTitle+"</title><style>"+css+"</style></head>"
+  head+"<body><main><h1>"+safeTitle+"</h1><p>"+htmlEscape(summary)+"</p>"+renderMetrics+
+    "<section><h2>"+words.table+"</h2>"+emptyMessage+"<div class=\"scroll\"><table><thead><tr>"+header+"</tr></thead><tbody>"+body+"</tbody></table></div></section>"+
+    renderNotes+"</main></body></html>"
+}
+
+export fn renderReport(title: String,summary: String,columns: List[String],rows: List[List[String]],metrics: List[Metric],notes: List[String])->String {
+  renderLocalizedReport("en",title,summary,columns,rows,metrics,notes)
+}
+
+# Schema and size preview: no cell content in output.
+export fn reportDataProfile(title:String,summary:String,columns:List[String],rows:List[List[String]],metrics:List[Metric],notes:List[String])->Record{rows:Int,columns:Int,cells:Int,metrics:Int,notes:Int,blankCells:Int} {
+  require(reportShape(title,summary,columns,rows,metrics,notes),"invalid report")
+  fn blanks(row:List[String])->Int {countWhere(row,fn(s:String){trim(s)==""})}
+  record{rows:len(rows),columns:len(columns),cells:len(rows)*len(columns),metrics:len(metrics),notes:len(notes),blankCells:sum(rows,blanks)}
+}

@@ -1,0 +1,142 @@
+# Small in-memory tile maps. Coordinates are zero-based and rows run along Y.
+type TilePoint = Record{x: Int, y: Int}
+type Board = List[List[Bool]]
+
+fn width(board: Board) -> Int {
+  require(0 < len(board) && len(board) < 129, "tile board must have 1..128 rows")
+  let w = len(board[0])
+  fn sameWidth(row: List[Bool]) -> Bool { len(row) == w }
+  require(0 < w && w < 129 && all(board, sameWidth), "tile board must be rectangular")
+  w
+}
+
+fn validPoint(p: TilePoint, w: Int, h: Int) -> Bool {
+  !(p.x < 0) && p.x < w && !(p.y < 0) && p.y < h
+}
+
+export fn walkableNeighbours(board: Board, point: TilePoint) -> List[TilePoint] {
+  let w = width(board)
+  let h = len(board)
+  require(validPoint(point,w,h), "starting tile is outside the board")
+  let neighbours = [record{x:point.x,y:point.y-1},record{x:point.x-1,y:point.y},
+                    record{x:point.x+1,y:point.y},record{x:point.x,y:point.y+1}]
+  fn available(p: TilePoint) -> Bool { validPoint(p,w,h) && board[p.y][p.x] }
+  filter(neighbours, available)
+}
+
+export fn firstStepIssue(board: Board, route: List[TilePoint]) -> Option[Int] {
+  let w = width(board)
+  let h = len(board)
+  require(len(route) < 2049, "route is limited to 2048 tiles")
+  fn broken(i: Int) -> Bool {
+    let p = route[i]
+    if !validPoint(p,w,h) { true }
+    else {
+      if !board[p.y][p.x] { true }
+      else {
+        if i == 0 { false }
+        else {
+          let prev = route[i - 1]
+          if !validPoint(prev,w,h) { true }
+          else {
+            let dx = p.x - prev.x
+            let dy = p.y - prev.y
+            !(dx * dx + dy * dy == 1)
+          }
+        }
+      }
+    }
+  }
+  let invalid = filter(range(0,len(route)), broken)
+  if len(invalid) == 0 { none(Int) } else { some(invalid[0]) }
+}
+
+export fn canPlace(board: Board, origin: TilePoint, spanX: Int, spanY: Int) -> Bool {
+  let w = width(board)
+  let h = len(board)
+  require(0 < spanX && spanX < 129 && 0 < spanY && spanY < 129, "invalid tile footprint")
+  if !validPoint(origin,w,h) || w-origin.x < spanX || h-origin.y < spanY { false }
+  else {
+    fn rowOpen(y: Int) -> Bool {
+      fn open(x: Int) -> Bool { board[y][x] }
+      all(range(origin.x,origin.x+spanX),open)
+    }
+    all(range(origin.y,origin.y+spanY),rowOpen)
+  }
+}
+
+export fn boardDimensions(board: Board) -> Record{cols: Int,rows: Int} { record{cols:width(board),rows:len(board)} }
+export fn tileWalkable(board: Board,point: TilePoint) -> Bool {
+  let w=width(board)
+  validPoint(point,w,len(board)) && board[point.y][point.x]
+}
+export fn walkableTileCount(board: Board) -> Int {
+  let w=width(board)
+  fn open(value: Bool) -> Bool { value }
+  sum(for row in board { len(filter(row,open)) })
+}
+export fn setWalkableTile(board: Board,point: TilePoint,walkable: Bool) -> Board {
+  let w=width(board)
+  require(validPoint(point,w,len(board)),"tile is outside board")
+  fn toRow(y: Int) -> List[Bool] {
+    fn toCell(x: Int) -> Bool { if point.x==x && point.y==y { walkable } else { board[y][x] } }
+    for x in range(0,w) { toCell(x) }
+  }
+  for y in range(0,len(board)) { toRow(y) }
+}
+export fn cropBoard(board: Board,origin: TilePoint,spanX: Int,spanY: Int) -> Board {
+  let w=width(board)
+  require(validPoint(origin,w,len(board)) && 0<spanX && 0<spanY && !(w-origin.x<spanX) && !(len(board)-origin.y<spanY),"crop is outside board")
+  fn row(values: List[Bool]) -> List[Bool] { slice(values,origin.x,origin.x+spanX) }
+  for values in slice(board,origin.y,origin.y+spanY) { row(values) }
+}
+export fn mirrorBoardX(board: Board) -> Board {
+  let w=width(board)
+  for row in board { reverseList(row) }
+}
+export fn rotateBoardRight(board: Board) -> Board {
+  let w=width(board)
+  let transposed=transposeRows(board)
+  for row in transposed { reverseList(row) }
+}
+export fn tileTaxiDistance(a: TilePoint,b: TilePoint) -> Int {
+  fn bounded(n: Int) -> Bool { ! (n < -1000000) && n < 1000001 }
+  require(all([a.x,a.y,b.x,b.y],bounded),"tile coordinates out of bounds")
+  let dx=if a.x < b.x { b.x-a.x } else { a.x-b.x }
+  let dy=if a.y < b.y { b.y-a.y } else { a.y-b.y }
+  dx+dy
+}
+export fn validRouteLength(board: Board,route: List[TilePoint]) -> Option[Int] {
+  if len(route)==0 || isSome(firstStepIssue(board,route)) { none(Int) } else { some(len(route)-1) }
+}
+export fn openEdgeTiles(board: Board) -> List[TilePoint] {
+  let w=width(board)
+  let h=len(board)
+  fn eligible(p: TilePoint) -> Bool { board[p.y][p.x] }
+  let perimeter=if h==1 {
+    for x in range(0,w) { record{x:x,y:0} }
+  } else {
+    fn edge(i: Int) -> TilePoint {
+      if i < w { record{x:i,y:0} }
+      else { if i < 2*w { record{x:i-w,y:h-1} }
+        else { record{x:if i<2*w+h-2 { 0 } else { w-1 },y:1+floorMod(i-2*w,h-2)} } }
+    }
+    for i in range(0,2*w+(h-2)*(if w==1 { 1 } else { 2 })) { edge(i) }
+  }
+  filter(perimeter,eligible)
+}
+
+export fn isolatedWalkableTiles(board:Board)->List[TilePoint] {
+  let w=width(board)
+  let h=len(board)
+  require(w*h<257,"isolation review supports up to 256 tiles")
+  fn point(i:Int)->TilePoint {record{x:floorMod(i,w),y:i/w}}
+  fn isolated(p:TilePoint)->Bool {
+    if !board[p.y][p.x] {false}
+    else {
+      fn open(x:Int,y:Int)->Bool {if !(x<0) && x<w && !(y<0) && y<h {board[y][x]}else{false}}
+      !(open(p.x-1,p.y) || open(p.x+1,p.y) || open(p.x,p.y-1) || open(p.x,p.y+1))
+    }
+  }
+  filter(for i in range(0,w*h){point(i)},isolated)
+}

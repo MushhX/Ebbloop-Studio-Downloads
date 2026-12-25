@@ -1,0 +1,48 @@
+# Pixel-space layout plans, independent of a renderer.
+# Rectangles are half-open [x,x+width) by [y,y+height).
+type Rect=Record{x:Int,y:Int,width:Int,height:Int}
+
+fn sizeOk(w:Int,h:Int)->Bool {0<w && w<16385 && 0<h && h<16385}
+fn anchorOk(x:Int)->Bool {!(x<0) && x<10001}
+fn minPixel(n:Int)->Int {if n<1 {1} else {n}}
+fn place(extra:Int,anchor:Int)->Int {(extra*anchor)/10000}
+
+# Destination rectangle: retain all source content (letterbox if needed).
+export fn containRect(sourceW:Int,sourceH:Int,canvasW:Int,canvasH:Int,anchorX:Int,anchorY:Int)->Rect {
+  require(sizeOk(sourceW,sourceH) && sizeOk(canvasW,canvasH) && anchorOk(anchorX) && anchorOk(anchorY),"invalid dimensions or anchor")
+  let widthLimited=canvasW*sourceH<canvasH*sourceW || canvasW*sourceH==canvasH*sourceW
+  let w=if widthLimited {canvasW} else {minPixel(canvasH*sourceW/sourceH)}
+  let h=if widthLimited {minPixel(canvasW*sourceH/sourceW)} else {canvasH}
+  record{x:place(canvasW-w,anchorX),y:place(canvasH-h,anchorY),width:w,height:h}
+}
+
+# Source crop: fill target aspect without stretching; anchor 0..10000.
+# Integer pixel rounding can differ from the requested aspect by <1 source pixel.
+export fn coverCropRect(sourceW:Int,sourceH:Int,canvasW:Int,canvasH:Int,anchorX:Int,anchorY:Int)->Rect {
+  require(sizeOk(sourceW,sourceH) && sizeOk(canvasW,canvasH) && anchorOk(anchorX) && anchorOk(anchorY),"invalid dimensions or anchor")
+  let wider=canvasW*sourceH<canvasH*sourceW
+  let w=if wider {minPixel(sourceH*canvasW/canvasH)} else {sourceW}
+  let h=if wider {sourceH} else {minPixel(sourceW*canvasH/canvasW)}
+  record{x:place(sourceW-w,anchorX),y:place(sourceH-h,anchorY),width:w,height:h}
+}
+
+# Separate margins on each edge in basis points; round inward for safety.
+fn inset(n:Int,bps:Int)->Int {(n*bps+9999)/10000}
+export fn safeAreaRect(w:Int,h:Int,left:Int,top:Int,right:Int,bottom:Int)->Rect {
+  require(sizeOk(w,h) && anchorOk(left) && anchorOk(top) && anchorOk(right) && anchorOk(bottom),"invalid dimensions or margin")
+  let x=inset(w,left); let y=inset(h,top)
+  let aw=w-x-inset(w,right); let ah=h-y-inset(h,bottom)
+  require(0<aw && 0<ah,"margins consume canvas")
+  record{x:x,y:y,width:aw,height:ah}
+}
+
+# Grid with exact ordinary pixel gaps and integer remainder distribution.
+export fn gridCellRect(w:Int,h:Int,columns:Int,rows:Int,gapX:Int,gapY:Int,column:Int,row:Int)->Rect {
+  require(sizeOk(w,h) && 0<columns && columns<257 && 0<rows && rows<257,"invalid grid")
+  require(!(gapX<0) && gapX<16385 && !(gapY<0) && gapY<16385 && !(column<0) && column<columns && !(row<0) && row<rows,"invalid gap or cell")
+  let aw=w-(columns-1)*gapX; let ah=h-(rows-1)*gapY
+  require(!(aw<columns) && !(ah<rows),"grid cells would be empty")
+  let x0=aw*column/columns; let x1=aw*(column+1)/columns
+  let y0=ah*row/rows; let y1=ah*(row+1)/rows
+  record{x:x0+column*gapX,y:y0+row*gapY,width:x1-x0,height:y1-y0}
+}

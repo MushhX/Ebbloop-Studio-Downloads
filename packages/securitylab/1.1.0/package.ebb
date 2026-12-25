@@ -1,0 +1,29 @@
+# Fixed, fictional defensive training cases. Runs entirely offline.
+type LabCase=Record{id:String,scenario:String}
+type LabScore=Record{cases:Int,correct:Int,falsePositive:Int,falseNegative:Int,scoreBps:Int}
+export fn labCases()->List[LabCase] {
+ [record{id:"L1",scenario:"Several denied login attempts exceed the local alert threshold."},record{id:"L2",scenario:"A certificate is valid and all defined web controls are present."},record{id:"L3",scenario:"A trusted file and its observed SHA-256 digest match."},record{id:"L4",scenario:"An approved encrypted backup was tested successfully."}]
+}
+export fn evaluateLab(answers:List[Bool])->LabScore {
+ require(len(answers)==4,"answer each lab case")
+ let expected=[true,false,false,false]
+ let indices=[0,1,2,3]
+ let fp=countWhere(indices,fn(i){answers[i] && !expected[i]})
+ let nf=countWhere(indices,fn(i){!answers[i] && expected[i]})
+ let correct=4-fp-nf
+ record{cases:4,correct:correct,falsePositive:fp,falseNegative:nf,scoreBps:correct*2500}
+}
+
+# Eight fictional response and recovery scenarios; no attack execution.
+export fn proLabCases()->List[LabCase] {
+ [record{id:"P1",scenario:"An active credential was exposed in a shared repository."},record{id:"P2",scenario:"A signed backup restores successfully."},record{id:"P3",scenario:"A privileged container is configured without approval."},record{id:"P4",scenario:"All approved file digests match."},record{id:"P5",scenario:"Multiple independent local defensive signals correlate."},record{id:"P6",scenario:"A patched dependency has no match in the declared snapshot."},record{id:"P7",scenario:"An unencrypted cloud resource is exposed publicly."},record{id:"P8",scenario:"An incident has been contained and reviewed, with recovery validated."}]
+}
+export fn evaluateProLab(answers:List[Bool])->LabScore {
+ require(len(answers)==8,"answer each pro lab case")
+ let expected=[true,false,true,false,true,false,true,false]
+ let indices=[0,1,2,3,4,5,6,7]
+ let fp=countWhere(indices,fn(i){answers[i] && !expected[i]})
+ let nf=countWhere(indices,fn(i){!answers[i] && expected[i]})
+ let correct=8-fp-nf
+ record{cases:8,correct:correct,falsePositive:fp,falseNegative:nf,scoreBps:correct*1250}
+}

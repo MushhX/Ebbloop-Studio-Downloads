@@ -1,0 +1,115 @@
+# Defensive, local review of Windows Firewall log text. No network access.
+type FirewallFinding = Record{pattern: String,source: String,destination: String,line: Int,packetCount: Int,serviceCount: Int}
+type FirewallReport = Record{rows: Int,inboundDrops: Int,otherDrops: Int,allowed: Int,ignored: Int,malformed: Int,clockResets: Int,repeatedDropPairs: Int,multiServicePairs: Int,detailsTruncated: Bool,findings: List[FirewallFinding]}
+
+export fn reviewFirewall(log: String,showAddresses: Bool)->FirewallReport {
+  firewallReview(log,record{windowSeconds:30,packetLimit:8,serviceLimit:5,details:showAddresses})
+}
+
+export fn reviewFirewallWith(log: String,windowSeconds: Int,packetLimit: Int,serviceLimit: Int,showAddresses: Bool)->FirewallReport {
+  firewallReview(log,record{windowSeconds:windowSeconds,packetLimit:packetLimit,serviceLimit:serviceLimit,details:showAddresses})
+}
+
+export fn firewallNeedsReview(report: FirewallReport)->Bool {
+  0<report.repeatedDropPairs || 0<report.multiServicePairs || 0<report.malformed || 0<report.clockResets
+}
+
+type ReviewQuality = Record{scannedRows: Int, malformedRows: Int, uncertainDirectionOrOutbound: Int, clockDiscontinuities: Int, timelineIncomplete: Bool}
+
+export fn firewallReviewQuality(report: FirewallReport)->ReviewQuality {
+  record{scannedRows:report.rows,malformedRows:report.malformed,uncertainDirectionOrOutbound:report.otherDrops,clockDiscontinuities:report.clockResets,timelineIncomplete:report.detailsTruncated}
+}
+
+export fn firewallSignals(report: FirewallReport, minimumRepeatedPairs: Int, minimumSpreadPairs: Int)->Bool {
+  require(0<minimumRepeatedPairs && minimumRepeatedPairs<4097 && 0<minimumSpreadPairs && minimumSpreadPairs<4097,"invalid firewall rule threshold")
+  !(report.repeatedDropPairs<minimumRepeatedPairs) && !(report.multiServicePairs<minimumSpreadPairs)
+}
+
+type Observation = Record{coverage: String,activity: String,alertsObserved: Bool,parsedRows: Int}
+type PairEvidence = Record{firstLine: Int,lastLine: Int,patterns: List[String],largestPacketCount: Int,largestServiceCount: Int,alerts: Int}
+
+export fn firewallObservation(report: FirewallReport,sourceState: String)->Observation {
+  require(sourceState=="available" || sourceState=="unavailable" || sourceState=="gap","unknown firewall source state")
+  require(!(report.malformed<0) && !(report.rows<report.malformed) && !(report.clockResets<0),"invalid row counters")
+  let parsed=report.rows-report.malformed
+  let coverage=if sourceState=="unavailable" {"unavailable"}
+    else {if sourceState=="gap" || 0<report.malformed || 0<report.clockResets {"partial"} else {"available"}}
+  let activity=if 0<parsed {"activity recorded"}
+    else {if coverage=="available" {"no records observed"} else {"unknown"}}
+  record{coverage:coverage,activity:activity,alertsObserved:0<report.repeatedDropPairs || 0<report.multiServicePairs,parsedRows:parsed}
+}
+
+# Correlates captured findings locally; outbound report has no address fields.
+export fn groupFirewallEvidence(report: FirewallReport)->Record{groups: List[PairEvidence],truncated: Bool,detailsPresent: Bool} {
+  let findings=report.findings
+  require(len(findings)<65,"too many findings")
+  fn pair(f: FirewallFinding)->String {jsonEncodeCanonical([f.source,f.destination])}
+  let representatives=distinctBy(findings,pair)
+  let grouped=groupBy(findings,pair)
+  fn lowerLine(f: FirewallFinding)->Int {f.line}
+  fn summarize(first: FirewallFinding)->PairEvidence {
+    let events=sortBy(unwrapOr(lookup(grouped,pair(first)),empty(FirewallFinding)),lowerLine)
+    fn largest(a: Int,b: Int)->Int {if a<b {b} else {a}}
+    let packets=fold(for f in events {f.packetCount},0,largest)
+    let services=fold(for f in events {f.serviceCount},0,largest)
+    fn pattern(f: FirewallFinding)->String {
+      if f.pattern=="repeated_inbound_drops" || f.pattern=="multiple_services" {f.pattern} else {"unknown"}
+    }
+    record{firstLine:events[0].line,lastLine:events[len(events)-1].line,
+      patterns:uniqueList(for f in events {pattern(f)}),largestPacketCount:packets,largestServiceCount:services,alerts:len(events)}
+  }
+  record{groups:for f in representatives {summarize(f)},truncated:report.detailsTruncated,detailsPresent:0<len(findings)}
+}
+
+# Reads supplied text only. UTC offsets are normalised by the interpreter.
+export fn reviewUFW(log: String,windowSeconds: Int,packetLimit: Int,serviceLimit: Int,showAddresses: Bool)->FirewallReport {
+  firewallReview(log,record{windowSeconds:windowSeconds,packetLimit:packetLimit,serviceLimit:serviceLimit,details:showAddresses},"ufw")
+}
+
+type WatchIndicator = Record{kind: String, status: String, possibleGap: Bool}
+export fn summarizeWatchContinuity(events: List[WatchIndicator])->Record{alerts: Int, gaps: Int, resumed: Int, source: String} {
+  require(len(events)<1025,"continuity report supports at most 1024 events")
+  require(all(events,fn(e: WatchIndicator){e.kind=="status" || e.kind=="alert"}),"invalid NetWatch event kind")
+  let gaps=countWhere(events,fn(e: WatchIndicator){e.kind=="status" && e.possibleGap})
+  let alerts=countWhere(events,fn(e: WatchIndicator){e.kind=="alert"})
+  let resumed=countWhere(events,fn(e: WatchIndicator){e.kind=="status" && e.status=="resumed_checkpoint"})
+  fn source(current: String,e: WatchIndicator)->String {
+    if e.kind!="status" {current}
+    else { if e.status=="source_unavailable" {"unavailable"}
+    else { if e.status=="source_available" || e.status=="started" || e.status=="resumed_checkpoint" || e.status=="checkpoint_gap" {"available"} else {current} } }
+  }
+  record{alerts:alerts,gaps:gaps,resumed:resumed,source:fold(events,"unknown",source)}
+}
+
+# Aggregate only; never exposes addresses or changes network rules.
+export fn firewallCoverageBps(report:FirewallReport)->Record{rows:Int,malformedBps:Option[Int],inboundDropBps:Option[Int],incomplete:Bool} {
+  require(!(report.rows<0) && report.rows<1000000001 && !(report.malformed<0) && !(report.rows<report.malformed) && !(report.inboundDrops<0) && !(report.rows-report.malformed<report.inboundDrops),"invalid firewall aggregate")
+  let n=report.rows
+  record{rows:n,malformedBps:if n==0{none(Int)}else{some(report.malformed*10000/n)},inboundDropBps:if n==0{none(Int)}else{some(report.inboundDrops*10000/n)},incomplete:report.detailsTruncated || 0<report.clockResets || 0<report.malformed}
+}
+
+# Review locally collected connection summaries; no sockets, scanning or addresses.
+type ConnectionObservation=Record{service:String,scope:String,allowed:Bool,count:Int}
+type ConnectionReview=Record{observations:Int,connections:Int,unapproved:Int,unapprovedServices:Int,bursts:Int,ok:Bool}
+export fn connectionReview(rows:List[ConnectionObservation],burstLimit:Int)->ConnectionReview {
+ fn valid(x:ConnectionObservation)->Bool {x.service!="" && textLength(x.service)<65 && trim(x.service)==x.service && isPrintable(x.service) && (x.scope=="local" || x.scope=="internal" || x.scope=="external") && 0<x.count && x.count<1000001}
+ require(len(rows)<129 && 0<burstLimit && burstLimit<1000001 && all(rows,valid),"invalid connection observation")
+ let denied=filter(rows,fn(x){!x.allowed})
+ let groups=groupBy(denied,fn(x){x.service})
+ fn total(values:List[ConnectionObservation])->Int {fold(for x in values {x.count},0,fn(a:Int,b:Int){a+b})}
+ let blocked=total(denied)
+ let bursts=countWhere(keys(groups),fn(s){!(total(groups[s])<burstLimit)})
+ record{observations:len(rows),connections:total(rows),unapproved:blocked,unapprovedServices:len(groups),bursts:bursts,ok:blocked==0}
+}
+
+# Compare bounded authorized observations, using service labels rather than addresses.
+export fn compareConnectionWindows(before:List[ConnectionObservation],after:List[ConnectionObservation],increaseLimit:Int)->Record{baselineConnections:Int,currentConnections:Int,newServices:Int,increases:Int,unapproved:Int} {
+ let prior=connectionReview(before,increaseLimit)
+ let current=connectionReview(after,increaseLimit)
+ let base=groupBy(before,fn(x){x.service})
+ let next=groupBy(after,fn(x){x.service})
+ fn total(xs:List[ConnectionObservation])->Int {fold(for x in xs{x.count},0,fn(a:Int,b:Int){a+b})}
+ let newServices=countWhere(keys(next),fn(k){!has(base,k)})
+ let increases=countWhere(keys(next),fn(k){if has(base,k){!(total(next[k])-total(base[k])<increaseLimit)}else{false}})
+ record{baselineConnections:prior.connections,currentConnections:current.connections,newServices:newServices,increases:increases,unapproved:current.unapproved}
+}

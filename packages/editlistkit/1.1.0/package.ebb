@@ -1,0 +1,56 @@
+# Validate a frame-based edit decision list without opening or rendering media.
+type EditSource = Record{id: String,kind: String,frames: Int}
+type EditTrack = Record{id: String,kind: String}
+type EditCut = Record{id: String,track: String,source: String,inFrame: Int,outFrame: Int,atFrame: Int}
+type TimelineCut = Record{id: String,track: String,source: String,inFrame: Int,outFrame: Int,atFrame: Int,endFrame: Int}
+
+fn validEditId(id: String)->Bool {trim(id)==id && id!="" && textLength(id)<65 && isPrintable(id)}
+fn validKind(kind: String)->Bool {kind=="video" || kind=="audio"}
+fn validFrame(position: Int)->Bool {!(position<0) && position<1000000000}
+
+export fn planCuts(sources: List[EditSource],tracks: List[EditTrack],cuts: List[EditCut])->List[TimelineCut] {
+  require(len(sources)<17 && len(tracks)<17 && len(cuts)<33,"edit list exceeds limits")
+  require(all(sources,fn(s: EditSource){validEditId(s.id) && validKind(s.kind) && 0<s.frames && validFrame(s.frames)}),"invalid edit source")
+  require(all(tracks,fn(t: EditTrack){validEditId(t.id) && validKind(t.kind)}),"invalid edit track")
+  require(len(uniqueList(for s in sources {s.id}))==len(sources),"duplicate edit source")
+  require(len(uniqueList(for t in tracks {t.id}))==len(tracks),"duplicate edit track")
+  require(all(cuts,fn(c: EditCut){validEditId(c.id) && validFrame(c.inFrame) && validFrame(c.outFrame) && validFrame(c.atFrame) && c.inFrame<c.outFrame}),"invalid cut or source interval")
+  require(len(uniqueList(for c in cuts {c.id}))==len(cuts),"duplicate edit cut")
+  let tracksByID=groupBy(tracks,fn(t: EditTrack){t.id})
+  let sourcesByID=groupBy(sources,fn(s: EditSource){s.id})
+  let rows=for c in cuts {
+    let track=lookup(tracksByID,c.track)
+    let source=lookup(sourcesByID,c.source)
+    require(isSome(track),"unknown edit track: "+c.track)
+    require(isSome(source),"unknown edit source: "+c.source)
+    let t=tracksByID[c.track][0]
+    let s=sourcesByID[c.source][0]
+    require(t.kind==s.kind,"source kind does not match track: "+c.id)
+    require(!(s.frames<c.outFrame),"cut exceeds source duration: "+c.id)
+    let end=c.atFrame+c.outFrame-c.inFrame
+    require(validFrame(end),"timeline interval exceeds limits: "+c.id)
+    record{id:c.id,track:c.track,source:c.source,inFrame:c.inFrame,outFrame:c.outFrame,atFrame:c.atFrame,endFrame:end}
+  }
+  let byTrackRows=groupBy(rows,fn(c: TimelineCut){c.track})
+  let byTrack=for t in tracks {
+    let items=sortBy(unwrapOr(lookup(byTrackRows,t.id),empty(TimelineCut)),fn(c: TimelineCut){c.atFrame})
+    require(all(range(0,len(items)),fn(i: Int){i==0 || !(items[i].atFrame<items[i-1].endFrame)}),"overlapping cuts on track: "+t.id)
+    len(items)
+  }
+  require(len(byTrack)==len(tracks),"incomplete edit list")
+  sortBy(rows,fn(c: TimelineCut){c.atFrame})
+}
+
+type TrackCoverage=Record{track:String,cuts:Int,occupiedFrames:Int,gapFrames:Int}
+export fn editTrackCoverage(sources:List[EditSource],tracks:List[EditTrack],cuts:List[EditCut])->List[TrackCoverage] {
+  let rows=planCuts(sources,tracks,cuts)
+  fn endpoint(c:TimelineCut)->Int {c.endFrame}
+  let last=unwrapOr(maxBy(rows,endpoint),record{id:"",track:"",source:"",inFrame:0,outFrame:0,atFrame:0,endFrame:0}).endFrame
+  let grouped=groupBy(rows,fn(c:TimelineCut){c.track})
+  fn summarize(track:EditTrack)->TrackCoverage {
+    let selected=unwrapOr(lookup(grouped,track.id),empty(TimelineCut))
+    let used=sum(selected,fn(c:TimelineCut){c.endFrame-c.atFrame})
+    record{track:track.id,cuts:len(selected),occupiedFrames:used,gapFrames:last-used}
+  }
+  for track in tracks{summarize(track)}
+}

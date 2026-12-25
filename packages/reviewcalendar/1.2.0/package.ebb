@@ -1,0 +1,43 @@
+# Determine review deadlines from records already available locally.
+type Obligation = Record{id: String, due: Option[String]}
+type ReviewRow = Record{id: String, status: String, remainingDays: Option[Int]}
+type ReviewCounts = Record{overdue: Int, today: Int, upcoming: Int, later: Int, unscheduled: Int}
+
+fn obligationID(x: Obligation)->String {x.id}
+fn validID(x: Obligation)->Bool {x.id!="" && textLength(x.id)<65 && trim(x.id)==x.id && isPrintable(x.id)}
+export fn planReviews(records: List[Obligation],asOf: String,noticeDays: Int)->List[ReviewRow] {
+  require(len(records)<49 && !(noticeDays<0) && noticeDays<366 && all(records,validID),"invalid review inventory")
+  require(len(distinctBy(records,obligationID))==len(records),"duplicate review ID")
+  let today=parseDate(asOf)
+  fn review(r: Obligation)->ReviewRow {
+    if !isSome(r.due) {record{id:r.id,status:"unscheduled",remainingDays:none(Int)}}
+    else {
+      let days=parseDate(unwrapOr(r.due,""))-today
+      let status=if days<0 {"overdue"} else {
+        if days==0 {"today"} else {if !(noticeDays<days) {"upcoming"} else {"later"}}
+      }
+      record{id:r.id,status:status,remainingDays:some(days)}
+    }
+  }
+  for r in records {review(r)}
+}
+export fn countReviews(records: List[Obligation],asOf: String,noticeDays: Int)->ReviewCounts {
+  let planned=planReviews(records,asOf,noticeDays)
+  fn label(r: ReviewRow)->String {r.status}
+  let counts=countBy(planned,label)
+  fn count(label: String)->Int {unwrapOr(lookup(counts,label),0)}
+  record{overdue:count("overdue"),today:count("today"),upcoming:count("upcoming"),later:count("later"),unscheduled:count("unscheduled")}
+}
+
+export fn reviewsNeedingAttention(records: List[Obligation],asOf: String,noticeDays: Int)->List[ReviewRow] {
+  let ranked=planReviews(records,asOf,noticeDays)
+  fn actionable(r: ReviewRow)->Bool {r.status!="later"}
+  fn byDue(r: ReviewRow)->Int {unwrapOr(r.remainingDays,4000000)}
+  sortBy(filter(ranked,actionable),byDue)
+}
+
+export fn nextScheduledReview(records:List[Obligation],asOf:String,noticeDays:Int)->Option[ReviewRow] {
+  let rows=planReviews(records,asOf,noticeDays)
+  let scheduled=filter(rows,fn(r:ReviewRow){isSome(r.remainingDays)})
+  minBy(scheduled,fn(r:ReviewRow){unwrapOr(r.remainingDays,0)})
+}

@@ -1,0 +1,102 @@
+# Deterministic, fixed-point 2D/3D motion; values are integer thousandths of a unit.
+type MotionPoint=Record{x:Int,y:Int,z:Int}
+type MotionKey=Record{frame:Int,point:MotionPoint,ease:String}
+type MotionSample=Record{frame:Int,point:MotionPoint}
+fn validEase(mode:String)->Bool { mode=="linear" || mode=="ease-in" || mode=="ease-out" || mode=="smoothstep" || mode=="hold" }
+fn validCoordinate(value:Int)->Bool { !(value < -1000000) && value < 1000001 }
+fn validPoint(p:MotionPoint)->Bool {validCoordinate(p.x) && validCoordinate(p.y) && validCoordinate(p.z)}
+fn frameKey(k:MotionKey)->Int {k.frame}
+fn validKey(k:MotionKey)->Bool { !(k.frame<0) && k.frame<2160001 && validPoint(k.point) && validEase(k.ease) }
+fn signedRound(a:Int,den:Int)->Int {if a<0 {-((-a+den/2)/den)} else {(a+den/2)/den}}
+export fn easePermille(t:Int,mode:String)->Int {
+  require(!(t<0) && t<1001 && validEase(mode),"invalid fixed-point easing")
+  if mode=="linear" {t}
+  else {if mode=="ease-in" {(t*t+500)/1000}
+    else {if mode=="ease-out" {1000-((1000-t)*(1000-t)+500)/1000}
+      else {if mode=="smoothstep" {(t*t*(3000-2*t)+500000)/1000000}
+        else {if t==1000 {1000} else {0}}}}}
+}
+export fn blendMotionPoint(a:MotionPoint,b:MotionPoint,t:Int,mode:String)->MotionPoint {
+  require(validPoint(a) && validPoint(b),"motion coordinate outside limit")
+  let q=easePermille(t,mode)
+  record{x:a.x+signedRound((b.x-a.x)*q,1000),y:a.y+signedRound((b.y-a.y)*q,1000),z:a.z+signedRound((b.z-a.z)*q,1000)}
+}
+fn orderedKeys(keyframes:List[MotionKey])->List[MotionKey] {
+  require(0<len(keyframes) && len(keyframes)<129 && all(keyframes,validKey),"invalid motion keyframes")
+  require(len(distinctBy(keyframes,fn(k:MotionKey)->String {toText(k.frame)}))==len(keyframes),"duplicate motion frame")
+  sortBy(keyframes,frameKey)
+}
+fn atFrame(keyframes:List[MotionKey],frame:Int)->MotionPoint {
+  require(!(frame<keyframes[0].frame) && !(keyframes[len(keyframes)-1].frame<frame),"frame outside motion path")
+  fn earlier(k:MotionKey)->Bool { !(frame<k.frame) }
+  let preceding=filter(keyframes,earlier)
+  let a=preceding[len(preceding)-1]
+  if a.frame==frame {a.point} else {
+    let next=keyframes[len(preceding)]
+    let t=signedRound((frame-a.frame)*1000,next.frame-a.frame)
+    blendMotionPoint(a.point,next.point,t,a.ease)
+  }
+}
+export fn sampleMotion(keyframes:List[MotionKey],frame:Int)->MotionPoint { atFrame(orderedKeys(keyframes),frame) }
+export fn sampleMotionRange(keyframes:List[MotionKey],first:Int,last:Int,step:Int)->List[MotionSample] {
+  let ordered=orderedKeys(keyframes)
+  require(0<step && step<2160001 && !(first<ordered[0].frame) && !(last<first) && !(ordered[len(ordered)-1].frame<last),"invalid motion sampling range")
+  let count=(last-first)/step+1
+  require(count<33,"motion range exceeds 32 samples; use successive ranges")
+  for i in range(0,count) {
+    let frame=first+i*step
+    record{frame:frame,point:atFrame(ordered,frame)}
+  }
+}
+export fn motionDuration(keyframes:List[MotionKey])->Record{first:Int,last:Int,frames:Int} {
+  let k=orderedKeys(keyframes)
+  record{first:k[0].frame,last:k[len(k)-1].frame,frames:k[len(k)-1].frame-k[0].frame}
+}
+
+# Distance-driven cycle helpers for locomotion planning, not an IK solver.
+export fn cyclePhasePermille(distanceMm:Int,cycleDistanceMm:Int,offsetPermille:Int)->Int {
+  require(!(distanceMm<0) && distanceMm<1000000001 && 0<cycleDistanceMm && cycleDistanceMm<1000001 && !(offsetPermille<0) && offsetPermille<1000,"invalid motion cycle")
+  let rem=distanceMm-(distanceMm/cycleDistanceMm)*cycleDistanceMm
+  let phase=rem*1000/cycleDistanceMm+offsetPermille
+  if phase<1000 {phase} else {phase-1000}
+}
+export fn cycleDurationMs(speedMmPerSecond:Int,cycleDistanceMm:Int)->Int {
+  require(0<speedMmPerSecond && speedMmPerSecond<1000001 && 0<cycleDistanceMm && cycleDistanceMm<1000001,"invalid cycle speed or distance")
+  let ms=(cycleDistanceMm*1000+speedMmPerSecond/2)/speedMmPerSecond
+  require(0<ms,"cycle duration below one millisecond")
+  ms
+}
+export fn cycleContact(distanceMm:Int,cycleDistanceMm:Int,offsetPermille:Int,stancePermille:Int)->Record{leftPhase:Int,rightPhase:Int,leftGrounded:Bool,rightGrounded:Bool} {
+  require(!(stancePermille<500) && stancePermille<1000,"stance must be 500..999 permille")
+  let l=cyclePhasePermille(distanceMm,cycleDistanceMm,offsetPermille)
+  let r=if l<500 {l+500} else {l-500}
+  record{leftPhase:l,rightPhase:r,leftGrounded:l<stancePermille,rightGrounded:r<stancePermille}
+}
+
+# Smooth distance-driven foot path, with no skeleton or inverse kinematics.
+type FootPose=Record{phase:Int,grounded:Bool,travelPermille:Int,liftPermille:Int}
+type FootPoseMm=Record{phase:Int,grounded:Bool,travelMm:Int,liftMm:Int}
+export fn cycleFootPose(phase:Int,stancePermille:Int)->FootPose {
+  require(!(phase<0) && phase<1000 && !(stancePermille<500) && stancePermille<1000,"invalid gait phase or stance")
+  if phase<stancePermille {
+    let travel=500-(phase*1000+stancePermille/2)/stancePermille
+    record{phase:phase,grounded:true,travelPermille:travel,liftPermille:0}
+  } else {
+    let u=(phase-stancePermille)*1000/(1000-stancePermille)
+    let travel=-500+easePermille(u,"smoothstep")
+    let lift=(16*u*u*(1000-u)*(1000-u)+500000000)/1000000000
+    record{phase:phase,grounded:false,travelPermille:travel,liftPermille:lift}
+  }
+}
+fn footPoseMm(phase:Int,stance:Int,travel:Int,lift:Int)->FootPoseMm {
+  let p=cycleFootPose(phase,stance)
+  record{phase:p.phase,grounded:p.grounded,travelMm:signedRound(p.travelPermille*travel,1000),liftMm:(p.liftPermille*lift+500)/1000}
+}
+# Relative sagittal-plane offsets; the planted travel derives from the cycle distance.
+export fn cycleGaitPose(distanceMm:Int,cycleDistanceMm:Int,offsetPermille:Int,stancePermille:Int,liftMm:Int)->Record{left:FootPoseMm,right:FootPoseMm,stanceTravelMm:Int} {
+  require(!(stancePermille<500) && stancePermille<1000 && !(liftMm<0) && liftMm<1000001,"invalid gait stance or lift")
+  let l=cyclePhasePermille(distanceMm,cycleDistanceMm,offsetPermille)
+  let r=if l<500 {l+500} else {l-500}
+  let travel=(cycleDistanceMm*stancePermille+500)/1000
+  record{left:footPoseMm(l,stancePermille,travel,liftMm),right:footPoseMm(r,stancePermille,travel,liftMm),stanceTravelMm:travel}
+}

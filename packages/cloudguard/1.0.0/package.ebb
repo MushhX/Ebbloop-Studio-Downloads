@@ -1,0 +1,8 @@
+# Provider-neutral review of explicitly exported cloud security metadata.
+type CloudEvidence=Record{id:String,publicAccess:Bool,encrypted:Bool,auditLogs:Bool,mfa:Bool,leastPrivilege:Bool,backup:Bool}
+export fn reviewCloudResources(rows:List[CloudEvidence])->Record{resources:Int,checks:Int,critical:Int,warnings:Int,affected:Int} {
+ require(len(rows)<129 && all(rows,fn(x){x.id!="" && textLength(x.id)<129 && trim(x.id)==x.id && isPrintable(x.id)}) && len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid cloud inventory")
+ let critical=fold(for x in rows{(if x.publicAccess{1}else{0})+(if !x.encrypted{1}else{0})},0,fn(a:Int,b:Int){a+b})
+ let warnings=fold(for x in rows{(if !x.auditLogs{1}else{0})+(if !x.mfa{1}else{0})+(if !x.leastPrivilege{1}else{0})+(if !x.backup{1}else{0})},0,fn(a:Int,b:Int){a+b})
+ record{resources:len(rows),checks:len(rows)*6,critical:critical,warnings:warnings,affected:countWhere(rows,fn(x){x.publicAccess || !x.encrypted || !x.auditLogs || !x.mfa || !x.leastPrivilege || !x.backup})}
+}

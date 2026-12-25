@@ -1,0 +1,113 @@
+# Test defensive numeric indicator rules against labelled, local examples.
+type LocalRule = Record{id: String,kind: String,minValue: Int,maxValue: Int}
+type LabeledSample = Record{id: String,kind: String,value: Int,label: String}
+type RuleOutcome = Record{sampleID: String,sampleIndex: Int,expected: String,predicted: String,matchedRules: List[String]}
+type RuleReport = Record{truePositive: Int,trueNegative: Int,falsePositive: Int,falseNegative: Int,
+  falsePositiveRows: List[Int],falseNegativeRows: List[Int],unmatchedRuleIDs: List[String],results: List[RuleOutcome]}
+fn ruleLabel(s: String)->Bool {trim(s)==s && s!="" && textLength(s)<65 && isPrintable(s)}
+
+export fn testRules(rules: List[LocalRule],samples: List[LabeledSample])->RuleReport {
+  require(0<len(rules) && len(rules)<9 && len(samples)<25,"rule test limits exceeded")
+  let ruleIds=for i in range(0,len(rules)) {
+    let r=rules[i]
+    require(ruleLabel(r.id) && ruleLabel(r.kind) && !(r.maxValue<r.minValue),"invalid rule at index "+toText(i))
+    r.id
+  }
+  let sampleIds=for i in range(0,len(samples)) {
+    let s=samples[i]
+    require(ruleLabel(s.id) && ruleLabel(s.kind) && (s.label=="alert" || s.label=="quiet"),
+      "invalid labelled example at index "+toText(i))
+    s.id
+  }
+  require(len(uniqueList(ruleIds))==len(ruleIds),"duplicate rule ID")
+  require(len(uniqueList(sampleIds))==len(sampleIds),"duplicate sample ID")
+  let compiled=groupBy(rules,fn(r: LocalRule){r.kind})
+  let results=for i in range(0,len(samples)) {
+    let s=samples[i]
+    let candidates=unwrapOr(lookup(compiled,s.kind),empty(LocalRule))
+    let matches=filter(candidates,fn(r: LocalRule){!(s.value<r.minValue) && !(r.maxValue<s.value)})
+    record{sampleID:s.id,sampleIndex:i,expected:s.label,predicted:if len(matches)==0 {"quiet"} else {"alert"},
+      matchedRules:for matchRule in matches {matchRule.id}}
+  }
+  let reached=countBy(flatMap(results,fn(o: RuleOutcome){o.matchedRules}),fn(id: String){id})
+  let fp=filter(results,fn(o: RuleOutcome){o.expected=="quiet" && o.predicted=="alert"})
+  let missed=filter(results,fn(o: RuleOutcome){o.expected=="alert" && o.predicted=="quiet"})
+  record{truePositive:countWhere(results,fn(o: RuleOutcome){o.expected=="alert" && o.predicted=="alert"}),
+    trueNegative:countWhere(results,fn(o: RuleOutcome){o.expected=="quiet" && o.predicted=="quiet"}),
+    falsePositive:len(fp),falseNegative:len(missed),falsePositiveRows:for row in fp {row.sampleIndex},
+    falseNegativeRows:for row in missed {row.sampleIndex},
+    unmatchedRuleIDs:filter(ruleIds,fn(id: String){!has(reached,id)}),results:results}
+}
+
+# Compare a caller-supplied ordered version history against one fixed, labelled
+# fixture. No sample IDs, values, messages or rule thresholds are exported.
+type VersionedRules = Record{version: String,rules: List[LocalRule]}
+type VersionScore = Record{version: String,truePositive: Int,trueNegative: Int,falsePositive: Int,falseNegative: Int}
+type VersionChange = Record{fromVersion: String,toVersion: String,falsePositiveDelta: Int,falseNegativeDelta: Int,
+  improvedRows: List[Int],regressedRows: List[Int],addedRuleIDs: List[String],removedRuleIDs: List[String],changedRuleIDs: List[String]}
+type RuleHistory = Record{scores: List[VersionScore],comparisons: List[VersionChange]}
+fn sameRule(a: LocalRule,b: LocalRule)->Bool {a.kind==b.kind && a.minValue==b.minValue && a.maxValue==b.maxValue}
+export fn compareRuleHistory(versions: List[VersionedRules],samples: List[LabeledSample])->RuleHistory {
+  require(1<len(versions) && len(versions)<5 && len(samples)<13,"rule history limits exceeded")
+  let ids=for i in range(0,len(versions)) {
+    let v=versions[i]
+    require(ruleLabel(v.version) && 0<len(v.rules) && len(v.rules)<5,"invalid rule revision at index "+toText(i))
+    v.version
+  }
+  require(len(uniqueList(ids))==len(ids),"duplicate revision ID")
+  let sampleIDs=for i in range(0,len(samples)) {
+    let a=samples[i]
+    require(ruleLabel(a.id) && ruleLabel(a.kind) && (a.label=="alert" || a.label=="quiet"),"invalid labelled example at index "+toText(i))
+    a.id
+  }
+  require(len(uniqueList(sampleIDs))==len(sampleIDs),"duplicate sample ID")
+  let truth=for a in samples {a.label=="alert"}
+  let sampleIndexes=range(0,len(samples))
+  let runs=for v in versions {
+    let ruleIDs=for r in v.rules {
+      require(ruleLabel(r.id) && ruleLabel(r.kind) && !(r.maxValue<r.minValue),"invalid rule")
+      r.id
+    }
+    require(len(uniqueList(ruleIDs))==len(ruleIDs),"duplicate rule ID")
+    let groups=groupBy(v.rules,fn(r: LocalRule){r.kind})
+    for a in samples {
+      let candidates=unwrapOr(lookup(groups,a.kind),empty(LocalRule))
+      0<countWhere(candidates,fn(r: LocalRule){!(a.value<r.minValue) && !(r.maxValue<a.value)})
+    }
+  }
+  let scores=for i in range(0,len(versions)) {
+    let r=runs[i]
+    record{version:ids[i],truePositive:countWhere(sampleIndexes,fn(j:Int){truth[j] && r[j]}),
+      trueNegative:countWhere(sampleIndexes,fn(j:Int){!truth[j] && !r[j]}),
+      falsePositive:countWhere(sampleIndexes,fn(j:Int){!truth[j] && r[j]}),
+      falseNegative:countWhere(sampleIndexes,fn(j:Int){truth[j] && !r[j]})}
+  }
+  let changes=for i in range(1,len(versions)) {
+    let before=versions[i-1].rules
+    let after=versions[i].rules
+    let oldByID=groupBy(before,fn(r: LocalRule){r.id})
+    let newByID=groupBy(after,fn(r: LocalRule){r.id})
+    let oldRun=runs[i-1]
+    let newRun=runs[i]
+    let improved=filter(range(0,len(samples)),fn(j: Int){oldRun[j]!=truth[j] && newRun[j]==truth[j]})
+    let regressed=filter(range(0,len(samples)),fn(j: Int){oldRun[j]==truth[j] && newRun[j]!=truth[j]})
+    let modified=filter(after,fn(r: LocalRule){
+      let prior=unwrapOr(lookup(oldByID,r.id),empty(LocalRule))
+      0<len(prior) && !sameRule(prior[0],r)
+    })
+    record{fromVersion:ids[i-1],toVersion:ids[i],falsePositiveDelta:scores[i].falsePositive-scores[i-1].falsePositive,
+      falseNegativeDelta:scores[i].falseNegative-scores[i-1].falseNegative,improvedRows:improved,regressedRows:regressed,
+      addedRuleIDs:for r in filter(after,fn(r:LocalRule){!has(oldByID,r.id)}) {r.id},
+      removedRuleIDs:for r in filter(before,fn(r:LocalRule){!has(newByID,r.id)}) {r.id},
+      changedRuleIDs:for r in modified {r.id}}
+  }
+  record{scores:scores,comparisons:changes}
+}
+
+export fn ruleAccuracySummary(rules:List[LocalRule],samples:List[LabeledSample])->Record{samples:Int,accuracyBps:Option[Int],falsePositiveBps:Option[Int],falseNegativeBps:Option[Int],unusedRules:Int} {
+  let r=testRules(rules,samples)
+  let n=len(samples)
+  let negative=r.trueNegative+r.falsePositive
+  let positive=r.truePositive+r.falseNegative
+  record{samples:n,accuracyBps:if n==0{none(Int)}else{some((r.truePositive+r.trueNegative)*10000/n)},falsePositiveBps:if negative==0{none(Int)}else{some(r.falsePositive*10000/negative)},falseNegativeBps:if positive==0{none(Int)}else{some(r.falseNegative*10000/positive)},unusedRules:len(r.unmatchedRuleIDs)}
+}

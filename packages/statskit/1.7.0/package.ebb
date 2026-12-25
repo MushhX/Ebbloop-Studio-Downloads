@@ -1,0 +1,201 @@
+# Fixed-unit statistics. Inputs are explicitly bounded for exact integer arithmetic.
+fn identity(n: Int) -> Int { n }
+fn inBounds(n: Int) -> Bool { !(n < -1000000000) && n < 1000000001 }
+fn validate(values: List[Int]) -> Bool {
+  len(values) < 2049 && all(values, inBounds)
+}
+
+export fn seriesSummary(values: List[Int]) -> Record{count: Int, total: Int, minimum: Option[Int], maximum: Option[Int]} {
+  require(validate(values), "invalid or oversized statistic series")
+  if len(values) == 0 { record{count: 0, total: 0, minimum: none(Int), maximum: none(Int)} }
+  else {
+    let ordered = sortBy(values, identity)
+    record{count: len(ordered), total: sum(ordered), minimum: some(ordered[0]), maximum: some(ordered[len(ordered)-1])}
+  }
+}
+
+export fn nearestRank(values: List[Int], percentileBps: Int) -> Option[Int] {
+  require(validate(values) && !(percentileBps < 0) && percentileBps < 10001, "invalid percentile or series")
+  if len(values) == 0 { none(Int) }
+  else {
+    let ordered = sortBy(values, identity)
+    let rank = if percentileBps == 0 { 1 } else { (percentileBps * len(ordered) + 9999) / 10000 }
+    some(ordered[rank - 1])
+  }
+}
+
+export fn movingSums(values: List[Int], width: Int) -> List[Int] {
+  require(validate(values) && 0 < width && width < 65, "window must be 1..64 and series must be bounded")
+  rollingSum(values,width)
+}
+
+export fn histogram(values: List[Int], start: Int, width: Int, bins: Int) -> Record{below: Int, counts: List[Int], above: Int} {
+  require(validate(values) && inBounds(start) && 0 < width && width < 1000001 && 0 < bins && bins < 65, "invalid histogram bounds")
+  let end = start + width*bins
+  fn underRange(n: Int) -> Bool { n < start }
+  fn aboveRange(n: Int) -> Bool { !(n < end) }
+  fn binKey(n: Int) -> String { jsonEncode(floorDiv(n-start,width)) }
+  let counts = countBy(values,binKey)
+  fn count(i: Int) -> Int { unwrapOr(lookup(counts,jsonEncode(i)),0) }
+  record{below:len(filter(values,underRange)),counts:for i in range(0,bins) { count(i) },above:len(filter(values,aboveRange))}
+}
+
+fn roundedMean(total: Int,n: Int) -> Int {
+  if total<0 { 0-((0-total+n/2)/n) } else { (total+n/2)/n }
+}
+export fn meanInt(values: List[Int]) -> Option[Int] {
+  require(validate(values),"invalid statistic series")
+  if len(values)==0 { none(Int) } else { some(roundedMean(sum(values),len(values))) }
+}
+export fn medianRounded(values: List[Int]) -> Option[Int] {
+  require(validate(values),"invalid statistic series")
+  let ordered=sortBy(values,identity)
+  let n=len(ordered)
+  if n==0 { none(Int) } else { some(roundedMean(ordered[(n-1)/2]+ordered[n/2],2)) }
+}
+export fn quartileNearest(values: List[Int]) -> Record{q1: Option[Int],q2: Option[Int],q3: Option[Int]} {
+  record{q1:nearestRank(values,2500),q2:nearestRank(values,5000),q3:nearestRank(values,7500)}
+}
+export fn seriesRange(values: List[Int]) -> Option[Int] {
+  let report=seriesSummary(values)
+  if report.count==0 { none(Int) } else { some(unwrapOr(report.maximum,0)-unwrapOr(report.minimum,0)) }
+}
+export fn cumulativeSums(values: List[Int]) -> List[Int] {
+  require(validate(values) && len(values)<257,"cumulative report supports at most 256 values")
+  fn accumulate(total: Int,n: Int)->Int {total+n}
+  scan(values,0,accumulate)
+}
+export fn adjacentChanges(values: List[Int]) -> List[Int] {
+  require(validate(values) && len(values)<1025,"invalid change series")
+  if len(values)<2 { empty(Int) } else { for i in range(1,len(values)) { values[i]-values[i-1] } }
+}
+export fn movingMeans(values: List[Int],window: Int) -> List[Int] {
+  require(len(values)<513,"moving mean supports at most 512 values")
+  for total in movingSums(values,window) { roundedMean(total,window) }
+}
+export fn trimmedMean(values: List[Int],discardEachSide: Int) -> Option[Int] {
+  require(validate(values) && !(discardEachSide < 0) && discardEachSide<1025,"invalid trim count")
+  let n=len(values)
+  if n<discardEachSide*2+1 { none(Int) }
+  else { meanInt(slice(sortBy(values,identity),discardEachSide,n-discardEachSide)) }
+}
+export fn countInBand(values: List[Int],minimum: Int,maximum: Int) -> Int {
+  require(validate(values) && !(maximum<minimum),"invalid statistic band")
+  fn within(n: Int) -> Bool { !(n<minimum) && !(maximum<n) }
+  len(filter(values,within))
+}
+export fn clampSeries(values: List[Int],minimum: Int,maximum: Int) -> List[Int] {
+  require(validate(values) && inBounds(minimum) && inBounds(maximum) && !(maximum<minimum),"invalid clamp bounds")
+  fn clamp(n: Int) -> Int { if n<minimum { minimum } else { if maximum<n { maximum } else { n } } }
+  for n in values { clamp(n) }
+}
+
+export fn absoluteDeviations(values: List[Int],center: Int)->List[Int] {
+  require(len(values)<257 && !(center<0-1000000000) && center<1000000001,"invalid deviation series")
+  fn bounded(x: Int)->Bool {!(x<0-1000000000) && x<1000000001}
+  require(all(values,bounded),"invalid deviation series")
+  for n in values {if n<center {center-n}else{n-center}}
+}
+export fn meanAbsoluteError(actual: List[Int],expected: List[Int])->Option[Int] {
+  require(len(actual)==len(expected) && len(actual)<257,"mismatched or oversized integer series")
+  fn bounded(x: Int)->Bool {!(x<0-1000000000) && x<1000000001}
+  require(all(actual,bounded) && all(expected,bounded),"invalid deviation series")
+  fn absoluteDifference(a: Int,b: Int)->Int {if a<b {b-a}else{a-b}}
+  if len(actual)==0 {none(Int)}else{some(sumZipWith(actual,expected,absoluteDifference)/len(actual))}
+}
+
+export fn pairedIntegerSummary(actual: List[Int],expected: List[Int])->Record{count: Int,totalError: Int,totalAbsolute: Int} {
+  require(len(actual)==len(expected) && len(actual)<257,"mismatched or oversized integer series")
+  require(all(actual,inBounds) && all(expected,inBounds),"invalid deviation series")
+  fn signedDifference(a: Int,b: Int)->Int {a-b}
+  fn absoluteDifference(a: Int,b: Int)->Int {if a<b {b-a}else{a-b}}
+  record{count:len(actual),totalError:sumZipWith(actual,expected,signedDifference),totalAbsolute:sumZipWith(actual,expected,absoluteDifference)}
+}
+
+type GroupValue = Record{group: String,value: Int}
+type GroupRank = Record{group: String,count: Int,value: Int}
+type Running = Record{count: Int,total: Int,minimum: Int,maximum: Int,mean: Int}
+
+export fn percentileByGroup(rows: List[GroupValue], percentileBps: Int)->List[GroupRank] {
+  fn valid(r: GroupValue)->Bool {
+    inBounds(r.value) && r.group!="" && isPrintable(r.group) && textLength(r.group)<65
+  }
+  fn key(r: GroupValue)->String {r.group}
+  require(len(rows)<49 && all(rows,valid) && !(percentileBps<0) && percentileBps<10001,"invalid grouped percentile input")
+  let groups=groupBy(rows,key)
+  let ordered=distinctBy(rows,key)
+  fn rank(representative: GroupValue)->GroupRank {
+    let group=representative.group
+    let values=for r in unwrapOr(lookup(groups,group),empty(GroupValue)) {r.value}
+    record{group:group,count:len(values),value:unwrapOr(nearestRank(values,percentileBps),0)}
+  }
+  for r in ordered {rank(r)}
+}
+
+export fn runningStatistics(values: List[Int])->List[Running] {
+  require(len(values)<97 && all(values,inBounds),"invalid running statistic series")
+  fn next(previous: Running, value: Int)->Running {
+    let n=previous.count+1
+    let total=previous.total+value
+    record{count:n,total:total,minimum:if previous.count==0 || value<previous.minimum {value} else {previous.minimum},
+      maximum:if previous.count==0 || previous.maximum<value {value} else {previous.maximum},mean:roundedMean(total,n)}
+  }
+  scan(values,record{count:0,total:0,minimum:0,maximum:0,mean:0},next)
+}
+
+# Median absolute deviation in the same integer units, rounded as medianRounded.
+export fn medianAbsoluteDeviation(values: List[Int])->Option[Int] {
+  require(validate(values) && len(values)<257,"invalid robust statistic series")
+  if len(values)==0 {none(Int)}
+  else {
+    let center=unwrapOr(medianRounded(values),0)
+    let deviations=sortBy(absoluteDeviations(values,center),identity)
+    let n=len(deviations)
+    some(roundedMean(deviations[(n-1)/2]+deviations[n/2],2))
+  }
+}
+
+# Tukey fences use doubled units to avoid rounding a half-unit boundary.
+type OutlierReport = Record{lowerDouble: Option[Int],upperDouble: Option[Int],below: List[Int],above: List[Int]}
+export fn tukeyOutlierIndices(values: List[Int])->OutlierReport {
+  require(validate(values) && len(values)<257,"invalid outlier series")
+  if len(values)==0 {record{lowerDouble:none(Int),upperDouble:none(Int),below:empty(Int),above:empty(Int)}}
+  else {
+    let q1=unwrapOr(nearestRank(values,2500),0)
+    let q3=unwrapOr(nearestRank(values,7500),0)
+    let spread=q3-q1
+    let low=2*q1-3*spread
+    let high=2*q3+3*spread
+    fn below(i: Int)->Bool {2*values[i]<low}
+    fn above(i: Int)->Bool {high<2*values[i]}
+    let ids=range(0,len(values))
+    record{lowerDouble:some(low),upperDouble:some(high),below:filter(ids,below),above:filter(ids,above)}
+  }
+}
+
+# Fixed-cohort release gate. Suppression is not differential privacy: never
+# publish repeated overlapping queries or expose input data in diagnostics.
+type PrivateDecimalSummary=Record{count:Int,total:Decimal,median:Decimal,percentile:Decimal}
+type PrivateDecimalRank=Record{value:Decimal,key:Int}
+export fn privateDecimalSummary(values:List[Decimal],minimumCohort:Int,scale:Int,percentile:Int)->Option[PrivateDecimalSummary] {
+  require(4<minimumCohort && minimumCohort<129 && len(values)<129 && !(scale<0) && scale<7 && 0<percentile && percentile<100,"invalid private aggregation policy")
+  if len(values)<minimumCohort {none(PrivateDecimalSummary)}
+  else {
+    # Fixed monetary scale. Reject precision loss rather than changing rank.
+    let factor=decimalFromInt([1,10,100,1000,10000,100000,1000000][scale])
+    fn rank(v:Decimal)->PrivateDecimalRank {
+      require(decimalRound(v,scale,"halfEven")==v,"value exceeds fixed decimal scale")
+      let whole=split(decimalText(v*factor),".")[0]
+      let key=tryParseInt(whole)
+      require(isSome(key),"value exceeds fixed-unit Int range")
+      record{value:v,key:unwrapOr(key,0)}
+    }
+    let ordered=sortBy(for v in values{rank(v)},fn(row:PrivateDecimalRank){row.key})
+    let n=len(ordered)
+    let middle=decimalDiv(ordered[(n-1)/2].value+ordered[n/2].value,decimal("2"),scale,"halfEven")
+    let at=(percentile*n+99)/100-1
+    require(0<at && at<n-1,"private percentile must not expose an extreme observation")
+    let total=fold(values,decimal("0"),fn(a:Decimal,b:Decimal){a+b})
+    some(record{count:n,total:total,median:middle,percentile:ordered[at].value})
+  }
+}

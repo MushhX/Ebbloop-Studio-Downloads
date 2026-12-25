@@ -1,0 +1,20 @@
+# Compare trusted and observed SHA-256 metadata; no paths or file contents returned.
+type FileEvidence=Record{id:String,digest:String,size:Int}
+type FileReview=Record{expected:Int,observed:Int,missing:Int,changed:Int,unexpected:Int,matched:Int,ok:Bool}
+fn fileId(x:FileEvidence)->String{x.id}
+fn validDigest(v:String)->Bool {textLength(v)==64 && all(split(lower(v),""),fn(c){contains("0123456789abcdef",c)})}
+fn validFile(x:FileEvidence)->Bool {x.id!="" && textLength(x.id)<129 && trim(x.id)==x.id && isPrintable(x.id) && validDigest(x.digest) && !(x.size<0) && x.size<9007199254740992}
+export fn reviewFileManifest(expected:List[FileEvidence],observed:List[FileEvidence])->FileReview {
+ require(0<len(expected) && len(expected)<129 && len(observed)<129 && all(expected,validFile) && all(observed,validFile),"invalid file manifest")
+ require(len(distinctBy(expected,fileId))==len(expected) && len(distinctBy(observed,fileId))==len(observed),"duplicate file manifest identifier")
+ let actual=groupBy(observed,fileId)
+ let trusted=groupBy(expected,fileId)
+ let missing=countWhere(expected,fn(x){!has(actual,x.id)})
+ let changed=countWhere(expected,fn(x){if has(actual,x.id){let y=actual[x.id][0]; lower(x.digest)!=lower(y.digest) || x.size!=y.size}else{false}})
+ let unexpected=countWhere(observed,fn(x){!has(trusted,x.id)})
+ record{expected:len(expected),observed:len(observed),missing:missing,changed:changed,unexpected:unexpected,matched:len(expected)-missing-changed,ok:missing+changed+unexpected==0}
+}
+export fn textFileEvidence(id:String,content:String)->FileEvidence {
+ require(id!="" && textLength(id)<129 && trim(id)==id && isPrintable(id) && textLength(content)<100001,"invalid text evidence")
+ record{id:id,digest:sha256Text(content),size:textLength(content,"bytes")}
+}

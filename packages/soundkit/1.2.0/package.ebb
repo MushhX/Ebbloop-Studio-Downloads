@@ -1,0 +1,67 @@
+export fn beatGrid(startMs: Int, bpmMilli: Int, beats: Int) -> List[Int] {
+  require(!(startMs < 0) && startMs < 86400001 && !(bpmMilli < 20000) && bpmMilli < 400001 &&
+    !(beats < 0) && beats < 513, "invalid metronome settings")
+  fn atBeat(i: Int) -> Int { startMs + (i*60000000 + bpmMilli/2)/bpmMilli }
+  for i in range(0,beats) { atBeat(i) }
+}
+
+export fn samplesToMillis(sampleCount: Int, rate: Int) -> Int {
+  require(!(sampleCount < 0) && sampleCount < 1000000000001 && 0 < rate && rate < 384001, "invalid audio sample count or rate")
+  (sampleCount*1000 + rate/2)/rate
+}
+
+fn tempoOk(v: Int) -> Bool { !(v < 20000) && v < 400001 }
+fn sampleRateOk(v: Int) -> Bool { 0 < v && v < 384001 }
+fn millisOk(v: Int) -> Bool { !(v < 0) && v < 86400001 }
+
+export fn beatDurationMicros(bpmMilli: Int) -> Int {
+  require(tempoOk(bpmMilli),"invalid tempo")
+  (60000000000+bpmMilli/2)/bpmMilli
+}
+export fn barDurationMillis(bpmMilli: Int,beatsPerBar: Int) -> Int {
+  require(tempoOk(bpmMilli) && 0 < beatsPerBar && beatsPerBar < 33,"invalid bar settings")
+  (60000000*beatsPerBar+bpmMilli/2)/bpmMilli
+}
+export fn subdivisionGrid(startMs: Int,bpmMilli: Int,divisions: Int,ticks: Int) -> List[Int] {
+  require(millisOk(startMs) && tempoOk(bpmMilli) && 0 < divisions && divisions < 33 && !(ticks < 0) && ticks < 513,"invalid beat subdivision")
+  let factor=bpmMilli*divisions
+  for i in range(0,ticks) { startMs+(60000000*i+factor/2)/factor }
+}
+export fn delayTapMillis(bpmMilli: Int,numerator: Int,denominator: Int) -> Int {
+  require(tempoOk(bpmMilli) && 0 < numerator && numerator < 65 && 0 < denominator && denominator < 65,"invalid delay fraction")
+  let divisor=bpmMilli*denominator
+  (60000000*numerator+divisor/2)/divisor
+}
+export fn millisToSamples(ms: Int,rate: Int) -> Int {
+  require(millisOk(ms) && sampleRateOk(rate),"invalid time or sample rate")
+  (ms*rate+500)/1000
+}
+export fn resampleCount(n: Int,sourceRate: Int,targetRate: Int) -> Int {
+  require(!(n < 0) && n < 1000000000001 && sampleRateOk(sourceRate) && sampleRateOk(targetRate),"invalid resampling input")
+  (n*targetRate+sourceRate/2)/sourceRate
+}
+export fn sampleWindow(fromMs: Int,toMs: Int,rate: Int) -> Record{first: Int,count: Int} {
+  require(millisOk(fromMs) && millisOk(toMs) && !(toMs < fromMs) && sampleRateOk(rate),"invalid sample window")
+  let first=(fromMs*rate)/1000
+  record{first:first,count:if fromMs==toMs { 0 } else { (toMs*rate+999)/1000-first }}
+}
+export fn bpmFromInterval(ms: Int) -> Int {
+  require(0 < ms && ms < 3001 && !(ms < 150),"beat interval must be 150..3000 ms")
+  (60000000+ms/2)/ms
+}
+export fn crossfadeBounds(startMs: Int,lengthMs: Int,fadeMs: Int) -> Record{fromMs: Int,toMs: Int} {
+  require(millisOk(startMs) && millisOk(lengthMs) && millisOk(fadeMs) && !(lengthMs < fadeMs),"invalid crossfade")
+  record{fromMs:startMs+lengthMs-fadeMs,toMs:startMs+lengthMs}
+}
+export fn tempoAdjustedMillis(ms: Int,fromBpmMilli: Int,toBpmMilli: Int) -> Int {
+  require(millisOk(ms) && tempoOk(fromBpmMilli) && tempoOk(toBpmMilli),"invalid tempo conversion")
+  (ms*fromBpmMilli+toBpmMilli/2)/toBpmMilli
+}
+
+export fn tempoQuantization(ms:Int,startMs:Int,bpmMilli:Int,divisions:Int)->Record{tick:Int,atMs:Int,offsetMs:Int} {
+  require(millisOk(ms) && millisOk(startMs) && !(ms<startMs) && tempoOk(bpmMilli) && 0<divisions && divisions<33,"invalid tempo quantization")
+  let factor=bpmMilli*divisions
+  let tick=((ms-startMs)*factor+30000000)/60000000
+  let snapped=startMs+(tick*60000000+factor/2)/factor
+  record{tick:tick,atMs:snapped,offsetMs:snapped-ms}
+}

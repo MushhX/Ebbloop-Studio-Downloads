@@ -1,0 +1,45 @@
+# Pure event playback: returns a virtual schedule, without waiting or dispatch.
+type ReplayEvent = Record{id: String,kind: String,atMs: Int}
+type ReplayStep = Record{eventID: String,kind: String,sourceIndex: Int,sourceMs: Int,tickMs: Int}
+fn replayLabel(s: String)->Bool {trim(s)==s && s!="" && textLength(s)<65 && isPrintable(s)}
+
+export fn replayRows(rows: List[List[String]])->List[ReplayEvent] {
+  require(len(rows)<49,"replay event limit exceeded")
+  for i in range(0,len(rows)) {
+    let row=rows[i]
+    require(len(row)==3,"replay row must have three columns at index "+toText(i))
+    let ms=tryParseInt(row[2])
+    require(isSome(ms),"invalid replay timestamp at index "+toText(i))
+    record{id:row[0],kind:row[1],atMs:unwrapOr(ms,0)}
+  }
+}
+
+export fn planReplay(events: List[ReplayEvent],startMs: Int,stopMs: Int,speed: Int)->List[ReplayStep] {
+  require(len(events)<49,"replay event limit exceeded")
+  require(!(startMs<0) && startMs<stopMs && stopMs<1000000001,"invalid replay window")
+  require(0<speed && speed<65,"invalid replay speed")
+  let ids=for i in range(0,len(events)) {
+    let e=events[i]
+    require(replayLabel(e.id) && replayLabel(e.kind) && !(e.atMs<0) && e.atMs<1000000000,
+      "invalid replay event at index "+toText(i))
+    e.id
+  }
+  require(len(uniqueList(ids))==len(ids),"duplicate replay event ID")
+  let selected=filter(range(0,len(events)),fn(i: Int){!(events[i].atMs<startMs) && events[i].atMs<stopMs})
+  let ordered=sortBy(selected,fn(i: Int){events[i].atMs})
+  for i in ordered {
+    let e=events[i]
+    record{eventID:e.id,kind:e.kind,sourceIndex:i,sourceMs:e.atMs,tickMs:(e.atMs-startMs)/speed}
+  }
+}
+
+type TickBundle=Record{tickMs:Int,ids:List[String]}
+export fn replayTickBundles(events:List[ReplayEvent],startMs:Int,stopMs:Int,speed:Int)->List[TickBundle] {
+  let steps=planReplay(events,startMs,stopMs,speed)
+  let ticks=uniqueList(for s in steps{s.tickMs})
+  fn bundle(t:Int)->TickBundle {
+    fn same(s:ReplayStep)->Bool{s.tickMs==t}
+    record{tickMs:t,ids:for s in filter(steps,same){s.eventID}}
+  }
+  for t in ticks {bundle(t)}
+}

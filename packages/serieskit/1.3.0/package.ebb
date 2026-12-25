@@ -1,0 +1,79 @@
+# Integer series helpers. Threshold comparison is inclusive.
+type ThresholdReport = Record{total: Int, atOrAbove: Int, first: Option[Int]}
+
+export fn countAtOrAbove(values: List[Int],threshold: Int)->Int {
+  fn hit(n: Int)->Bool {!(n<threshold)}
+  countWhere(values,hit)
+}
+
+export fn firstAtOrAboveIn(values: List[Int],threshold: Int,start: Int,stop: Int)->Option[Int] {
+  fn hit(n: Int)->Bool {!(n<threshold)}
+  findIndex(values,hit,start,stop)
+}
+
+export fn thresholdReport(values: List[Int],threshold: Int)->ThresholdReport {
+  record{total:len(values),atOrAbove:countAtOrAbove(values,threshold),first:firstAtOrAboveIn(values,threshold,0,len(values))}
+}
+
+type ThresholdRun = Record{start: Int, stop: Int}
+
+export fn thresholdRuns(values: List[Int],threshold: Int,minimumSamples: Int)->List[ThresholdRun] {
+  fn hit(n: Int)->Bool {!(n<threshold)}
+  matchingRuns(values,hit,minimumSamples)
+}
+
+export fn longestThresholdRun(values: List[Int],threshold: Int,minimumSamples: Int)->Option[ThresholdRun] {
+  let runs=thresholdRuns(values,threshold,minimumSamples)
+  fn width(x: ThresholdRun)->Int {x.stop-x.start}
+  maxBy(runs,width)
+}
+
+export fn sustainedSampleCount(values: List[Int],threshold: Int,minimumSamples: Int)->Int {
+  let runs=thresholdRuns(values,threshold,minimumSamples)
+  fn width(x: ThresholdRun)->Int {x.stop-x.start}
+  sum(runs,width)
+}
+
+# Consecutive start indices whose complete window sums meet a threshold.
+export fn windowThresholdRuns(values: List[Int],width: Int,thresholdTotal: Int,minimumWindows: Int)->List[ThresholdRun] {
+  let sums=rollingSum(values,width)
+  thresholdRuns(sums,thresholdTotal,minimumWindows)
+}
+
+# First matching window start, if any.
+export fn firstWindowAtOrAbove(values: List[Int],width: Int,thresholdTotal: Int)->Option[Int] {
+  let sums=rollingSum(values,width)
+  firstAtOrAboveIn(sums,thresholdTotal,0,len(sums))
+}
+
+# Interval audit uses RFC3339 instants, not local wall-clock subtraction.
+# Exact missing samples are reported only for intervals aligned to the cadence.
+type SampleInterval = Record{before: Int, after: Int, elapsedSeconds: Int, missingSamples: Option[Int], classification: String}
+type GapSummary = Record{samples: Int, normalIntervals: Int, gapIntervals: Int, irregularIntervals: Int, knownMissingSamples: Int}
+
+export fn sampleIntervals(timestamps: List[String],expectedSeconds: Int)->List[SampleInterval] {
+  require(0 < expectedSeconds && expectedSeconds < 86401, "expected interval must be 1..86400 seconds")
+  require(len(timestamps)<257,"interval audit supports at most 256 timestamp samples")
+  let instants=for stamp in timestamps { parseInstant(stamp) }
+  if len(instants)<2 { empty(SampleInterval) }
+  else {
+    fn interval(i: Int)->SampleInterval {
+      let elapsed=instantSecondsBetween(instants[i-1],instants[i])
+      require(0<elapsed,"timestamps must be strictly increasing")
+      let aligned=floorMod(elapsed,expectedSeconds)==0
+      let missed=if aligned { some(elapsed/expectedSeconds-1) } else { none(Int) }
+      let shape=if elapsed==expectedSeconds {"normal"} else { if aligned {"gap"} else {"irregular"} }
+      record{before:i-1,after:i,elapsedSeconds:elapsed,missingSamples:missed,classification:shape}
+    }
+    for i in range(1,len(instants)) { interval(i) }
+  }
+}
+
+export fn sampleGapSummary(timestamps: List[String],expectedSeconds: Int)->GapSummary {
+  let intervals=sampleIntervals(timestamps,expectedSeconds)
+  fn normal(x: SampleInterval)->Bool {x.classification=="normal"}
+  fn gap(x: SampleInterval)->Bool {x.classification=="gap"}
+  fn irregular(x: SampleInterval)->Bool {x.classification=="irregular"}
+  fn missing(x: SampleInterval)->Int {unwrapOr(x.missingSamples,0)}
+  record{samples:len(timestamps),normalIntervals:countWhere(intervals,normal),gapIntervals:countWhere(intervals,gap),irregularIntervals:countWhere(intervals,irregular),knownMissingSamples:sum(intervals,missing)}
+}

@@ -1,0 +1,21 @@
+# Bounded offline PCM16 peak, RMS, envelope and silence measurements (single channel).
+# Requires the PCM16 built-ins in the updated Ebbloop interpreter.
+type Meter=Record{samples: Int,peak: Int,rms: Int,fullScaleSamples: Int}
+type SilentRun=Record{start: Int,stop: Int}
+type MeterBin=Record{start: Int,stop: Int,peak: Int,rms: Int,fullScaleSamples: Int}
+
+export fn pcmWindow(values: List[Int])->Meter {measurePCM16(values)}
+export fn pcmSilenceRuns(values: List[Int],threshold: Int,minimumSamples: Int)->List[SilentRun] {
+  silenceRunsPCM16(values,threshold,minimumSamples)
+}
+export fn pcmEnvelope(values: List[Int],binSamples: Int)->List[MeterBin] {
+  envelopePCM16(values,binSamples)
+}
+
+export fn pcmStereoMeter(interleaved:List[Int])->Record{left:Meter,right:Meter,frames:Int,peakDifference:Int} {
+  require(len(interleaved)<513 && floorMod(len(interleaved),2)==0,"invalid stereo sample count")
+  let n=len(interleaved)/2
+  let left=pcmWindow(for i in range(0,n){interleaved[2*i]})
+  let right=pcmWindow(for i in range(0,n){interleaved[2*i+1]})
+  record{left:left,right:right,frames:n,peakDifference:left.peak-right.peak}
+}

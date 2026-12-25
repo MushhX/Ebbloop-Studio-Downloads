@@ -1,0 +1,169 @@
+type Point = Record{x: Int, y: Int, z: Int}
+type Chunk = Record{x: Int, z: Int, localX: Int, localZ: Int}
+
+export fn chunkAt(x: Int, z: Int) -> Chunk {
+  record{x: floorDiv(x, 16), z: floorDiv(z, 16), localX: floorMod(x, 16), localZ: floorMod(z, 16)}
+}
+
+fn between(value: Int, a: Int, b: Int) -> Bool {
+  if a < b { !(value < a) && !(b < value) }
+  else { !(value < b) && !(a < value) }
+}
+
+export fn inRegion(point: Point, cornerA: Point, cornerB: Point) -> Bool {
+  between(point.x, cornerA.x, cornerB.x) &&
+    between(point.y, cornerA.y, cornerB.y) &&
+    between(point.z, cornerA.z, cornerB.z)
+}
+
+export fn chunkDistance(x1: Int, z1: Int, x2: Int, z2: Int) -> Int {
+  let a = chunkAt(x1, z1)
+  let b = chunkAt(x2, z2)
+  let dx = if a.x < b.x { b.x - a.x } else { a.x - b.x }
+  let dz = if a.z < b.z { b.z - a.z } else { a.z - b.z }
+  if dx < dz { dz } else { dx }
+}
+
+export fn chunkBounds(x: Int, z: Int) -> Record{minX: Int, maxX: Int, minZ: Int, maxZ: Int} {
+  let index = chunkAt(x, z)
+  let minX = index.x * 16
+  let minZ = index.z * 16
+  record{minX: minX, maxX: minX + 15, minZ: minZ, maxZ: minZ + 15}
+}
+
+fn overlapAxis(a: Int, b: Int, c: Int, d: Int) -> Bool {
+  between(a, c, d) || between(b, c, d) || between(c, a, b) || between(d, a, b)
+}
+
+export fn regionsIntersect(a: Point, b: Point, c: Point, d: Point) -> Bool {
+  overlapAxis(a.x, b.x, c.x, d.x) && overlapAxis(a.y, b.y, c.y, d.y) && overlapAxis(a.z, b.z, c.z, d.z)
+}
+
+export fn regionChunkRange(a: Point, b: Point) -> Record{minX: Int, maxX: Int, minZ: Int, maxZ: Int} {
+  let x = chunkAt(a.x, a.z)
+  let y = chunkAt(b.x, b.z)
+  record{minX: if x.x < y.x { x.x } else { y.x }, maxX: if x.x < y.x { y.x } else { x.x },
+    minZ: if x.z < y.z { x.z } else { y.z }, maxZ: if x.z < y.z { y.z } else { x.z }}
+}
+
+type ChunkCoordinate = Record{x: Int, z: Int}
+
+export fn chunksInRegion(a: Point, b: Point, cap: Int) -> List[ChunkCoordinate] {
+  require(0 < cap && cap < 4097, "chunk cap must be 1..4096")
+  let bounds = regionChunkRange(a,b)
+  let w = bounds.maxX - bounds.minX + 1
+  let h = bounds.maxZ - bounds.minZ + 1
+  require(!(cap / h < w), "region exceeds chunk cap")
+  fn coord(i: Int) -> ChunkCoordinate {
+    record{x: bounds.minX + floorMod(i,w), z: bounds.minZ + i / w}
+  }
+  for i in range(0,w*h) { coord(i) }
+}
+
+export fn regionBlockCount(a: Point, b: Point) -> Int {
+  fn valid(n: Int) -> Bool { !(n < -30000000) && n < 30000001 }
+  require(all([a.x,a.y,a.z,b.x,b.y,b.z],valid), "region coordinates out of bounds")
+  fn span(p: Int,q: Int) -> Int { (if p < q { q-p } else { p-q })+1 }
+  let dx=span(a.x,b.x)
+  let dy=span(a.y,b.y)
+  let dz=span(a.z,b.z)
+  let area = dx*dz
+  require(dy < 4097 && !(1000000000000/dy < area), "region exceeds block count limit")
+  area*dy
+}
+
+type Box = Record{minCorner: Point,maxCorner: Point}
+fn least(a: Int,b: Int) -> Int { if a < b { a } else { b } }
+fn most(a: Int,b: Int) -> Int { if a < b { b } else { a } }
+fn coordinatesOk(p: Point) -> Bool {
+  fn v(n: Int) -> Bool { !(n < -30000000) && n < 30000001 }
+  all([p.x,p.y,p.z],v)
+}
+fn absDiff(a: Int,b: Int) -> Int { most(a,b)-least(a,b) }
+
+export fn normalizeRegion(a: Point,b: Point) -> Box {
+  require(coordinatesOk(a) && coordinatesOk(b),"region coordinates out of bounds")
+  record{minCorner:record{x:least(a.x,b.x),y:least(a.y,b.y),z:least(a.z,b.z)},
+    maxCorner:record{x:most(a.x,b.x),y:most(a.y,b.y),z:most(a.z,b.z)}}
+}
+export fn regionSize(a: Point,b: Point) -> Point {
+  let box=normalizeRegion(a,b)
+  record{x:box.maxCorner.x-box.minCorner.x+1,y:box.maxCorner.y-box.minCorner.y+1,z:box.maxCorner.z-box.minCorner.z+1}
+}
+export fn regionMidpoint(a: Point,b: Point) -> Point {
+  let box=normalizeRegion(a,b)
+  record{x:floorDiv(box.minCorner.x+box.maxCorner.x,2),y:floorDiv(box.minCorner.y+box.maxCorner.y,2),z:floorDiv(box.minCorner.z+box.maxCorner.z,2)}
+}
+export fn regionIntersection(a: Point,b: Point,c: Point,d: Point) -> Option[Box] {
+  let leftBox=normalizeRegion(a,b)
+  let rightBox=normalizeRegion(c,d)
+  let lo=record{x:most(leftBox.minCorner.x,rightBox.minCorner.x),y:most(leftBox.minCorner.y,rightBox.minCorner.y),z:most(leftBox.minCorner.z,rightBox.minCorner.z)}
+  let hi=record{x:least(leftBox.maxCorner.x,rightBox.maxCorner.x),y:least(leftBox.maxCorner.y,rightBox.maxCorner.y),z:least(leftBox.maxCorner.z,rightBox.maxCorner.z)}
+  if hi.x < lo.x || hi.y < lo.y || hi.z < lo.z { none(Box) } else { some(record{minCorner:lo,maxCorner:hi}) }
+}
+export fn regionEnclosure(a: Point,b: Point,c: Point,d: Point) -> Box {
+  let one=normalizeRegion(a,b)
+  let two=normalizeRegion(c,d)
+  record{minCorner:record{x:least(one.minCorner.x,two.minCorner.x),y:least(one.minCorner.y,two.minCorner.y),z:least(one.minCorner.z,two.minCorner.z)},
+    maxCorner:record{x:most(one.maxCorner.x,two.maxCorner.x),y:most(one.maxCorner.y,two.maxCorner.y),z:most(one.maxCorner.z,two.maxCorner.z)}}
+}
+export fn moveRegion(a: Point,b: Point,offset: Point) -> Box {
+  let box=normalizeRegion(a,b)
+  require(coordinatesOk(offset),"region offset out of bounds")
+  fn translate(p: Point) -> Point { record{x:p.x+offset.x,y:p.y+offset.y,z:p.z+offset.z} }
+  normalizeRegion(translate(box.minCorner),translate(box.maxCorner))
+}
+export fn clampToRegion(p: Point,a: Point,b: Point) -> Point {
+  let box=normalizeRegion(a,b)
+  require(coordinatesOk(p),"point coordinates out of bounds")
+  record{x:least(most(p.x,box.minCorner.x),box.maxCorner.x),
+    y:least(most(p.y,box.minCorner.y),box.maxCorner.y),z:least(most(p.z,box.minCorner.z),box.maxCorner.z)}
+}
+export fn blockTaxiDistance(a: Point,b: Point) -> Int {
+  require(coordinatesOk(a) && coordinatesOk(b),"point coordinates out of bounds")
+  absDiff(a.x,b.x)+absDiff(a.y,b.y)+absDiff(a.z,b.z)
+}
+export fn blockDistanceSquared(a: Point,b: Point) -> Int {
+  require(coordinatesOk(a) && coordinatesOk(b),"point coordinates out of bounds")
+  let dx=absDiff(a.x,b.x); let dy=absDiff(a.y,b.y); let dz=absDiff(a.z,b.z)
+  dx*dx+dy*dy+dz*dz
+}
+export fn regionContainsRegion(a: Point,b: Point,c: Point,d: Point) -> Bool {
+  let box=normalizeRegion(a,b)
+  let inner=normalizeRegion(c,d)
+  inRegion(inner.minCorner,box.minCorner,box.maxCorner) && inRegion(inner.maxCorner,box.minCorner,box.maxCorner)
+}
+
+export fn regionChunkCoverage(a:Point,b:Point)->Record{columns:Int,rows:Int,chunks:Int} {
+  require(coordinatesOk(a) && coordinatesOk(b),"region coordinates out of bounds")
+  let r=regionChunkRange(a,b)
+  let columns=r.maxX-r.minX+1
+  let rows=r.maxZ-r.minZ+1
+  record{columns:columns,rows:rows,chunks:columns*rows}
+}
+
+# A pure priority model for axis-aligned Minecraft region flags, not a WorldGuard adapter.
+# Higher explicit priority wins; at a tie denial wins. Host supplies the default.
+type RegionFlagRule = Record{id:String,a:Point,b:Point,priority:Int,flag:String,effect:String}
+type RegionFlagDecision = Record{effect:String,matched:Bool,priority:Int,winners:List[String]}
+fn regionFlagText(s:String)->Bool {trim(s)==s && s!="" && textLength(s)<65 && isPrintable(s) && len(split(s," "))==1}
+fn regionFlagEffect(s:String)->Bool {s=="allow" || s=="deny"}
+fn regionFlagId(r:RegionFlagRule)->String {r.id}
+fn regionFlagPriority(r:RegionFlagRule)->Int {0-r.priority}
+fn regionFlagValid(r:RegionFlagRule)->Bool {
+ regionFlagText(r.id) && regionFlagText(r.flag) && regionFlagEffect(r.effect) &&
+ coordinatesOk(r.a) && coordinatesOk(r.b) && ! (r.priority < -1000000) && r.priority<1000001
+}
+export fn regionFlagAt(rules:List[RegionFlagRule],point:Point,flag:String,defaultEffect:String)->RegionFlagDecision {
+ require(len(rules)<17 && all(rules,regionFlagValid) && len(distinctBy(rules,regionFlagId))==len(rules),"invalid or duplicate region flag rule")
+ require(coordinatesOk(point) && regionFlagText(flag) && regionFlagEffect(defaultEffect),"invalid region flag query")
+ let matched=filter(rules,fn(r:RegionFlagRule)->Bool{r.flag==flag && inRegion(point,r.a,r.b)})
+ if len(matched)==0 {
+  record{effect:defaultEffect,matched:false,priority:0,winners:empty(String)}
+ } else {
+  let priority=sortBy(matched,regionFlagPriority)[0].priority
+  let winners=filter(matched,fn(r:RegionFlagRule)->Bool{r.priority==priority})
+  let denied=countWhere(winners,fn(r:RegionFlagRule)->Bool{r.effect=="deny"})
+  record{effect:if 0<denied {"deny"} else {"allow"},matched:true,priority:priority,winners:for r in winners {r.id}}
+ }
+}

@@ -1,0 +1,43 @@
+type DataWindow = Record{begin: Int,end: Int}
+fn windowInputs(total: Int,width: Int,step: Int)->Bool {
+  require(!(total<0) && total<1000000001 && 0<width && width<1000000001 && 0<step && step<1000000001,"invalid data window")
+  true
+}
+export fn dataWindowCount(total: Int,width: Int,step: Int,partial: Bool)->Int {
+  require(windowInputs(total,width,step),"invalid data window")
+  if total==0 {0}
+  else {if partial {1+(total-1)/step} else {if total<width {0}else{1+(total-width)/step}}}
+}
+export fn dataWindowAt(total: Int,width: Int,step: Int,partial: Bool,index: Int)->DataWindow {
+  require(!(index<0) && index<dataWindowCount(total,width,step,partial),"data window index out of bounds")
+  let begin=index*step
+  record{begin:begin,end:if total<begin+width {total}else{begin+width}}
+}
+export fn dataWindowRanges(total: Int,width: Int,step: Int,partial: Bool)->List[DataWindow] {
+  let n=dataWindowCount(total,width,step,partial)
+  require(n<129,"at most 128 data windows")
+  for i in range(0,n) {dataWindowAt(total,width,step,partial,i)}
+}
+
+export fn windowCoverage(total:Int,width:Int,step:Int,partial:Bool)->Record{windows:Int,covered:Int,uncovered:Int,repeated:Int} {
+  let n=dataWindowCount(total,width,step,partial)
+  if n==0 {record{windows:0,covered:0,uncovered:total,repeated:0}}
+  else {
+    let last=dataWindowAt(total,width,step,partial,n-1)
+    # Trailing windows may also be clipped. Sum clipped widths by arithmetic series.
+    let full=dataWindowCount(total,width,step,false)
+    let short=n-full
+    let memberships=full*width+(if short==0 {0}else{short*(total-full*step)-step*short*(short-1)/2})
+    let covered=if width<step {memberships}else{last.end}
+    record{windows:n,covered:covered,uncovered:total-covered,repeated:memberships-covered}
+  }
+}
+export fn windowsContainingIndex(total:Int,width:Int,step:Int,partial:Bool,index:Int)->Record{count:Int,first:Option[Int],lastExclusive:Option[Int]} {
+  let n=dataWindowCount(total,width,step,partial)
+  require(!(index<0) && index<total,"invalid sample index")
+  let first=if index<width {0}else{1+(index-width)/step}
+  let exclusive=1+index/step
+  let end=if n<exclusive {n}else{exclusive}
+  if !(first<end) {record{count:0,first:none(Int),lastExclusive:none(Int)}}
+  else {record{count:end-first,first:some(first),lastExclusive:some(end)}}
+}

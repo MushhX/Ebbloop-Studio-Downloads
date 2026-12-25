@@ -1,0 +1,9 @@
+# Static review of an explicitly supplied container configuration inventory.
+type ContainerEvidence=Record{id:String,pinned:Bool,root:Bool,privileged:Bool,readOnly:Bool,hostNetwork:Bool,unrestrictedCapabilities:Bool}
+export fn reviewContainers(rows:List[ContainerEvidence])->Record{containers:Int,checks:Int,critical:Int,warnings:Int,affected:Int} {
+ require(len(rows)<129 && all(rows,fn(x){x.id!="" && textLength(x.id)<129 && trim(x.id)==x.id && isPrintable(x.id)}) && len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid container inventory")
+ let critical=fold(for x in rows{(if x.privileged{1}else{0})+(if x.unrestrictedCapabilities{1}else{0})},0,fn(a:Int,b:Int){a+b})
+ let warnings=fold(for x in rows{(if !x.pinned{1}else{0})+(if x.root{1}else{0})+(if !x.readOnly{1}else{0})+(if x.hostNetwork{1}else{0})},0,fn(a:Int,b:Int){a+b})
+ let affected=countWhere(rows,fn(x){!x.pinned || x.root || x.privileged || !x.readOnly || x.hostNetwork || x.unrestrictedCapabilities})
+ record{containers:len(rows),checks:len(rows)*6,critical:critical,warnings:warnings,affected:affected}
+}

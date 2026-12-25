@@ -1,0 +1,2252 @@
+{
+  "format": "ebbloop-registry-v1",
+  "releases": [
+    {
+      "reference": "fees@1.0.0",
+      "sha256": "07b9bafe4c1f0a33b0c0222bb51204145314836d2c400a7d847c26c766debb59",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "totals@1.0.0",
+      "sha256": "014da62b2328490ab86072f56962afda54018406aa53fe92d609ec310613b8e4",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "totals@2.0.0",
+      "sha256": "c4bb967ff430f05b0ec5bf9f27b314ed5700061cf46462a3ea5fbebe3c963243",
+      "default": true,
+      "requires": "fees@1.0.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "textkit@1.0.0",
+      "sha256": "1e09b71f0480b5d6f023ce0e8875b5c04d2e6a85757a2807534d67e5941fccd7",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "roster@1.0.0",
+      "sha256": "fdab5af4e987166516138b8aaeec354823e8aeb7414835a07ef62e191946bccf",
+      "default": true,
+      "requires": "textkit@1.0.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "botkit@1.0.0",
+      "sha256": "cceab015ca9acf4c46b4fcd094acc9e281a9acc01604849841b1cd7defc1ca26",
+      "default": true,
+      "requires": "textkit@1.0.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcgrid@1.0.0",
+      "sha256": "aadf1524008ba2ba5353aa80cd36c51aa207123055fdc05eb7f7ef6fa4cb6461",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "modelmetrics@1.0.0",
+      "sha256": "898748583a0d917cfaeb03cf50a8e600dd1a5fcd730d4d759479020e6736e0b1",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcpack@1.0.0",
+      "sha256": "54ffd85076ce6fd09d98b568df9fdc6adf59934cdfa07d750ef71547d1f5bfbf",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "roundkit@1.0.0",
+      "sha256": "23c877474e21675edb90527eb82508863b294c14716dd95695e2fceaa09ad6d7",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "scenekit@1.0.0",
+      "sha256": "6e8712efc422a80521b6661792ed3af4e2f52e042aa0c64048d6673568d7b32c",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "fees@1.1.0",
+      "sha256": "10b7da43817e6f812fff61f0dfeec0f15beeec18e5ae66e4cc0b4edcfbec846b",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "totals@2.1.0",
+      "sha256": "44c95fa768f692236f6199024afba53de77c63a3d0582b7cc86bcf89995c6b31",
+      "default": false,
+      "requires": "fees@1.1.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "textkit@1.1.0",
+      "sha256": "e9c7ac3d9c76f361549684f06f96512af4a07963cc5810c70cf458de9c197084",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "roster@1.1.0",
+      "sha256": "f0ec35c793dab5db3904dfe843e95a515f6ac9d3949e00ef3928e9534ba5a8ea",
+      "default": false,
+      "requires": "textkit@1.1.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcgrid@1.1.0",
+      "sha256": "566ed28e9a95a7168b560731c3635ad1d05dbd2c93f0f762d35e37da3405e6e1",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "modelmetrics@1.1.0",
+      "sha256": "96687d5fbe95369349e866d1cfe529bc87f7a6a1f63581c82394ab4fac362604",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "botkit@1.1.0",
+      "sha256": "b982d0dadd560c7caae01f6d153a48d0381b556e131c992dcd0ac5ad1c2e9d26",
+      "default": false,
+      "requires": "textkit@1.1.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "textkit@1.2.0",
+      "sha256": "25a1680ce3a887b36327d559b879780a2a45a8c1e041700dc9c1d889b308b50e",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "roster@1.2.0",
+      "sha256": "29b7f8a8b7c24f5feece688ea8b5c7d0557c016529bc0b3092cbc0feb7cc6954",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "fees@1.2.0",
+      "sha256": "3eb1d6298aa2abeb2dc52642861e74ec7c7ce8f330275ea69fc6976653d9beed",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "totals@2.2.0",
+      "sha256": "61ae48ca74e95a227d87cd8be60b18bba4340018f2f8cb2e61c24a1b34f4cc3a",
+      "default": false,
+      "requires": "fees@1.2.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "botkit@1.2.0",
+      "sha256": "0fb2e3448b28aa40a47efb519fc25da0292675daee490c5cfd5d63f7e4881dee",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcgrid@1.2.0",
+      "sha256": "f2283df5d12eec941668a4c997ec2f9faad30e845ca4789a26c1ff9db901ac52",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "modelmetrics@1.2.0",
+      "sha256": "374a78b959f71d3b49d621f4c186f6a50a341f0a4c72bcd8a0066977576cfb69",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcpack@1.1.0",
+      "sha256": "935c0b246418d2279900d12a6e4f4eb33a3da4a449ebc85c51cc69b471a290d9",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "roundkit@1.1.0",
+      "sha256": "74b1341f7571bcd0e05fcd2af8e5dd1a51572979245aa6777a9a39b69b7e08cb",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "scenekit@1.1.0",
+      "sha256": "04e42f6106de99832747e326bd7dd9b9d6b109c424c5d6944d8bbd9cac2e5a08",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "botkit@1.3.0",
+      "sha256": "240a1f17cb46643c9ab9c045b647f92962501724880906e97a03b5900bfd1238",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "textkit@1.3.0",
+      "sha256": "c843b1182361310c57885ad84084d1b019860d7db6bea1bd1e0a62971fc65f48",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "roster@1.3.0",
+      "sha256": "1b4cf4feed4e9347551b5ee188130ec549eeb185603945edb75226d738a9fe84",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "fees@1.3.0",
+      "sha256": "4128ec1d8e421a977674f5eeae78fabdd0185d6e75501e14b8f4d321e4d2dee8",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "totals@2.3.0",
+      "sha256": "5dcdfde4661348306a3eb89b1b7a5a045cc950e7325fab50289b643e97a1717a",
+      "default": false,
+      "requires": "fees@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcgrid@1.3.0",
+      "sha256": "bcad2fba9c387d342f264bf17682d404229c89997f09c448a3d689abe5913b1d",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "modelmetrics@1.3.0",
+      "sha256": "202db0e61cc2a5efce946b65dea55748a4491a3f00d04c17be8703894544fcca",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcpack@1.2.0",
+      "sha256": "37464cbcc944665ee1e99c80e81b1eb6cb26f944cd724a3751772ac8ef875e43",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "roundkit@1.2.0",
+      "sha256": "b7d04df308bb789d06f938be82e31035f6320ebe24cdf8cb4ff5fb7bd770880f",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "scenekit@1.2.0",
+      "sha256": "d4d5ca75257e0a4db59b12578ab2786e8d44bb0ace474ded1dc0922c46b1e6e7",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "scorekit@1.0.0",
+      "sha256": "86c145ed74eef004b528e4d361a3ca80d4486d16bc53fa61faff808e69bfc9f6",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "timekit@1.0.0",
+      "sha256": "7827a95b885ca57385edcd21700e1043d72968471ac8ffd963a1b15fc39620e3",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "inventorykit@1.0.0",
+      "sha256": "1d7e1b1d47cd31923d2c381cc25e42df5b3e7fb8eb785d9614752c63cc280db5",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "statskit@1.0.0",
+      "sha256": "a02ffb43dd098e0b6465ac4b2507df5413e0bbd8592f8dd34e65d824ad58ad87",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "dataquality@1.0.0",
+      "sha256": "c5be7d1cc7d943fddf5f4c94e8a460a591cf87de4bc50019a6b1acef4634e71e",
+      "default": true,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "scorekit@1.1.0",
+      "sha256": "eff4c3bcb3f3a5bf4cc8fced926c0856beeb0bc555810659afb0f51f3f63293c",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "timekit@1.1.0",
+      "sha256": "4581100d69f1cd8e628e86b039691a47009a7b4c87a4559302bdb4ce0f7fd971",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "inventorykit@1.1.0",
+      "sha256": "11b716c5435f33bfeeb8d6842268970e918c74c1543819f2405914c6eae33dac",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "modelmetrics@1.4.0",
+      "sha256": "787f250bb46422de069b994ef69d7a54bc90f7a0d5849bc1aec94df4cf45d367",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "bracketkit@1.0.0",
+      "sha256": "2883d967d2bd2fd55e6cff5dba74a8ecb6273d295a5f026e094c537007e1ca18",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "tilekit@1.0.0",
+      "sha256": "90115100bf21c4cd2f5d88e9596afe2c7f63bc56a11255f5a12d62e854bc7ce5",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcgrid@1.4.0",
+      "sha256": "1cdcdd32bfea3fe1bb1f2feb1aac076df8395c6b5fc5334a362361fdcd225d97",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcpack@1.3.0",
+      "sha256": "3ba844ae1b883d5d2eef01463b1040b61fb31e5e425d19c9c98a9ccdb7251173",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "roundkit@1.3.0",
+      "sha256": "9089e507615404bbb514ca090f2634b587112551c5b2ac65931b41e954266675",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "scenekit@1.3.0",
+      "sha256": "160aa63b63d4c910657287e694169059bad474bdf1164c446c4699e5ffbe2468",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "splitkit@1.0.0",
+      "sha256": "1d333ac55db189724b34d95c1c361ea8fceff7523c97e3433624e0bb80e53ec5",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "tablekit@1.0.0",
+      "sha256": "902e61d0c224d44df9664c100a139a72afd9fee783eeb3f818f4c0b53c836217",
+      "default": true,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "fees@1.4.0",
+      "sha256": "e77380de65d3d65af5bdb44b4c2e825f73ffaf51b2c63ddbd2dca83b3ee4e1df",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "totals@2.4.0",
+      "sha256": "9c05d72c38864da7f6fbcb0afc9429ba43c1ba345fced459eef86e54dab825bb",
+      "default": false,
+      "requires": "fees@1.4.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "roster@1.4.0",
+      "sha256": "d63d99f4cc8b6bfb4facc28a93943764b68ac2187e742437e2170edca1a5d754",
+      "default": false,
+      "requires": "textkit@1.4.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "textkit@1.4.0",
+      "sha256": "1cfa3f79c6238969eaaa5d3d04c3925ac4f2e05b2e74151a0785c3eb9f5b3fc8",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "schedulekit@1.0.0",
+      "sha256": "380acf26d229dfe6c753a7e1c9bd7dfc7db418d026fafaec81a065a3dff0b3b6",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "votekit@1.0.0",
+      "sha256": "cdf4f1a6f177de18c291446a371b241795d5b552be15c4b843b3e86252762e1b",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "dataquality@1.1.0",
+      "sha256": "0b74c90fc8fa6adfcd4d047697e071b2556c7affe2100e13b7e51435510b01ca",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "statskit@1.1.0",
+      "sha256": "41a243dc58c550d5f7379463b353827d0b71b1a261b68837090c476a71c96fab",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "tilekit@1.1.0",
+      "sha256": "7cf87194375f3bea5a4f2b63c2d040c88590d2dcfcf08c11be828b6f8c131709",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "bracketkit@1.1.0",
+      "sha256": "c736c390fdcaaeda60621427dcf7e7387e2f7b4e7c837cceddcca85ddd617ee3",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "colorlab@1.0.0",
+      "sha256": "394e4253726866ef13ee5b1ecafcf1c0633aeabdf9edfd499df328a31c7b85f9",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "questkit@1.0.0",
+      "sha256": "5c13bb6a84ba9ce41aac476c4c23d61c741e4c7c923e15fdb03810cc04315370",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "scorekit@1.2.0",
+      "sha256": "876585b5d60658e644ef3485460be8eb612f497bdc088a0c63a3843562f4f001",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "inventorykit@1.2.0",
+      "sha256": "62bb27c78cbfa11a9d1c78f8c87c155882bf98749ba9ad9c1efaf526afce4e98",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "timekit@1.2.0",
+      "sha256": "25672bf7b38cbd4c517c65ac89231158579212aa7594f5a31808e9fc520a468b",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "tablekit@1.1.0",
+      "sha256": "2c8ad3d2b10570c441d24d256151c60f70dfe2988e818dd6b53bb0555d3ff948",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "soundkit@1.0.0",
+      "sha256": "34f4ccc8f2286e09720d722aface3d740704731b45cb31af252bb0873c605277",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "spawnkit@1.0.0",
+      "sha256": "965d72197f471a3e753b7289258cfe7cdec233d043bb2a2a4cef3444a0a7f1b7",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "botkit@1.4.0",
+      "sha256": "007021ec7831375b6b2c9dd81c7b56321f21dd3e2562176640eac04a4a858311",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "roundkit@1.4.0",
+      "sha256": "f8b0cb064b4470c78c0a65c77636aa79fe2038f4f893ec6238003239d11780af",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "scenekit@1.4.0",
+      "sha256": "b0509459ada305a3ee34c483c2c8a7dd4f30d890298de663d5875ff285e600a6",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcgrid@1.5.0",
+      "sha256": "f708ee84da77fae2dc6999153afa0684921324e9701b635d9de8005a0f04a91b",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "colorlab@1.1.0",
+      "sha256": "2ae72228c0c83f19f910d3c74e49c5b3242e0d2743a56c9298ddbb64efb2bb2e",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "soundkit@1.1.0",
+      "sha256": "f6e70d1a3c1057c3623399dc75f9eb78a730f2f347f2c7e2fba8b6c181e8cc97",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "schedulekit@1.1.0",
+      "sha256": "0084a0c3b47efd1fab0c24604461f20db738f9d274aa8d7b8994cf91585bf7ff",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "spawnkit@1.1.0",
+      "sha256": "bd3eae23bd66f737b506a3af8a99bd71ee730946996a37221a2b56cb545bc4aa",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "questkit@1.1.0",
+      "sha256": "9e9882cf1f1a1e8a5742f77a7528988880d0fd4eab6f96f596908d9d6f9a2c80",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "botkit@1.5.0",
+      "sha256": "8f3c7cd4d80438222afe57fe85b57eee050080d8f5d6ba3c87fc9620b9afa994",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcgrid@1.6.0",
+      "sha256": "ea5bd935064d207134d3b1c30ba46aaa38275d14f0b576e1983afa6c6375c282",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "mcpack@1.4.0",
+      "sha256": "cb77c290678f79c8f8096951f67f84dcff81135ec6d8b908c3199897e31f67d5",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "roundkit@1.5.0",
+      "sha256": "8b0f8e6aacd7a30bf5c25c1e545a485ed6be9c2c01739ec3e78d42eef167e072",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "scenekit@1.5.0",
+      "sha256": "8a9e521104943d207646148c0009ca631092bbc07f92ac712bb8b187fff2cac0",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "bracketkit@1.2.0",
+      "sha256": "cb67a87b9888e0502d0045cd947bc81bc4b016b118aafbbd81a902a6b6263966",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "roster@1.5.0",
+      "sha256": "dd83a866dcbcacb61782490acf6c114a7d89315d04e386242d777b58d538b27a",
+      "default": false,
+      "requires": "textkit@1.4.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "scorekit@1.3.0",
+      "sha256": "2e533c320f41e049e4409f8ef47cb31a48e3e95dddeea52d5d0115381769dd3a",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "tilekit@1.2.0",
+      "sha256": "65a42e1c7f3afc7813a3566a895b66e303a85ecc884bc06ee64abea86dad8de9",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "votekit@1.1.0",
+      "sha256": "4a5144bb6363319fff2c45d613aef7b8a600431416565e661e17816f0ae5b432",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "textkit@1.5.0",
+      "sha256": "d69f88d4d2ecad158bc62eaa9e061afc357ac83c4a3bc23f7391918b9cbff4d4",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "tablekit@1.2.0",
+      "sha256": "5144c61b78aa97df1e4f4002384f310459ee71d18b7c8a1c5f314e6439f7bc09",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "dataquality@1.2.0",
+      "sha256": "94153e4240d4e6f4b7fd2d04332d5ce4ba4cd06a1cd6b381997cce756f5a77f2",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "statskit@1.2.0",
+      "sha256": "0a92170a38e909c76cc375315fbf75b128f6c4ee79a536437228e798bb2c3976",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "modelmetrics@1.5.0",
+      "sha256": "75ac0fd146f1e86fba4b9a4de20b8df118f9606def1249cf01d35a9c6d7f6cb0",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "timekit@1.3.0",
+      "sha256": "4ba81e94a20ab1e458141bea4cba54b9bb9c1dc91750ab9d569afc4432fdb9fd",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "splitkit@1.1.0",
+      "sha256": "3819602ffefd5f2e42562ca21a410a9e58237c7c810dc5180e200b1d69d3272e",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "inventorykit@1.3.0",
+      "sha256": "685ecbe8c28c4d33c38354d6725b0bb4d066ff97f00517e0a5d9f1f42a48eace",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "fees@1.5.0",
+      "sha256": "8aa2c0ac023e68d66a1a54ef942318f8e0fe53be4b6144b04233c4d87e08a2a0",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "totals@2.5.0",
+      "sha256": "509c22796afa82a755a0401f637c8d73db34ca8bfb03a3a62d82855f97242a69",
+      "default": false,
+      "requires": "fees@1.4.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "batchkit@1.0.0",
+      "sha256": "ea0a219617ab03ed34351b052a343ada359aee987867e6a8beda6ab8da7726ff",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "progresskit@1.0.0",
+      "sha256": "f180ae9c8ce8b9b02f0427553e03a3bddabaa634333cd8e9bccd941c0b83667f",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "schedulekit@1.2.0",
+      "sha256": "66ed3ed6a8f3cca509b1ac544013d58f2ed115dcb9791d7628b2c1883f9b956f",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "tablekit@1.3.0",
+      "sha256": "968d48ac9be69cffecde315a14203042acaf5aa8e5f5ee8e7b9ea3feb2eac54e",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "timekit@1.4.0",
+      "sha256": "61b1d75d89862cba3e32f562db954a63d3ad1ce7eba857a5e4291082c5b90073",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "integritykit@1.0.0",
+      "sha256": "722a60fbde02c41ca26fe006a86d97971d71e4156f52f0d8780847b67dd1c690",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "configaudit@1.0.0",
+      "sha256": "9c17fc5da56b7dce43069cc9b3809b858436fc4fe2ca4b1cbb1830044e14aa4c",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "botkit@1.6.0",
+      "sha256": "aab223eb36539618969c4efb95d5e297bc3aab7c7710518c01e8696f8be366b7",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "dataquality@1.3.0",
+      "sha256": "149acc0d2c0cb1d1777ad9a2e0b24890f80f129eca5df867ca6f96731bf395ba",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "tablekit@1.4.0",
+      "sha256": "09835c46cf40ada09953beb30c89cbf607097058646fee686c5c804b0eb32dc9",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "windowkit@1.0.0",
+      "sha256": "59e6e90d3f5b6cddb0f60189eee494d5a0fd62232c950a7fdb79c792cff0c530",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "budgetkit@1.0.0",
+      "sha256": "5800240fe11d1933cfdeafca622bc51b6fb19636f125072bdd5642f9f2234332",
+      "default": true,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "statskit@1.3.0",
+      "sha256": "02a153f1af2682a8c42af98250c52a7a2db6034efc581e8e379e0c7d57632150",
+      "default": false,
+      "requires": "",
+      "license": "MIT"
+    },
+    {
+      "reference": "tablekit@1.5.0",
+      "sha256": "08804b9d1c8d2892f013e85d828d207396ba0722b9d9212cfda4c050e85bd568",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "dataquality@1.4.0",
+      "sha256": "015f9759638cca1a8b6b211da39f6db85991ad9ac704af827fe078bc64298e78",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT"
+    },
+    {
+      "reference": "tablekit@1.6.0",
+      "sha256": "15f043b1efafdf89d24b16ee5905afe1d398229359c0332a24cdba714061b10e",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "serieskit@1.0.0",
+      "sha256": "5b578999f3f20b0fc280c985355fbf1799db40dab2bbe4da288cac94a6117358",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "serieskit@1.1.0",
+      "sha256": "a00cde26c4adee5e1379440586efefe57b5e996a477b58d8495142bc8acbbfb0",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "tablekit@1.7.0",
+      "sha256": "0a8342bae6c1b241518939414a7e6ee11badb42100086e6f2c0413b429f4589d",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "dataquality@1.5.0",
+      "sha256": "c1c6407ea0cead37eb28632e4626cfd7486dd8ea3d3b95b078af45b687a2f719",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "configaudit@1.1.0",
+      "sha256": "5192f11be2dbecd48cdbcd4a5f25a58c71ee239d91a2cfd0a06f18d94b042931",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "integritykit@1.1.0",
+      "sha256": "95f864baed16b4d57119ba576d1835650c4ddf417d8bd117cc838e31b5c8ec29",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "audittrail@1.0.0",
+      "sha256": "5de69680f8fa208549cca6a347f522fe82d7174cbfad357319848d7404636375",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "accessreview@1.0.0",
+      "sha256": "644fe67c7ba2793d92cab5dbb7592e9818d93c9dad79dd3b47351a8cc5851c29",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "policycheck@1.0.0",
+      "sha256": "2dbb345deedd4123408c1743edf6f66cd308ff8d0d0ece4f627d6a877f18a922",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "audittrail@1.1.0",
+      "sha256": "51f82e33c0a460b0f8a3ccc58d7a8953499971cfc8affcd5b8029b55dcb800c8",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "configaudit@1.2.0",
+      "sha256": "cb29b9095ec95f8580047eebe21d761bfd8c45a93ef22f33910abc8d85da20a9",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "reviewcalendar@1.0.0",
+      "sha256": "d701e9c91d2c87138d4766df5eb514bdaab3450d2fa16cfe741e58c58adee913",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "netwatch@1.0.0",
+      "sha256": "28fb533375a31bdd791ac0c38a5e57eb909754df154616f7f1ca451dc805db0b",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "netwatch@1.1.0",
+      "sha256": "86323e0009dec84909564ca8cb882bc7caa64571cd5ec8fd451acb69f8a0b8d2",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "tablekit@1.8.0",
+      "sha256": "7e68391aadbaa5906b87775b1188a3ee7762e5649dd306d3043f983293972694",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "statskit@1.4.0",
+      "sha256": "6865f0f956424ef96c470adb42ba43ad3df67178fd9728d301828180c8668996",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "serieskit@1.2.0",
+      "sha256": "3c39b1f5330617bc6421360d3971d9f14bf3bd43a3a479770a0f4bcdd4d26259",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "audittrail@1.2.0",
+      "sha256": "319ebd63ea0324447198db7cf49278d3922dbabf53d91c9d7eec2747d2d989ef",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "accessreview@1.1.0",
+      "sha256": "95ec6bc598e76cd62139c6e53b0a87c894b205f87eb80f0cc566823116dde502",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "integritykit@1.2.0",
+      "sha256": "2927a35b53c9a15293e53c4c4cf5c88edcd188c77b1bc2d4c19a4c46e678f6df",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "schedulekit@1.3.0",
+      "sha256": "d525d2f82888e1bc4d09ddf6e6c14440ccae0c9798488ac2d6cd17a7a30a3b90",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "inventorykit@1.4.0",
+      "sha256": "c6a7a9d313054a38757e3b0d35be6d29ddb27205d45adf7be2c372bdffdd5fb9",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "scenekit@1.6.0",
+      "sha256": "5a736aeccd33a4fece3ec61ba8515200ba834fe6424810fa06d3da8057be9911",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "batchkit@1.1.0",
+      "sha256": "ac1ab7b10615a884f73f9a7181c442edf38b59f242009f1f6173610a55da5cbb",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "botkit@1.7.0",
+      "sha256": "1575ac62d64d4b04e176ee95c9cf72cbd3cb2c937a8dfc80e64ee3c733ff99d4",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "dataquality@1.6.0",
+      "sha256": "9ebaf36310bb637a8136a38383466f24ad0735d7ee6d97995a0695688babe1e4",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "reviewcalendar@1.1.0",
+      "sha256": "756731a2447a4f612fa806edbb4238caef6ff4c41f1befa8c19ae479402dc599",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "inventorykit@1.5.0",
+      "sha256": "434c7d9c6cc3aa6f203422344e7dee1e541e012b93261367dd91e97a100fa088",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "configaudit@1.3.0",
+      "sha256": "18e98dee4700520c0784b2ee1c391197fdf2331cecbc0a3159823939588e0bac",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "accessreview@1.2.0",
+      "sha256": "0b9930b6cf97076f387599b7d7f6f53420ead6e99a20684e1c62e59e949ff5be",
+      "default": false,
+      "notes": "Local assignment review reports missing owners and expiry by row without exporting grant contents.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "audittrail@1.3.0",
+      "sha256": "a035a90f7b05e0d043c0db05ac601e717d1f5bb034a1faf27371e8d35d27f903",
+      "default": false,
+      "notes": "Multi-source chronology with explicit UTC offsets and a bucketed export that omits identifiers.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "scenekit@1.7.0",
+      "sha256": "dc7602e25e09544707119a8999eb9dbc027fb490743b52c84b06eab81c1a95da",
+      "default": false,
+      "notes": "Validates subtitle timing, text length and overlapping cues; reports original row indices.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "modelmetrics@1.6.0",
+      "sha256": "ed7071bd988a0edff596b3d2dd0536463c688d3e1dfb0da8e1d833dd5fd02177",
+      "default": false,
+      "notes": "Multiclass confusion matrices and paired baseline/candidate evaluation.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "textkit@1.3.0",
+      "reference": "dataquality@1.7.0",
+      "sha256": "ea64f1fdcc7b3f9c6c0140b18587aa426c7f2bd042c236bb7a350c56c8dae99e",
+      "default": false,
+      "notes": "Audits whole tables with column rules and returns row and column coordinates without values.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "textkit@1.3.0",
+      "reference": "tablekit@1.9.0",
+      "sha256": "ba047c4ea688238a1912aefe1af33bb1e1f44e01000a8d335ef3e985995af43c",
+      "default": false,
+      "notes": "Joins rows by several exact key columns and guards declared cardinality.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "statskit@1.5.0",
+      "sha256": "349e39bdaa5ed532f33471138d61dfdbed61109cc4a98bcd302948af263704b7",
+      "default": false,
+      "notes": "Adds grouped nearest-rank percentiles and cumulative descriptive statistics.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "inventorykit@1.6.0",
+      "sha256": "b006d5986401ef82ea2535e4f7609a42126982331fa6d07d1a85872bd6b3ff22",
+      "default": false,
+      "notes": "Compares transfer legs and keeps sales separate from internal stock moves.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "testkit@1.0.0",
+      "sha256": "8327824ada1000a667766d704918c83080c0e520d5d872151328b29fc9be330c",
+      "default": true,
+      "notes": "Local text fixtures, first-difference reports and parameterized cases using typed callbacks.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "netwatch@1.2.0",
+      "sha256": "6ea099d4b7639a144441d476d62ff596aec755f55b64a8fcf19a250cd448fa3c",
+      "default": false,
+      "notes": "Separates coverage from observed activity; summarizes recorded alerts without network addresses.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "loglens@1.0.0",
+      "sha256": "12fcba562fe4e7d2a2d7935e5d78b4d2291c18cfa1d084633502561154839c29",
+      "default": true,
+      "notes": "Filters normalized local records by time, level, source and phrase, without exporting messages.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "releaseguard@1.0.0",
+      "sha256": "8d32aae969e890de92e530707b63fdf47ff69f30d5b22a81a925ac67a452a7b8",
+      "default": true,
+      "notes": "Checks supplied release manifests for dependencies, license policy and unexpected files.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "scenekit@1.8.0",
+      "sha256": "b682000587234b4d72df5dd46c6c2e4fc452b21242bf0d2ea7767bf1b44345c6",
+      "default": false,
+      "notes": "Round-trips versioned scene JSON with camera cuts and audio cues; rejects invalid tracks and overlaps.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "botkit@1.8.0",
+      "sha256": "16c70c4d23c2b1809a3a1a517e02aeaffa1728e57bddbf41ca6c9eb7cf805eb7",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "notes": "Adds offline command policies, scenario simulation, and deterministic owner-bound workflows with deadlines.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "netwatch@1.3.0",
+      "sha256": "6129a2dabedcc4d2b575b4dddbb62dbdf29760ed1348df658db343e2e7058c32",
+      "default": false,
+      "notes": "Adds an offline UFW adapter for ISO-timestamped kernel log records.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "mcpack@1.5.0",
+      "sha256": "88ed2a64c82511f49fdf127b329e8f00a886676d839b0470b2aeccde1a26c5ba",
+      "default": false,
+      "requires": "",
+      "notes": "Checks client entity texture, geometry and animation references, and validates resource-pack linkage from Bedrock v2 manifests.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "timecodekit@1.0.0",
+      "sha256": "0b085363a164060321f6a5258fd074b7ba732ca2b4b1ad391375ba42c705d979",
+      "default": true,
+      "requires": "",
+      "notes": "Integer-rate frame timecodes and explicit rounding for 24/25/30/50/60 fps.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "chapterkit@1.0.0",
+      "sha256": "9f256651482b94261cec540c04af0ae8a35c27b3d300ab04cdb362bb1ed4a070",
+      "default": false,
+      "requires": "",
+      "notes": "Build chapter windows, look up an active chapter and format portable timestamps.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "tablekit@1.10.0",
+      "sha256": "8844399b0a9295fa21abc8c0f216458a2456da4eb5836b5b7c381b476d58726a",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "notes": "Review duplicate composite keys without exposing values or deleting rows.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "netwatch@1.4.0",
+      "sha256": "aa495c5f93ec0e34f047c7581217a59af2e0ef8446a89b359f49bf7d54295d66",
+      "default": false,
+      "requires": "",
+      "notes": "Summarize local watcher gaps, recoveries and alerts without address fields.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "chapterkit@1.1.0",
+      "sha256": "b6698cb97aa7aa57abe2373dbeb63c6b8deae5d07f298e334c28a0922a6c3fc6",
+      "default": true,
+      "requires": "",
+      "notes": "Compare chapter versions by stable ID, including moves and title changes.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "editlistkit@1.0.0",
+      "sha256": "121ff01940b6b9b64b682f6802e0d6eaa887b8a2065585a35576944169238b8d",
+      "default": true,
+      "requires": "",
+      "notes": "Validate video and audio cut lists, track overlaps and source intervals without opening media.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "tablekit@1.11.0",
+      "sha256": "bcb13aca20fa3f1b3194477e6d60140443d4435fdc86653ded55ae76468ed6ec",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "notes": "Preview exact table joins: count pairs and report duplicate groups, unmatched rows and cardinality without exposing key values.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "replaykit@1.0.0",
+      "sha256": "aafbfdc20a8a1f9fafd91dd071e892906aabe38b93c26754b09688b910a3cbab",
+      "default": true,
+      "requires": "",
+      "notes": "Replay a selected window of recorded or synthetic events on an inert virtual clock.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "ruletestkit@1.0.0",
+      "sha256": "730e86ec105230e96d3b68c1d9fbd16edbfa0e730c1ce2366885142c47051e5b",
+      "default": true,
+      "requires": "",
+      "notes": "Evaluate local defensive threshold rules on labelled examples; report false alarms and missed signals.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "timecodekit@1.1.0",
+      "sha256": "05da682f44f4b038883b458b769cbb8195fe1c506e7b6994a21d55aaa80ed656",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "captionkit@1.0.0",
+      "sha256": "98627fe327b767c451d58500901031818d5153a2cd958fbd2b1e4b0875c9ceb5",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "audiometerkit@1.0.0",
+      "sha256": "a2cf24e48062777275a8d35029ea1c60a96006a17cd44762e0a41c751f847608",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "reportkit@1.0.0",
+      "sha256": "a581c8a57bd5fa310952f0e7fb61e5a2a2fba8cb58730462060e5a416e3c4641",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "schemakit@1.0.0",
+      "sha256": "1ebb70cee70e8a5423d63588c7497eb488ec262ec78fc5140629610d52ac856c",
+      "default": true,
+      "requires": "",
+      "notes": "Validate CSV and typed JSON offline with positions and without source values.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "configaudit@1.4.0",
+      "sha256": "69e5443c9eceb8192a9ab78d44707c1e62aa93078f490ac322074062b6262874",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "ruletestkit@1.1.0",
+      "sha256": "f38caf61b7e488c290d9f58e00e6c04fc88d5b08ffbb22e1b27c894b435da029",
+      "default": false,
+      "requires": "",
+      "notes": "Compare ordered rule revisions on the same local labelled fixture; scores and changed rule IDs only.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "privacykit@1.0.0",
+      "sha256": "41381d068c068b35a362a9d4a1689cfec8205afbbddeba0613ecb50eb081affc",
+      "default": true,
+      "requires": "",
+      "notes": "Prepare local reports with explicit destination-specific field policies, default drop and fixed redaction.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "privacykit@1.1.0",
+      "sha256": "15b23c472120f2393a799b4b1a76fe9baae2f8438ee87d7ff37b2c21afcc5d55",
+      "default": false,
+      "requires": "",
+      "notes": "Preflight candidate report contents against explicit destination policies before writing.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "cutkit@1.0.0",
+      "sha256": "8805296d8bda2613c9a34b8d4e3c4c7a69bd3976c672225da70afa7f88ea30ab",
+      "default": false,
+      "requires": "",
+      "notes": "Validates clip ranges and writes an editable Ebbloop Cut project.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "captionkit@1.1.0",
+      "sha256": "a1cd9ac6099afa7d7ebfa2d49b23a5e77152b5b849b184cd82884b908264b6df",
+      "default": true,
+      "requires": "",
+      "notes": "Subtitle layout and pace plus SRT, shift, crop and lookup; preserves earlier layout exports.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "cutkit@1.1.0",
+      "sha256": "2bbbd7c1b350091c304b7bdab2e441600119d33e594b049f03760289bacb9058",
+      "default": true,
+      "requires": "",
+      "notes": "Build an Ebbloop Cut project with validated captions, resolution and frame rate.",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "serieskit@1.3.0",
+      "sha256": "0457c7f80f8c71de09cdfa41b67311ca06823ea70b225958862669212a00f82f",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "textkit@1.3.0",
+      "reference": "dataquality@1.8.0",
+      "sha256": "96f38a82bee732a5d6adac3f8fd5233353792f6e61b60f4b287bde53adf26631",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "tablekit@1.12.0",
+      "sha256": "63163212d5b479258936a5baec14fe6446a99c1a865f1ee06fbb4ff4488fe410",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "statskit@1.6.0",
+      "sha256": "cb3beea333016319ce06d0f9157f5ffb761c7d6e8731e0feb5602babf6687c0c",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "budgetkit@1.1.0",
+      "sha256": "8b82337c854564bbc0bde3d06a65b1fdf5bf16ab9a16c80592428fffb84c0d17",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "inventorykit@1.7.0",
+      "sha256": "9add9ffe5bd10ccfcd89ba0c07659168452da2dc1f5eb74f26aca8ed88d47954",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "surveykit@1.0.0",
+      "sha256": "88a2b6dc62aed40fb625e6bb079ad0398252efa2afd24d0fc16a8de19088eaac",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7",
+      "notes": "Local anonymous aggregate survey metrics: Likert distribution and NPS."
+    },
+    {
+      "reference": "textkit@1.6.0",
+      "sha256": "7434416cc6a706b7db9eadb12b57cf40ea6985bf613870f0d765274e298c46d1",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "timekit@1.5.0",
+      "sha256": "380e19c2f309a81132d4ccdf3b20e4422505dc49354fa91742b15947ac041218",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "windowkit@1.1.0",
+      "sha256": "281f7d77899fac341ddb939a289b03f2bad8f0c742a00d32b4958272a201bc8d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "batchkit@1.2.0",
+      "sha256": "f7995aee29a24573f1380f3f3e6e4362777493a1f5ae45a1e0387161483f4a70",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "progresskit@1.1.0",
+      "sha256": "8b4a99b14eb0cee32b922ea365f6f55280e523bf8d2bc1e26d9c616d5246dbd9",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "schedulekit@1.4.0",
+      "sha256": "a6ba05bb3f8e5b9d5d66e4931ed58119ebb7a69e0817f8340abf41b30c18d11b",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "splitkit@1.2.0",
+      "sha256": "c39cc207b413331a6872f9a52e37c3303a15541b457fcbd6fc8601cdd203384d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "roster@1.6.0",
+      "sha256": "9eb5a7c066686f757e7bb315dd7baf07c5726e62ba1ef6eeb9be73bbe179f904",
+      "default": false,
+      "requires": "textkit@1.4.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "fees@1.6.0",
+      "sha256": "f6436fc8d1de157c6f522c4442dfb849ceaa9257d4c95273ab21df1c85d5411c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "totals@2.6.0",
+      "sha256": "745ae88163c876be906741f8a2dac869e8d28a9c46532145845b1ba73a3a9a8f",
+      "default": false,
+      "requires": "fees@1.4.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "routekit@1.0.0",
+      "sha256": "4a1058cf9e2c281b092909c70c12b0109aab4321aee84c318a680095ea8078cd",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7",
+      "notes": "Validate URL query schemas without exposing values."
+    },
+    {
+      "reference": "audiometerkit@1.1.0",
+      "sha256": "2e31a99b965f7d40f763f1142b3fad4255d60c5897ddc0996ab7e347fd756adf",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "captionkit@1.2.0",
+      "sha256": "f78b446bc9750e166db17225fbc1914a64a16df5ddf41a68f01af451b0cfbeba",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "chapterkit@1.2.0",
+      "sha256": "cdfe47a5828c2b695c1aa3cde982ec4e206a5696c01258e8e3616a9bcf5c7106",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "colorlab@1.2.0",
+      "sha256": "07b9eb46b7f5656ae426c9dee2b69bad5daef80976c1edeeb9c3ece4e242b40f",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "cutkit@1.2.0",
+      "sha256": "4f1d932ead2f2f1eb226e5202f517cbeb94ab538be3c0ff621e2eb4fb0ae61e4",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "editlistkit@1.1.0",
+      "sha256": "a171e6b5fb0e50e6a196737f36119a7f882a713dc50112b4281114e703fbdbfa",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "replaykit@1.1.0",
+      "sha256": "7acb64c1b7c026d4f734c70a1fe6a57c59ade73bd7ea0661fd617fee4bebf885",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "scenekit@1.9.0",
+      "sha256": "89de05758c58e1ebaac53f67192d7cb2d97fed5b6685a48dd7433fdcd2cf12bf",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "soundkit@1.2.0",
+      "sha256": "b834d24fa71840bfc75687ca52663826999b5be113c9c7f5d22cd4d9aa8b0b9d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "tilekit@1.3.0",
+      "sha256": "044e5cf0196836bdc95142782bc7cd39d7e4bd4f2732fa9a383aa11a8838c5af",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "timecodekit@1.2.0",
+      "sha256": "ea258d461571da7a14c2a9ecaf6407e91a252eeee7252b6e4641680952044374",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "accessreview@1.3.0",
+      "sha256": "45bf098467234bd5a6f3e120cf7725a1e71c701eaa1a26f178baffd92bd00459",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "audittrail@1.4.0",
+      "sha256": "423a3d4f97789a6547173b150f966e44536bab182a5325099b0f25a026b923c1",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "configaudit@1.5.0",
+      "sha256": "988764cce1cd25a819ca57f4fbd58ec63f49fdc213c276af86d734323d3d5fcb",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "integritykit@1.3.0",
+      "sha256": "8466f08165b472b407dd4f0baa634e00921ee2a6cc8fa634116df21a73338b17",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "loglens@1.1.0",
+      "sha256": "150af4278699f6de8aca787d6e95e2cb6864770a74374cc1f00912a8a67364ce",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "netwatch@1.5.0",
+      "sha256": "3732fd13a3d4860fca95bab9b612e5f9af178f0695704c278847f434b6a165ea",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "policycheck@1.1.0",
+      "sha256": "5b3fbe8a7f2a26b65a6cf482f49c754fbdee028122d79a90ec2eb0ba76ac9bbd",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "privacykit@1.2.0",
+      "sha256": "557772e3feec3547f9ea21222b1102d006427642c17ce1357a3a1f59605617bc",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "releaseguard@1.1.0",
+      "sha256": "c509e78482fc1fcec2e8ae1a48e6bf6bfa703ed40142c7ec1a4a06bb79aa5891",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "reportkit@1.1.0",
+      "sha256": "cf0ea3abe63e40f2c6f89f0c1e936c5f0d66f694da06161b3263ea36f9bf41df",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "reviewcalendar@1.2.0",
+      "sha256": "feea374b9c9d8746d89f663541358d870fd062c9ebbe0ce22f494906e0cf7bc8",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "ruletestkit@1.2.0",
+      "sha256": "25d484c49f4bb9d13825cfd488b8d519cba133d0a9601f7d96f4c780da005de0",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "schemakit@1.1.0",
+      "sha256": "3e8b06ecb33803b36ce84fd833248f9cae1371d9541ef7de33611fa517e4b3b6",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "testkit@1.1.0",
+      "sha256": "bd88ea19a68817c634cac08258c5e76206676c92c18915c9d55fe39ac74f9520",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "modelmetrics@1.7.0",
+      "sha256": "79c14c0ab800da1955b3f153b023588cf5c8f180f6ba83e887ed64731417b343",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "botkit@1.9.0",
+      "sha256": "5661550550874e3a91f2cd3dc89627a2a2f6e912f2d0d7546ee54f828509339b",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "bracketkit@1.3.0",
+      "sha256": "cbae99511be8016b172aa1d8daebfbff90b50e728876a466f69ca64fad0734cb",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "mcgrid@1.7.0",
+      "sha256": "50ce5515c576a12f441372dbe328e36aa5d77fbab7895159fc8b25b26a9a6264",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "mcpack@1.6.0",
+      "sha256": "1b669fcfb628f6ec8fb9824c8202b0bf4e318087b2f124579761a2ba336ce584",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "questkit@1.2.0",
+      "sha256": "9a7243ac5706885612ab76bfe1c2ca6f1433292071516851fa9ad64609498b32",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "roundkit@1.6.0",
+      "sha256": "19d88444e256f7afb0fd7cc3fc23f6fcf0c36504d73bf5bbdb9503310633d942",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "scorekit@1.4.0",
+      "sha256": "3aa455f2889c651dca2f127a775fc0695683b1fb880e5ff277682277b484798e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "spawnkit@1.2.0",
+      "sha256": "f4a1ce966bd2b7097daef80eef1778f3611b2bf28c2d49ad113fc6cfffc30ff6",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "votekit@1.2.0",
+      "sha256": "d5d29d43a22075ce10958e1bd5c312850afd5318ea67e5659d4345107a01b144",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "statskit@1.7.0",
+      "sha256": "f753d7293a48ccdc0d556c8a16c5ae0eacd928ecdc68c35423fa9d569d197a2a",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "tablekit@1.13.0",
+      "sha256": "6f0d3501c6665866ab60ca93b7456b47cc6e6a1e48c7b8d2443500eb2e1a0932",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "animationkit@1.0.0",
+      "sha256": "a2894616159c4b8c8f05f23c813ca234b25ef1aed16881aa559db4753d7b011d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "colorlab@1.3.0",
+      "sha256": "6a23fed3834ea6cafc10971b36c87abf1871587196c4f5f4c58438ca76509cea",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "requires": "",
+      "reference": "scenekit@1.10.0",
+      "sha256": "ee69bea04af82f3aee26c3b107e7ffb293900db6c6310cdf9721fa7d1666a50c",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "audiometerkit@1.2.0",
+      "sha256": "9d9a711df3ce7ca3cceaf70df68f680a6bac8b58e57aa1b8ef31b15b382dddcb",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "cutkit@1.3.0",
+      "sha256": "085251cba9225b3be46eea2614ed330c61598a613925ab291817d9a6511bbeba",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "captionkit@1.3.0",
+      "sha256": "b9ea8b9f8a2a8db10103dc933ebaee837c44bff456b6a4b27e28a6d6b693ceaa",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "animationkit@1.1.0",
+      "sha256": "94b1696ed1c70856efdd66eafca51cb249c5e52c7e5c3f5f990c02d2906dc1da",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "scenekit@1.11.0",
+      "sha256": "13cff5c6eb230fc1388f79bd03ad696b052f596f66831b9fd90a79cb517e2629",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "scenekit@1.12.0",
+      "sha256": "6afdda39a7280a8af28bdbafa4551a4e138293013a70353236b014841f0e6d18",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "layoutkit@1.0.0",
+      "sha256": "4dca523f0d2c046d9a018c7757ef71095de5bf4b2fbf8bb8d0da460dd8017bd4",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "captionkit@1.4.0",
+      "sha256": "3d9de11481b409c7e6a6041b9182651c7fc205dce73c7759673a2d9f24275521",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "layoutkit@1.1.0",
+      "sha256": "cff097af3e43886edca62316377583773f907227c84ebf90fbccfecdc23c7d0c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "animationkit@1.2.0",
+      "sha256": "2f8231731429c6d68a6e9ac79877ebc562edf97c0f4615930e0e73907b6c6676",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "animationkit@1.3.0",
+      "sha256": "1ace7c10dfc726c0c60f1198ddba7d969b2868942bda1308636cd2423aef7cf0",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "animationkit@1.4.0",
+      "sha256": "46ff8fb2cf9aef4452eafcacddffb340158652b166f305fa0d39e34bb9e25e97",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "captionkit@1.5.0",
+      "sha256": "9126ae6be1826ccd3fb624dccc717212b942b42978cea0a01e6e56955f33301d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "roundkit@1.7.0",
+      "sha256": "ee72f66be2dee3e4e942101a082ca8be7bcbfb85bc3e9b1bd5c16f9ed039e2f3",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "uikit@1.0.0",
+      "sha256": "59570797aee8adc1187415f943c6b629e9aca63d241154dd02080958c48d2541",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "agentkit@1.0.0",
+      "sha256": "36cb8a975390dfe189a7efaeb414fb760ad6b3e90e1340c12f1c2238fc858cef",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "mcgrid@1.8.0",
+      "sha256": "9f6ffcaf811a427231cfda619c793f114d9245c3ee8e52706b1b480347400232",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "agentkit@1.1.0",
+      "sha256": "592c4e93557aa08f7561d0267dbc2871f4e47b04575ff4a43a1e0b03dc564569",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "botkit@1.10.0",
+      "sha256": "0e7e218422274e23aaecee238d9a0d407b17c94e4c57c3747e7eb79ae38c9105",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "uikit@1.1.0",
+      "sha256": "b212cc173cdb67be17beacd1105675fc806cad4de9eabcbc9ff0928039b5d1e0",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "captionkit@1.6.0",
+      "sha256": "721de1b8fa36e415e013ab7ce9379cb7c2160aa8b96b9630b4f23a2935e9951c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "uikit@1.2.0",
+      "sha256": "44ca04d96bc0c35826a59c2df39f60c9d7f1ca6e5bf81273e658dabbbeb61f63",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "configaudit@1.6.0",
+      "sha256": "84c95c520ef578dd723419c470cd6914f3be08b1843496cc7bec3bdd93956f8d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "uikit@1.3.0",
+      "sha256": "1f25ee1384e6d035c0e82969d6f4e4164a79b8e1aee1d817f52adf0b1ba6d491",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "agentkit@1.2.0",
+      "sha256": "b3f195641f7c4401c11fd613e849c144c2c08d58f8be7c66983018dfdcde97f7",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "animationkit@1.5.0",
+      "sha256": "c78fe31d016807d8df1c4136d75bb8537a2e0d9d47f32c38c043075120af7f4e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "botkit@1.11.0",
+      "sha256": "68418a2a48da919f088b24a168d6bf82ee69f3188e9f13bd7de289ff7d0de8e1",
+      "default": false,
+      "requires": "textkit@1.2.0",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "mcgrid@1.9.0",
+      "sha256": "a754069b9516fe931906f600770bca31728446dd610c0eacc2a06bdace6efdfa",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "layoutkit@1.2.0",
+      "sha256": "65f0d8fb1918ea141a74534281a53605310580e84143565e7523c8d9fcc75e2c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "configaudit@1.7.0",
+      "sha256": "7f176ab94cfd66cdca5458da5f0c738e7e9e173fd5ba7810d6d8f3209b169c6d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "netwatch@1.6.0",
+      "sha256": "707932f4cd4a0422e4625539a778d5a0541a5ee5246f42002d3d4150696c38d3",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "webaudit@1.0.0",
+      "sha256": "676687dc0ba3e613164abda9a6eaa1f8ac20ec8672e0886896240a5d9de9c677",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "fileguard@1.0.0",
+      "sha256": "45e4c00ad2327e91435798e24d163bb0817bc8668bf74b15d31f44d407e3f5fc",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "logguard@1.0.0",
+      "sha256": "e62ea7948a318534da51f5ca292b0bb3e2a8b4b7bb934744293acf6299ec097e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "dependencyaudit@1.0.0",
+      "sha256": "31f2417cae9588acbe8a37552276386cfb2798c2674120369dd927b989abe971",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "configaudit@1.8.0",
+      "sha256": "66acb882808cbbd3e992a3d6042cf6cf4988673403109d3a3fb272e98458aea4",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "securitylab@1.0.0",
+      "sha256": "4a4cad64c5cb51933225b46c38551544ffe987e737142b6bb9300370a649b91a",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "securitysuite@1.0.0",
+      "sha256": "779646bbac97be4be3520372baaa4f93dc9a75296abac4f83f4946e92358b062",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "vulnerabilitykit@1.0.0",
+      "sha256": "3bf092b5436c09ee917f89554c19931fdd0f81ab0d5937219c41eb94f8508713",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "webaudit@1.1.0",
+      "sha256": "2e9046103411ac4e214a4bbec807a56d945e360b4803ea9cf53df2ad7fe81450",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "netwatch@1.7.0",
+      "sha256": "f966f20c6252a48c1fbe9b47fd6a029f0aa73d7988ddf59db53ace3aea5af2e3",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "fileguard@1.1.0",
+      "sha256": "d5e31142949503bee200a99fac06f782284d02efa6cd5a8aad5177b34dd48c39",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "logguard@1.1.0",
+      "sha256": "5326ea9697fef7f066bf7f3c5b677d00cf4d2057f6670f927ec2ce16299d0699",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "secretguard@1.0.0",
+      "sha256": "4ebc04ff54ab4edc06fdcff9c834afbbe45ccf072d19e059522a75ba796846a9",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "containerguard@1.0.0",
+      "sha256": "4d0eb2bb06edd59a28a6b1994deeafdba827d7eed4e353aba6413be758cc01ce",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "cloudguard@1.0.0",
+      "sha256": "76e8e50d79a97a6d01fdad6b156ed85e3624bacec491d4f2b6ce8d462b76656d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "incidentkit@1.0.0",
+      "sha256": "b792f6ba64002d096873d192651978515185cb8d685dfd032b4e81eaab3a15b3",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "securitylab@1.1.0",
+      "sha256": "f35b80a953088b305f64276f64d10937a8fec19df002195bed23e306d0ba28aa",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "securitysuite@1.1.0",
+      "sha256": "21617f341ff08aacf58e9f91752f514415ad21132ce2fcae42a0d1f6b4e61f84",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    },
+    {
+      "reference": "securityautomation@1.0.0",
+      "sha256": "d1f05e5c9256c9d715bc9869f6650568276729be4b28eeff62ad0249bff1f02a",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.7"
+    }
+  ]
+}

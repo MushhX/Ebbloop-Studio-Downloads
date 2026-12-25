@@ -14,3 +14,7 @@ reescribirse: publica una versión nueva si cambia cualquier byte.
 184 versiones en 51 paquetes. Las 117 versiones anteriores conservan sus bytes y hashes; las nuevas requieren el intérprete 0.6.7. Los paquetes de este repositorio se distribuyen bajo la licencia [MIT](LICENSE). Las etiquetas pertenecen únicamente al intérprete, no a cada paquete.
 
 El índice histórico registry.json permanece intacto para 0.6.6 y anteriores. Ebbloop 0.6.7 usa registry-v2.json y comprueba su firma registry-v2.ed25519 con la clave oficial fijada.
+
+## Ebbloop 0.6.8-alpha
+
+69 paquetes y 292 versiones. El nuevo indice firmado registry-v3.json usa registry-v3.ed25519. Se conservan sin cambios los indices anteriores y sus paquetes.

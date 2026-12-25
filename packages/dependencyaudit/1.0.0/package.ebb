@@ -1,0 +1,23 @@
+# Exact package-URL match against explicit offline advisory snapshots.
+type ComponentEvidence=Record{purl:String,name:String,version:String}
+type AdvisoryEvidence=Record{purl:String,id:String,severity:String}
+type DependencyReview=Record{components:Int,advisories:Int,affectedComponents:Int,critical:Int,high:Int,medium:Int,low:Int,coverage:String,ok:Bool}
+fn safeLabel(s:String)->Bool {s!="" && textLength(s)<257 && trim(s)==s && isPrintable(s)}
+fn validPurl(s:String)->Bool {safeLabel(s) && startsWith(s,"pkg:") && contains(s,"@") && !contains(s," ")}
+fn cmpKey(c:ComponentEvidence)->String {c.purl}
+fn advKey(a:AdvisoryEvidence)->String {jsonEncodeCanonical([a.purl,a.id])}
+fn validComponent(c:ComponentEvidence)->Bool {validPurl(c.purl) && safeLabel(c.name) && safeLabel(c.version)}
+fn validAdvice(a:AdvisoryEvidence)->Bool {validPurl(a.purl) && safeLabel(a.id) && (a.severity=="critical" || a.severity=="high" || a.severity=="medium" || a.severity=="low")}
+fn checkComponents(cs:List[ComponentEvidence])->Bool {len(cs)<129 && all(cs,validComponent) && len(distinctBy(cs,cmpKey))==len(cs)}
+export fn reviewDependencies(cs:List[ComponentEvidence],advisories:List[AdvisoryEvidence],snapshotProvided:Bool)->DependencyReview {
+ require(checkComponents(cs) && len(advisories)<257 && all(advisories,validAdvice) && len(distinctBy(advisories,advKey))==len(advisories),"invalid dependency inventory")
+ require(snapshotProvided || len(advisories)==0,"advisory snapshot not declared")
+ let byPackage=groupBy(cs,cmpKey)
+ let matched=filter(advisories,fn(a){has(byPackage,a.purl)})
+ record{components:len(cs),advisories:len(advisories),affectedComponents:len(uniqueList(for a in matched{a.purl})),critical:countWhere(matched,fn(a){a.severity=="critical"}),high:countWhere(matched,fn(a){a.severity=="high"}),medium:countWhere(matched,fn(a){a.severity=="medium"}),low:countWhere(matched,fn(a){a.severity=="low"}),coverage:if snapshotProvided{"supplied-snapshot"}else{"unavailable"},ok:snapshotProvided && len(matched)==0}
+}
+export fn dependencySBOM(cs:List[ComponentEvidence])->String {
+ require(checkComponents(cs),"invalid SBOM inventory")
+ let components=for c in sortBy(cs,cmpKey){dict{"type":"library","name":c.name,"version":c.version,"purl":c.purl}}
+ jsonEncodeCanonical(record{bomFormat:"CycloneDX",specVersion:"1.5",version:1,components:components})
+}

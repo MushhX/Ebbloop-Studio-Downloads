@@ -1,0 +1,26 @@
+# Privacy-preserving survey summaries. 0 = unanswered in Likert; -1 in NPS.
+type Likert = Record{received: Int,answered: Int,missing: Int,counts: List[Int],averageBps: Option[Int]}
+export fn likertSummary(values: List[Int])->Likert {
+  fn valid(n:Int)->Bool {!(n<0) && n<6}
+  require(len(values)<513 && all(values,valid),"Likert responses must be 0..5")
+  fn answered(n:Int)->Bool {0<n}
+  let answers=filter(values,answered)
+  fn countScore(n:Int)->Int {fn matchScore(v:Int)->Bool{v==n};countWhere(answers,matchScore)}
+  let n=len(answers)
+  record{received:len(values),answered:n,missing:len(values)-n,counts:for s in range(1,6){countScore(s)},averageBps:if n==0{none(Int)}else{some(sum(answers)*10000/n)}}
+}
+
+type NPS = Record{answered: Int,missing: Int,promoters: Int,passives: Int,detractors: Int,netScoreBps: Option[Int]}
+export fn netPromoterSummary(values: List[Int])->NPS {
+  fn valid(n:Int)->Bool {!(n<0-1) && n<11}
+  require(len(values)<513 && all(values,valid),"NPS responses must be -1..10")
+  fn active(n:Int)->Bool {!(n<0)}
+  fn promoter(n:Int)->Bool {8<n}
+  fn passive(n:Int)->Bool {6<n && n<9}
+  fn detractor(n:Int)->Bool {n<7}
+  let answers=filter(values,active)
+  let n=len(answers)
+  let pro=countWhere(answers,promoter)
+  let det=countWhere(answers,detractor)
+  record{answered:n,missing:len(values)-n,promoters:pro,passives:countWhere(answers,passive),detractors:det,netScoreBps:if n==0{none(Int)}else{some((pro-det)*10000/n)}}
+}

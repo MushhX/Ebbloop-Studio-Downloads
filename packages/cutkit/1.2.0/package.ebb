@@ -1,0 +1,58 @@
+type CutClip = Record{key: String, name: String, inMs: Int, outMs: Int, volume: Int}
+
+export fn cutDuration(clips: List[CutClip]) -> Int {
+  fn valid(c: CutClip) -> Bool {
+    c.key != "" && textLength(c.key) < 1025 && c.name != "" &&
+    !(c.inMs < 0) && c.inMs < c.outMs && c.outMs < 3600001 && !(c.outMs - c.inMs < 100) &&
+    !(c.volume < 0) && c.volume < 101
+  }
+  require(len(clips) < 41 && all(clips, valid), "invalid Ebbloop Cut clip")
+  sum(clips, fn(c: CutClip) { c.outMs - c.inMs })
+}
+
+export fn cutProject(name: String, preset: String, clips: List[CutClip]) -> String {
+  let duration = cutDuration(clips)
+  require(trim(name) != "" && textLength(name) < 121 && isPrintable(name), "invalid project name")
+  require(preset == "landscape" || preset == "vertical" || preset == "square", "unknown video preset")
+  require(duration < 600001, "maximum export length is 10 minutes")
+  jsonEncodeCanonical(record{format: "ebb-cut-v1", name: name, preset: preset, clips: clips})
+}
+
+
+export fn cutSourceKey(name: String, bytes: Int, modifiedMs: Int) -> String {
+  require(trim(name) != "" && textLength(name) < 261 && isPrintable(name), "invalid original filename")
+  require(0 < bytes && !(modifiedMs < 0), "invalid original file metadata")
+  "[" + jsonEncodeCanonical(name) + "," + toText(bytes) + "," + toText(modifiedMs) + "]"
+}
+
+type CutCaption = Record{inMs: Int, outMs: Int, text: String}
+
+export fn cutProjectRender(name: String, preset: String, quality: String, fps: Int, clips: List[CutClip], captions: List[CutCaption]) -> String {
+  let duration = cutDuration(clips)
+  require(trim(name) != "" && textLength(name) < 121 && isPrintable(name), "invalid project name")
+  require(preset == "landscape" || preset == "vertical" || preset == "square", "unknown video preset")
+  require((quality == "720" || quality == "1080") && (fps == 24 || fps == 30 || fps == 60), "invalid export profile")
+  require(0 < len(clips) && duration < 600001 && len(captions) < 301, "invalid export duration or subtitle count")
+  let ordered = sortBy(captions, fn(c: CutCaption) { c.inMs })
+  fn valid(i: Int) -> Bool {
+    let c = ordered[i]
+    !(c.inMs < 0) && c.inMs < c.outMs && !(duration < c.outMs) && !(c.outMs - c.inMs < 100) &&
+    (i == 0 || !(c.inMs < ordered[i - 1].outMs)) &&
+    trim(c.text) != "" && textLength(c.text) < 101 && isPrintable(c.text) &&
+    !contains(c.text, "<") && !contains(c.text, ">") && !contains(c.text, "{") && !contains(c.text, "}")
+  }
+  require(all(range(0, len(ordered)), valid), "invalid or overlapping caption")
+  jsonEncodeCanonical(record{format: "ebb-cut-v1", name: name, preset: preset, quality: quality, fps: fps, clips: clips, captions: ordered})
+}
+
+type CutPosition=Record{index:Int,key:String,name:String,startMs:Int,endMs:Int}
+export fn cutTimelinePositions(clips:List[CutClip])->List[CutPosition] {
+  let duration=cutDuration(clips)
+  require(duration<600001,"maximum export length is 10 minutes")
+  fn position(i:Int)->CutPosition {
+    let c=clips[i]
+    let start=sum(slice(clips,0,i),fn(row:CutClip){row.outMs-row.inMs})
+    record{index:i,key:c.key,name:c.name,startMs:start,endMs:start+c.outMs-c.inMs}
+  }
+  for i in range(0,len(clips)){position(i)}
+}

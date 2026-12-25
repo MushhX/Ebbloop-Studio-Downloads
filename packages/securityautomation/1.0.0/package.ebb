@@ -1,0 +1,15 @@
+# Deterministic due-date calculation and CI policy decisions; never modifies systems.
+type AuditJob=Record{id:String,lastRun:Int,intervalSeconds:Int}
+type GateEvidence=Record{checks:Int,warnings:Int,critical:Int,complete:Bool}
+export fn reviewSchedule(jobs:List[AuditJob],now:Int)->Record{jobs:Int,due:Int,waiting:Int,nextDue:Option[Int]} {
+ fn valid(x:AuditJob)->Bool {x.id!="" && textLength(x.id)<129 && trim(x.id)==x.id && isPrintable(x.id) && !(x.lastRun<0) && !(now<x.lastRun) && 0<x.intervalSeconds && x.intervalSeconds<31536001}
+ require(len(jobs)<129 && !(now<0) && now<253402300800 && all(jobs,valid) && len(distinctBy(jobs,fn(x){x.id}))==len(jobs),"invalid audit schedule")
+ let waiting=filter(jobs,fn(x){now<x.lastRun+x.intervalSeconds})
+ let ordered=sortBy(waiting,fn(x){x.lastRun+x.intervalSeconds})
+ record{jobs:len(jobs),due:len(jobs)-len(waiting),waiting:len(waiting),nextDue:if len(ordered)==0{none(Int)}else{some(ordered[0].lastRun+ordered[0].intervalSeconds)}}
+}
+export fn securityPolicyGate(e:GateEvidence,maxWarnings:Int,maxCritical:Int)->Record{pass:Bool,reason:String} {
+ require(!(e.checks<0) && e.checks<11000001 && !(e.warnings<0) && !(e.critical<0) && !(e.checks<e.warnings+e.critical) && !(maxWarnings<0) && !(maxCritical<0) && maxWarnings<11000001 && maxCritical<11000001,"invalid policy counters")
+ let reason=if !e.complete || e.checks==0{"incomplete-evidence"}else{if maxWarnings<e.warnings || maxCritical<e.critical{"threshold-exceeded"}else{"passed"}}
+ record{pass:reason=="passed",reason:reason}
+}

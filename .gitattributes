@@ -3,3 +3,5 @@ registry.json text eol=lf
 
 registry-v2.json text eol=lf
 *.ed25519 -text
+
+registry-v3.json text eol=lf

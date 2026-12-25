@@ -1,0 +1,27 @@
+# Review explicit metadata from a service you control, never connect to a target.
+type WebEvidence=Record{https:Bool,tls:String,certDays:Int,hsts:Bool,csp:Bool,frameProtection:Bool,nosniff:Bool,secureCookies:Bool}
+type WebReview=Record{checks:Int,critical:Int,warnings:Int,findings:List[String],ok:Bool}
+export fn reviewWebEvidence(e:WebEvidence,warnDays:Int)->WebReview {
+ require((e.tls=="none" || e.tls=="1.0" || e.tls=="1.1" || e.tls=="1.2" || e.tls=="1.3") && -36601<e.certDays && e.certDays<36601 && 0<warnDays && warnDays<366,"invalid web evidence")
+ let transport=!e.https || !(e.tls=="1.2" || e.tls=="1.3")
+ let expired=e.certDays<0
+ let soon=!expired && e.certDays<warnDays
+ let checks=[record{bad:transport,critical:true,code:"insecure-transport"},record{bad:expired||soon,critical:expired,code:if expired{"certificate-expired"}else{"certificate-expiring"}},record{bad:!e.hsts,critical:false,code:"missing-hsts"},record{bad:!e.csp,critical:false,code:"missing-csp"},record{bad:!e.frameProtection,critical:false,code:"missing-frame-protection"},record{bad:!e.nosniff,critical:false,code:"missing-nosniff"},record{bad:!e.secureCookies,critical:false,code:"missing-secure-cookies"}]
+ let findings=filter(checks,fn(x){x.bad})
+ let critical=countWhere(findings,fn(x){x.critical})
+ record{checks:len(checks),critical:critical,warnings:len(findings)-critical,findings:for x in findings{x.code},ok:len(findings)==0}
+}
+
+# Portfolio of explicit service observations; no URL or certificate content retained.
+export fn reviewWebPortfolio(rows:List[WebEvidence],warnDays:Int)->Record{services:Int,checks:Int,critical:Int,warnings:Int,affected:Int} {
+ require(0<len(rows) && len(rows)<33 && 0<warnDays && warnDays<366,"invalid web portfolio")
+ let reviews=for x in rows {reviewWebEvidence(x,warnDays)}
+ record{services:len(rows),checks:len(rows)*7,critical:fold(for x in reviews{x.critical},0,fn(a:Int,b:Int){a+b}),warnings:fold(for x in reviews{x.warnings},0,fn(a:Int,b:Int){a+b}),affected:countWhere(reviews,fn(x){!x.ok})}
+}
+
+# Bridge actual HEAD/TLS observations into the offline evidence review.
+type WebObservation=Record{https:Bool,tls:String,certDays:Int,hsts:Bool,csp:Bool,frameProtection:Bool,nosniff:Bool,secureCookies:Bool,status:Int,cookieCount:Int,headerEvidenceOnly:Bool}
+export fn reviewWebObservation(o:WebObservation,warnDays:Int)->WebReview {
+ require(o.headerEvidenceOnly && 99<o.status && o.status<600 && !(o.cookieCount<0) && o.cookieCount<4097,"invalid HTTP observation")
+ reviewWebEvidence(record{https:o.https,tls:o.tls,certDays:o.certDays,hsts:o.hsts,csp:o.csp,frameProtection:o.frameProtection,nosniff:o.nosniff,secureCookies:o.secureCookies},warnDays)
+}

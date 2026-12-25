@@ -1,0 +1,189 @@
+# Small inventory planning helpers; outputs are recommendations, not stock writes.
+type Stock = Record{sku: String, counted: Int, reorderAt: Int, target: Int}
+type Reorder = Record{sku: String, quantity: Int}
+type Count = Record{expected: Int, counted: Int, delta: Int}
+
+fn code(x: Stock) -> String { x.sku }
+fn stockCount(v: Int) -> Bool { !(v < 0) && v < 1000000001 }
+
+export fn restockPlan(rows: List[Stock]) -> List[Reorder] {
+  fn valid(x: Stock) -> Bool {
+    x.sku != "" && trim(x.sku) == x.sku && isPrintable(x.sku) && textLength(x.sku) < 65 &&
+      stockCount(x.counted) && stockCount(x.reorderAt) && stockCount(x.target) && !(x.target < x.reorderAt)
+  }
+  require(len(rows) < 10001 && all(rows, valid), "invalid inventory row or too many rows")
+  require(len(distinctBy(rows, code)) == len(rows), "duplicate SKU")
+  fn low(x: Stock) -> Bool { !(x.reorderAt < x.counted) && x.counted < x.target }
+  fn order(x: Stock) -> Reorder { record{sku: x.sku, quantity: x.target - x.counted} }
+  for x in filter(rows, low) { order(x) }
+}
+
+export fn inventoryVariance(expected: Int, counted: Int) -> Count {
+  require(stockCount(expected) && stockCount(counted), "stock count must be in 0..1000000000")
+  record{expected: expected, counted: counted, delta: counted - expected}
+}
+
+type Valued = Record{sku: String, units: Int, unitValue: Int}
+fn valuedSku(row: Valued) -> String { row.sku }
+
+# All values in the caller's integer units (e.g. cents).
+export fn inventoryValue(rows: List[Valued]) -> Record{skus: Int, units: Int, value: Int} {
+  fn valid(row: Valued) -> Bool {
+    row.sku != "" && trim(row.sku) == row.sku && isPrintable(row.sku) && textLength(row.sku) < 65 &&
+      stockCount(row.units) && !(row.unitValue < 0) && row.unitValue < 1000001
+  }
+  require(len(rows) < 1001 && all(rows, valid), "invalid or oversized valuation data")
+  require(len(distinctBy(rows, valuedSku)) == len(rows), "duplicate SKU")
+  fn units(row: Valued)->Int {row.units}
+  fn value(row: Valued)->Int {row.units*row.unitValue}
+  record{skus:len(rows),units:sum(rows,units),value:sum(rows,value)}
+}
+
+export fn restockCases(counted: Int, target: Int, caseSize: Int, caseCost: Int) -> Record{cases: Int, units: Int, cost: Int} {
+  require(stockCount(counted) && stockCount(target) && 0 < caseSize && caseSize < 1000001 && stockCount(caseCost), "invalid restock case")
+  let missing = if counted < target { target-counted } else { 0 }
+  let cases = (missing+caseSize-1)/caseSize
+  record{cases:cases,units:cases*caseSize,cost:cases*caseCost}
+}
+
+# New arithmetic and planning utilities.
+export fn availableUnits(onHand: Int,reserved: Int) -> Int {
+  require(stockCount(onHand) && stockCount(reserved),"invalid stock count")
+  if reserved<onHand {onHand-reserved}else{0}
+}
+
+export fn backorderUnits(onHand: Int,demand: Int) -> Int {
+  availableUnits(demand,onHand)
+}
+
+export fn projectedUnits(onHand: Int,incoming: Int,demand: Int) -> Int {
+  require(stockCount(onHand) && stockCount(incoming) && stockCount(demand),"invalid stock projection")
+  onHand+incoming-demand
+}
+
+export fn safeToPromise(onHand: Int,reserved: Int,buffer: Int) -> Int {
+  require(stockCount(buffer),"invalid safety buffer")
+  availableUnits(availableUnits(onHand,reserved),buffer)
+}
+
+export fn stockCoverDays(onHand: Int,dailyUse: Int) -> Int {
+  require(stockCount(onHand) && stockCount(dailyUse) && 0<dailyUse,"invalid consumption")
+  onHand/dailyUse
+}
+
+export fn countVarianceBps(expected: Int,counted: Int) -> Int {
+  let row=inventoryVariance(expected,counted)
+  require(0<expected,"cannot compare against zero stock")
+  row.delta*10000/expected
+}
+
+export fn pickableRows(rows: List[Stock]) -> List[String] {
+  fn pickable(x: Stock)->Bool { stockCount(x.counted) && 0<x.counted }
+  for r in filter(rows,pickable) {r.sku}
+}
+
+export fn reserveStock(onHand: Int,reserved: Int,requested: Int) -> Record{taken: Int,unfilled: Int} {
+  require(stockCount(requested),"invalid reservation")
+  let ready=availableUnits(onHand,reserved)
+  let take=if ready<requested {ready}else{requested}
+  record{taken:take,unfilled:requested-take}
+}
+
+export fn expiryUnits(rows: List[Record{units: Int,expiresDay: Int}],fromDay: Int,toDay: Int) -> Int {
+  require(stockCount(fromDay) && stockCount(toDay) && !(toDay<fromDay) && len(rows)<257,"invalid expiry window")
+  fn validExpiry(r: Record{units: Int,expiresDay: Int})->Bool {stockCount(r.units) && stockCount(r.expiresDay)}
+  require(all(rows,validExpiry),"invalid expiry row")
+  fn due(r: Record{units: Int,expiresDay: Int})->Bool {!(r.expiresDay<fromDay) && r.expiresDay<toDay}
+  sum(for row in filter(rows,due) {row.units})
+}
+
+export fn coverageBps(filled: Int,requested: Int) -> Int {
+  require(stockCount(filled) && stockCount(requested) && !(requested<filled) && 0<requested,"invalid fulfillment")
+  filled*10000/requested
+}
+
+type WarehouseStock = Record{warehouse: String,sku: String,units: Int}
+type WarehouseSummary = Record{count: Int,total: Int,minimum: Int,maximum: Int}
+export fn warehouseStockSummary(rows: List[WarehouseStock])->Dict[WarehouseSummary] {
+  fn label(s: String)->Bool {s!="" && textLength(s)<65 && isPrintable(s) && trim(s)==s}
+  fn valid(x: WarehouseStock)->Bool {label(x.warehouse) && label(x.sku) && stockCount(x.units)}
+  require(len(rows)<129 && all(rows,valid),"invalid warehouse stock")
+  fn key(x: WarehouseStock)->String {jsonEncode([x.warehouse,x.sku])}
+  require(len(distinctBy(rows,key))==len(rows),"duplicate SKU in warehouse")
+  fn whereStored(x: WarehouseStock)->String {x.warehouse}
+  fn units(x: WarehouseStock)->Int {x.units}
+  groupSummary(rows,whereStored,units)
+}
+
+type StockSnapshotChange = Record{added: List[String],removed: List[String],changed: List[String]}
+type StockChangeCount = Record{added: Int,removed: Int,changed: Int}
+type CountedSKU = Record{sku: String, units: Int}
+fn countedKey(x: CountedSKU)->String {x.sku}
+export fn stockSnapshotChanges(before: List[CountedSKU],after: List[CountedSKU])->StockSnapshotChange {
+  fn valid(x: CountedSKU)->Bool {x.sku!="" && textLength(x.sku)<65 && isPrintable(x.sku) && trim(x.sku)==x.sku && stockCount(x.units)}
+  require(len(before)<129 && len(after)<129 && all(before,valid) && all(after,valid),"invalid stock snapshot")
+  reconcileBy(before,after,countedKey)
+}
+export fn stockSnapshotCounts(before: List[CountedSKU],after: List[CountedSKU])->StockChangeCount {
+  let d=stockSnapshotChanges(before,after)
+  record{added:len(d.added),removed:len(d.removed),changed:len(d.changed)}
+}
+
+type StockMovement = Record{reference: String, kind: String, sku: String, warehouse: String, units: Int}
+type MovementReport = Record{saleUnits: Int, transferredUnits: Int, receipts: Int, returns: Int, verifiedTransfers: List[String], unresolvedTransfers: List[String]}
+fn moveReference(m: StockMovement)->String {m.reference}
+fn moveUnits(m: StockMovement)->Int {m.units}
+
+export fn auditMovements(rows: List[StockMovement])->MovementReport {
+  fn label(value: String)->Bool {value!="" && textLength(value)<65 && isPrintable(value) && trim(value)==value}
+  fn valid(m: StockMovement)->Bool {
+    label(m.reference) && label(m.sku) && label(m.warehouse) && 0<m.units && stockCount(m.units) &&
+    (m.kind=="sale" || m.kind=="receipt" || m.kind=="return" || m.kind=="transfer-out" || m.kind=="transfer-in")
+  }
+  require(len(rows)<49 && all(rows,valid),"invalid stock movements")
+  fn moving(m: StockMovement)->Bool {m.kind=="transfer-out" || m.kind=="transfer-in"}
+  fn ordinary(m: StockMovement)->Bool {!moving(m)}
+  let normal=filter(rows,ordinary)
+  let transfers=filter(rows,moving)
+  let grouped=groupBy(transfers,moveReference)
+  let refs=distinctBy(transfers,moveReference)
+  require(len(distinctBy(normal,moveReference))==len(normal) &&
+    len(intersectList(for m in normal {m.reference},for m in refs {m.reference}))==0,"duplicate or reused movement reference")
+  fn matched(m: StockMovement)->Bool {
+    let pair=unwrapOr(lookup(grouped,m.reference),empty(StockMovement))
+    if len(pair)!=2 {false} else {
+      pair[0].kind!=pair[1].kind && pair[0].sku==pair[1].sku && pair[0].units==pair[1].units &&
+        pair[0].warehouse!=pair[1].warehouse
+    }
+  }
+  let balanced=filter(refs,matched)
+  fn kind(m: StockMovement)->String {m.kind}
+  let totals=sumBy(normal,kind,moveUnits)
+  let confirmed=for m in balanced {m.reference}
+  record{saleUnits:unwrapOr(lookup(totals,"sale"),0),transferredUnits:sum(for m in balanced {m.units}),
+    receipts:unwrapOr(lookup(totals,"receipt"),0),returns:unwrapOr(lookup(totals,"return"),0),
+    verifiedTransfers:confirmed,unresolvedTransfers:diffList(for m in refs {m.reference},confirmed)}
+}
+
+# Rank shortages by deficit relative to target; keep source order on ties.
+type RestockCost = Record{sku: String,counted: Int,reorderAt: Int,target: Int,unitCost: Int}
+type RestockPriority = Record{sku: String,quantity: Int,cost: Int,deficitBps: Int}
+export fn prioritizedRestock(rows: List[RestockCost])->List[RestockPriority] {
+  fn valid(x: RestockCost)->Bool {x.sku!="" && trim(x.sku)==x.sku && isPrintable(x.sku) && textLength(x.sku)<65 && stockCount(x.counted) && stockCount(x.reorderAt) && stockCount(x.target) && !(x.unitCost<0) && x.unitCost<1000001 && !(x.target<x.reorderAt)}
+  fn skuKey(x: RestockCost)->String{x.sku}
+  require(len(rows)<129 && all(rows,valid) && len(distinctBy(rows,skuKey))==len(rows),"invalid or duplicate restock data")
+  fn needsOrder(x: RestockCost)->Bool {!(x.reorderAt<x.counted) && x.counted<x.target}
+  fn plan(x: RestockCost)->RestockPriority {
+    let qty=x.target-x.counted
+    record{sku:x.sku,quantity:qty,cost:qty*x.unitCost,deficitBps:qty*10000/x.target}
+  }
+  fn priority(x: RestockPriority)->Int {0-x.deficitBps}
+  sortBy(for row in filter(rows,needsOrder){plan(row)},priority)
+}
+
+export fn restockCostSummary(rows: List[RestockCost])->Record{orders: Int,units: Int,totalCost: Int} {
+  let plans=prioritizedRestock(rows)
+  fn units(x:RestockPriority)->Int{x.quantity}
+  fn cost(x:RestockPriority)->Int{x.cost}
+  record{orders:len(plans),units:sum(plans,units),totalCost:sum(plans,cost)}
+}

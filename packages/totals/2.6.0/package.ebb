@@ -1,0 +1,126 @@
+import {fee, cappedFees} from "pkg:fees@1.4.0"
+
+export fn subtotal(prices: List[Int]) -> Int { sum(prices) }
+export fn totalWithFee(prices: List[Int]) -> Int {
+  subtotal(prices) + fee()
+}
+
+export fn invoiceBreakdown(prices: List[Int]) -> Record{subtotal: Int, fees: Int, total: Int} {
+  let base = subtotal(prices)
+  let surcharge = fee()
+  record{subtotal: base, fees: surcharge, total: base + surcharge}
+}
+
+export fn cappedInvoice(prices: List[Int], orders: Int, cap: Int) -> Record{subtotal: Int, fees: Int, total: Int} {
+  fn nonnegative(value: Int) -> Bool { !(value < 0) }
+  require(all(prices, nonnegative), "capped invoice prices cannot be negative")
+  let base = subtotal(prices)
+  let surcharge = cappedFees(orders, cap)
+  record{subtotal: base, fees: surcharge, total: base + surcharge}
+}
+
+# Discount applies before fees and rounds halves up in the supplied integer unit.
+export fn discountedInvoice(prices: List[Int], discountBps: Int, orders: Int, feeCap: Int) -> Record{subtotal: Int, discount: Int, fees: Int, total: Int} {
+  fn valid(v: Int) -> Bool { !(v < 0) && v < 1000000001 }
+  require(len(prices) < 10001 && all(prices, valid), "invoice prices must be in 0..1000000000 (up to 10000 rows)")
+  require(!(discountBps < 0) && discountBps < 10001, "discount basis points must be in 0..10000")
+  let base = subtotal(prices)
+  let discount = (base * discountBps + 5000) / 10000
+  let service = cappedFees(orders, feeCap)
+  require(!(9223372036854775807 - (base - discount) < service), "invoice total exceeds Int")
+  record{subtotal: base, discount: discount, fees: service, total: base - discount + service}
+}
+
+# Callers supply any applicable rate; the package does not choose tax rules.
+export fn invoiceTaxQuote(prices: List[Int], discountBps: Int, orders: Int, feeCap: Int, taxBps: Int, taxFees: Bool) -> Record{subtotal: Int, discount: Int, fees: Int, tax: Int, total: Int} {
+  require(!(taxBps < 0) && taxBps < 10001 && !(feeCap < 0) && feeCap < 1000000001, "invalid tax rate or fee cap")
+  let invoice = discountedInvoice(prices,discountBps,orders,feeCap)
+  let taxable = invoice.subtotal - invoice.discount + (if taxFees { invoice.fees } else { 0 })
+  let tax = (taxable*taxBps+5000)/10000
+  record{subtotal: invoice.subtotal, discount: invoice.discount, fees: invoice.fees, tax: tax, total: invoice.total+tax}
+}
+
+# New arithmetic and planning utilities.
+fn invoiceUnit(x: Int) -> Bool { !(x<0) && x<1000000001 }
+fn invoiceAmount(x: Int) -> Bool { !(x<0) && x<100000000000001 }
+
+export fn lineTotal(qty: Int,unit: Int) -> Int {
+  require(invoiceUnit(qty) && invoiceUnit(unit),"invalid invoice line")
+  qty*unit
+}
+
+export fn sumLineTotals(rows: List[Record{qty: Int,unit: Int}]) -> Int {
+  require(len(rows)<257,"too many invoice lines")
+  fn small(row: Record{qty: Int,unit: Int})->Bool {invoiceUnit(row.qty) && row.unit<1000001 && !(row.unit<0)}
+  require(all(rows,small),"invalid invoice line")
+  sum(for r in rows {lineTotal(r.qty,r.unit)})
+}
+
+export fn creditApplied(balance: Int,credit: Int) -> Int {
+  require(invoiceAmount(balance) && invoiceAmount(credit),"invalid credit")
+  if credit<balance {credit}else{balance}
+}
+
+export fn netAfterCredit(balance: Int,credit: Int) -> Int {
+  balance-creditApplied(balance,credit)
+}
+
+export fn refundRemaining(paid: Int,returned: Int) -> Int {
+  require(invoiceAmount(paid) && invoiceAmount(returned) && !(paid<returned),"invalid refund history")
+  paid-returned
+}
+
+export fn paymentBalance(billed: Int,paid: Int) -> Record{due: Int,overpaid: Int} {
+  require(invoiceAmount(billed) && invoiceAmount(paid),"invalid payment")
+  if paid<billed {record{due:billed-paid,overpaid:0}}else{record{due:0,overpaid:paid-billed}}
+}
+
+export fn invoiceChange(expected: Int,actual: Int) -> Int {
+  require(invoiceAmount(expected) && invoiceAmount(actual),"invalid invoice comparison")
+  actual-expected
+}
+
+export fn meanLinePrice(prices: List[Int]) -> Int {
+  require(0<len(prices) && len(prices)<257 && all(prices,invoiceUnit),"invalid price series")
+  (sum(prices)+len(prices)/2)/len(prices)
+}
+
+export fn splitDeposit(amount: Int,depositBps: Int) -> Record{deposit: Int,remainder: Int} {
+  require(invoiceAmount(amount) && !(depositBps<0) && depositBps<10001,"invalid deposit")
+  let deposit=(amount*depositBps+5000)/10000
+  record{deposit:deposit,remainder:amount-deposit}
+}
+
+export fn planInstallments(amount: Int,count: Int) -> List[Int] {
+  require(invoiceAmount(amount) && 0<count && count<129,"invalid installment plan")
+  let base=amount/count
+  let extra=floorMod(amount,count)
+  for i in range(0,count) {base+(if i<extra {1}else{0})}
+}
+
+type LineDiscount=Record{index:Int,base:Int,remainder:Int}
+export fn allocateInvoiceDiscount(prices:List[Int],bps:Int)->List[Int] {
+  require(len(prices)<129 && all(prices,invoiceUnit) && !(bps<0) && bps<10001,"invalid line discount")
+  let target=(sum(prices)*bps+5000)/10000
+  fn part(i:Int)->LineDiscount{let amount=prices[i]*bps;record{index:i,base:amount/10000,remainder:floorMod(amount,10000)}}
+  let lines=for i in range(0,len(prices)){part(i)}
+  let extra=target-sum(for line in lines{line.base})
+  fn priority(l:LineDiscount)->Int{(0-l.remainder)*128+l.index}
+  let selected=for line in slice(sortBy(lines,priority),0,extra){line.index}
+  fn chosen(j:Int)->String {jsonEncode(j)}
+  let winners=countBy(selected,chosen)
+  fn bonus(i:Int)->Int {unwrapOr(lookup(winners,jsonEncode(i)),0)}
+  for line in lines {line.base+bonus(line.index)}
+}
+export fn installmentBalances(schedule:List[Int],paid:Int)->Record{paid:Int,due:Int,overpaid:Int,remaining:List[Int]} {
+  require(len(schedule)<129 && all(schedule,invoiceAmount) && invoiceAmount(paid),"invalid payment schedule")
+  let total=sum(schedule)
+  require(invoiceAmount(total),"total installment balance exceeds limit")
+  fn remaining(i:Int)->Int {
+    let previous=sum(slice(schedule,0,i))
+    let used=if paid<previous {0}else{if schedule[i]<paid-previous{schedule[i]}else{paid-previous}}
+    schedule[i]-used
+  }
+  let balance=paymentBalance(total,paid)
+  record{paid:paid-balance.overpaid,due:balance.due,overpaid:balance.overpaid,remaining:for i in range(0,len(schedule)){remaining(i)}}
+}

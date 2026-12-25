@@ -1,0 +1,88 @@
+# Offline summaries of activity already recorded by the operator.
+type Event = Record{category: String,level: String,count: Int}
+type Review = Record{info: Int,warning: Int,critical: Int}
+fn knownEvent(e: Event) -> Bool {
+  isPrintable(e.category) && trim(e.category)==e.category && e.category!="" && textLength(e.category)<65 &&
+    (e.level=="info" || e.level=="warning" || e.level=="critical") && 0<e.count && e.count<1000001
+}
+fn validateEvents(events: List[Event]) -> Bool {
+  len(events)<257 && all(events,knownEvent)
+}
+fn eventCategory(e: Event)->String {e.category}
+fn eventCount(e: Event)->Int {e.count}
+export fn auditTotals(events: List[Event])->Review {
+  require(validateEvents(events),"invalid audit batch")
+  fn level(e: Event)->String {e.level}
+  let counts=sumBy(events,level,eventCount)
+  record{info:unwrapOr(lookup(counts,"info"),0),warning:unwrapOr(lookup(counts,"warning"),0),critical:unwrapOr(lookup(counts,"critical"),0)}
+}
+export fn auditCategoryCounts(events: List[Event])->Dict[Int] {
+  require(validateEvents(events),"invalid audit batch")
+  sumBy(events,eventCategory,eventCount)
+}
+export fn criticalCategories(events: List[Event])->List[String] {
+  require(validateEvents(events),"invalid audit batch")
+  fn critical(e: Event)->Bool {e.level=="critical"}
+  uniqueList(for e in filter(events,critical) {e.category})
+}
+
+fn severityRank(level: String)->Int {
+  if level=="critical" {2} else {if level=="warning" {1} else {0}}
+}
+export fn auditCategoryCountsAtLeast(events: List[Event], minimum: String)->Dict[Int] {
+  require(validateEvents(events),"invalid audit batch")
+  require(minimum=="info" || minimum=="warning" || minimum=="critical","unknown minimum severity")
+  let limit=severityRank(minimum)
+  fn included(e: Event)->Bool {!(severityRank(e.level)<limit)}
+  sumBy(filter(events,included),eventCategory,eventCount)
+}
+
+type CategorySummary = Record{count: Int,total: Int,minimum: Int,maximum: Int}
+export fn auditCategorySummaryAtLeast(events: List[Event], minimum: String)->Dict[CategorySummary] {
+  require(validateEvents(events),"invalid audit batch")
+  require(minimum=="info" || minimum=="warning" || minimum=="critical","unknown minimum severity")
+  let limit=severityRank(minimum)
+  fn included(e: Event)->Bool {!(severityRank(e.level)<limit)}
+  groupSummary(filter(events,included),eventCategory,eventCount)
+}
+
+type LocalEvent = Record{source: String, category: String, level: String, count: Int, localSeconds: Int, utcOffsetMinutes: Int}
+type Entry = Record{source: String, category: String, level: String, count: Int, utcSeconds: Int}
+type RedactedWindow = Record{startUtcSeconds: Int, info: Int, warning: Int, critical: Int}
+fn entryTime(e: Entry)->Int {e.utcSeconds}
+
+export fn auditTimeline(events: List[LocalEvent])->List[Entry] {
+  fn valid(e: LocalEvent)->Bool {
+    knownEvent(record{category:e.category,level:e.level,count:e.count}) &&
+    e.source!="" && textLength(e.source)<65 && isPrintable(e.source) && trim(e.source)==e.source &&
+    !(e.localSeconds < 0) && e.localSeconds < 253402300800 &&
+    !(e.utcOffsetMinutes < -840) && e.utcOffsetMinutes < 841
+  }
+  require(len(events)<25 && all(events,valid),"invalid local audit event")
+  let entries=for e in events {
+    record{source:e.source,category:e.category,level:e.level,count:e.count,utcSeconds:e.localSeconds-e.utcOffsetMinutes*60}
+  }
+  sortBy(entries,entryTime)
+}
+
+export fn auditRedactedJSON(events: List[LocalEvent], windowSeconds: Int)->String {
+  require(59 < windowSeconds && windowSeconds < 86401,"invalid audit window")
+  let entries=auditTimeline(events)
+  fn window(e: Entry)->Int {floorDiv(e.utcSeconds,windowSeconds)*windowSeconds}
+  let buckets=uniqueList(for e in entries {window(e)})
+  fn bucketKey(e: Entry)->String {toText(window(e))}
+  let grouped=groupBy(entries,bucketKey)
+  fn summarize(key: Int)->RedactedWindow {
+    let members=unwrapOr(lookup(grouped,toText(key)),empty(Entry))
+    let group=for e in members {record{category:"event",level:e.level,count:e.count}}
+    let totals=auditTotals(group)
+    record{startUtcSeconds:key,info:totals.info,warning:totals.warning,critical:totals.critical}
+  }
+  jsonEncodeCanonical(record{format:"ebb-audit-redacted-v1",windowSeconds:windowSeconds,windows:for e in buckets {summarize(e)}})
+}
+
+export fn auditSeverityDistribution(events:List[Event])->Record{total:Int,warningBps:Option[Int],criticalBps:Option[Int]} {
+  let c=auditTotals(events)
+  let n=c.info+c.warning+c.critical
+  record{total:n,warningBps:if n==0{none(Int)}else{some(c.warning*10000/n)},criticalBps:if n==0{none(Int)}else{some(c.critical*10000/n)}}
+}

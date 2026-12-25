@@ -1,0 +1,38 @@
+# Combine bounded defensive results; absent evidence never implies that a system is safe.
+type AreaEvidence=Record{area:String,checks:Int,warnings:Int,critical:Int}
+type SecurityReport=Record{format:String,areas:List[AreaEvidence],checks:Int,warnings:Int,critical:Int,coverage:String,status:String}
+fn validArea(a:AreaEvidence)->Bool {
+ let names=["netwatch","webaudit","fileguard","logguard","dependencyaudit","configaudit"]
+ isSome(find(names,fn(n){n==a.area})) && 0<a.checks && a.checks<1000001 && !(a.warnings<0) && !(a.critical<0) && !(a.checks<a.warnings+a.critical)
+}
+export fn securityReport(areas:List[AreaEvidence])->SecurityReport {
+ require(len(areas)<7 && all(areas,validArea) && len(distinctBy(areas,fn(a){a.area}))==len(areas),"invalid or duplicate security evidence")
+ let checks=fold(for a in areas {a.checks},0,fn(a:Int,b:Int){a+b})
+ let warnings=fold(for a in areas {a.warnings},0,fn(a:Int,b:Int){a+b})
+ let critical=fold(for a in areas {a.critical},0,fn(a:Int,b:Int){a+b})
+ let coverage=if len(areas)==6{"complete"}else{"partial"}
+ let status=if 0<critical+warnings{"review"}else{if coverage=="complete"{"clear-in-scope"}else{"unknown"}}
+ record{format:"ebbloop-security-report-v1",areas:areas,checks:checks,warnings:warnings,critical:critical,coverage:coverage,status:status}
+}
+
+# Compare ordered aggregate snapshots; timestamps are explicit and evidence stays local.
+type SecuritySnapshot=Record{time:Int,checks:Int,warnings:Int,critical:Int,complete:Bool}
+export fn compareSecurityHistory(rows:List[SecuritySnapshot])->Record{samples:Int,latestWarnings:Int,latestCritical:Int,warningDelta:Int,criticalDelta:Int,partialSamples:Int} {
+ fn valid(x:SecuritySnapshot)->Bool {!(x.time<0) && x.time<253402300800 && !(x.checks<0) && x.checks<11000001 && !(x.warnings<0) && !(x.critical<0) && !(x.checks<x.warnings+x.critical)}
+ require(0<len(rows) && len(rows)<33 && all(rows,valid) && len(distinctBy(rows,fn(x){jsonEncodeCanonical(x.time)}))==len(rows) && rows==sortBy(rows,fn(x){x.time}),"invalid security history")
+ let latest=rows[len(rows)-1]
+ record{samples:len(rows),latestWarnings:latest.warnings,latestCritical:latest.critical,warningDelta:latest.warnings-rows[0].warnings,criticalDelta:latest.critical-rows[0].critical,partialSamples:countWhere(rows,fn(x){!x.complete})}
+}
+
+# Extended report covers eleven defensive evidence domains; v1 remains unchanged.
+export fn securityReportPro(areas:List[AreaEvidence])->SecurityReport {
+ let names=["netwatch","webaudit","fileguard","logguard","dependencyaudit","configaudit","vulnerabilitykit","secretguard","containerguard","cloudguard","incidentkit"]
+ fn valid(x:AreaEvidence)->Bool {isSome(find(names,fn(n){n==x.area})) && 0<x.checks && x.checks<1000001 && !(x.warnings<0) && !(x.critical<0) && !(x.checks<x.warnings+x.critical)}
+ require(len(areas)<12 && all(areas,valid) && len(distinctBy(areas,fn(a){a.area}))==len(areas),"invalid or duplicate pro security evidence")
+ let checks=fold(for a in areas {a.checks},0,fn(a:Int,b:Int){a+b})
+ let warnings=fold(for a in areas {a.warnings},0,fn(a:Int,b:Int){a+b})
+ let critical=fold(for a in areas {a.critical},0,fn(a:Int,b:Int){a+b})
+ let coverage=if len(areas)==11{"complete"}else{"partial"}
+ let status=if 0<critical+warnings{"review"}else{if coverage=="complete"{"clear-in-scope"}else{"unknown"}}
+ record{format:"ebbloop-security-report-v2",areas:areas,checks:checks,warnings:warnings,critical:critical,coverage:coverage,status:status}
+}

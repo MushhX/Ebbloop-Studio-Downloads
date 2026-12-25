@@ -1,0 +1,112 @@
+# Typed, responsive local HTML components; no scripts, host I/O or raw markup inputs.
+type UiMetric=Record{label:String,value:String,detail:String}
+type UiItem=Record{title:String,description:String,status:String}
+type UiField=Record{name:String,label:String,kind:String,value:String,hint:String,required:Bool,options:List[String]}
+fn goodText(s:String,cap:Int,emptyOk:Bool)->Bool {!(cap<textLength(s)) && (emptyOk || trim(s)!="") && (s=="" || isPrintable(s))}
+fn validChars(s:String,alphabet:String)->Bool {all(split(s,""),fn(c:String)->Bool{contains(alphabet,c)})}
+fn validFieldName(s:String)->Bool {
+  if 0<textLength(s) && textLength(s)<33 {contains("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",split(s,"")[0]) && validChars(s,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")} else {false}
+}
+fn validRoute(s:String)->Bool {
+  s=="/" || (1<textLength(s) && textLength(s)<129 && startsWith(s,"/") && !contains(s,"//") && !endsWith(s,"/") && validChars(s,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-/"))
+}
+fn validTheme(s:String)->Bool {s=="dark" || s=="light" || s=="system"}
+fn validLanguage(s:String)->Bool {s=="en" || s=="es"}
+fn locale(lang:String,en:String,es:String)->String {if lang=="es" {es} else {en}}
+fn attr(s:String)->String {htmlEscape(s)}
+fn uiHead(title:String,subtitle:String,theme:String,language:String)->String {
+ require(goodText(title,100,false) && goodText(subtitle,200,true) && validTheme(theme) && validLanguage(language),"invalid UI title, subtitle, theme or language")
+ "<!doctype html><html lang=\""+language+"\" data-theme=\""+theme+"\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>"+htmlEscape(title)+"</title><style>"+
+ ":root{color-scheme:light;--bg:#f4f7fb;--fg:#14263d;--surface:#fff;--muted:#42546a;--line:#c8d3df;--accent:#086c5e;--accentText:#fff;--bad:#9f2525;--ok:#086c5e}html[data-theme=dark]{color-scheme:dark;--bg:#091422;--fg:#edf7ff;--surface:#122640;--muted:#b9c9dc;--line:#3a5474;--accent:#54e8d0;--accentText:#09261e;--bad:#ffafaf;--ok:#54e8d0}@media(prefers-color-scheme:dark){html[data-theme=system]{color-scheme:dark;--bg:#091422;--fg:#edf7ff;--surface:#122640;--muted:#b9c9dc;--line:#3a5474;--accent:#54e8d0;--accentText:#09261e;--bad:#ffafaf;--ok:#54e8d0}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}main{max-width:980px;margin:0 auto;padding:48px 24px}header{margin-bottom:32px}h1{font-size:clamp(28px,5vw,42px);line-height:1.15;letter-spacing:-.03em;margin:0 0 12px}h2{font-size:21px;margin:0 0 16px}p{margin:0 0 12px}header p,.hint,.detail{color:var(--muted)}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:16px;margin:0 0 32px;padding:0;list-style:none}.metric{background:var(--surface);border-radius:8px;padding:20px;min-width:0}.metric strong{display:block;font-size:30px;font-weight:650;line-height:1.2;margin:8px 0}.metric span{color:var(--muted)}.items{padding:0;list-style:none;margin:0}.item{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:16px 0;border-bottom:1px solid var(--line)}.item:last-child{border-bottom:0}.status{font-weight:600;color:var(--muted)}.status-ready{color:var(--ok)}.status-error{color:var(--bad)}form,.result{max-width:640px;background:var(--surface);padding:24px;border-radius:8px}label{font-weight:600;display:block;margin-bottom:6px}input,textarea,select{width:100%;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;min-height:44px}textarea{min-height:100px;resize:vertical}.field{margin-bottom:22px}.hint{display:block;margin-top:6px;font-size:14px}button,.back{display:inline-block;background:var(--accent);color:var(--accentText);font:inherit;font-weight:650;padding:12px 20px;min-height:44px;border:0;border-radius:6px;text-decoration:none;cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}@media(max-width:600px){main{padding:28px 16px}form,.result{padding:18px}.item{flex-direction:column;gap:4px}button{width:100%}}"+
+ "</style></head><body><main><header><h1>"+htmlEscape(title)+"</h1><p>"+htmlEscape(subtitle)+"</p></header>"
+}
+fn validMetric(m:UiMetric)->Bool {goodText(m.label,80,false) && goodText(m.value,80,false) && goodText(m.detail,160,true)}
+fn validStatus(s:String)->Bool {s=="ready" || s=="pending" || s=="error" || s=="neutral"}
+fn validItem(i:UiItem)->Bool {goodText(i.title,100,false) && goodText(i.description,200,true) && validStatus(i.status)}
+fn statusLabel(s:String,lang:String)->String {if s=="ready" {locale(lang,"Ready","Listo")} else {if s=="pending" {locale(lang,"Pending","Pendiente")} else {if s=="error" {locale(lang,"Error","Error")} else {locale(lang,"Info","Información")}}}}
+export fn uiDashboard(title:String,subtitle:String,metrics:List[UiMetric],items:List[UiItem],theme:String,language:String)->String {
+ require(len(metrics)<9 && len(items)<17 && all(metrics,validMetric) && all(items,validItem),"invalid dashboard data")
+ let metricHtml=for m in metrics {"<li class=\"metric\"><span>"+htmlEscape(m.label)+"</span><strong>"+htmlEscape(m.value)+"</strong><p class=\"detail\">"+htmlEscape(m.detail)+"</p></li>"}
+ let itemHtml=for i in items {"<li class=\"item\"><div><strong>"+htmlEscape(i.title)+"</strong><p class=\"detail\">"+htmlEscape(i.description)+"</p></div><span class=\"status status-"+i.status+"\">"+statusLabel(i.status,language)+"</span></li>"}
+ uiHead(title,subtitle,theme,language)+"<section aria-labelledby=\"summary-heading\"><h2 id=\"summary-heading\">"+locale(language,"Summary","Resumen")+"</h2><ul class=\"metrics\">"+join(metricHtml,"")+"</ul></section><section aria-labelledby=\"items-heading\"><h2 id=\"items-heading\">"+locale(language,"Activity","Actividad")+"</h2><ul class=\"items\">"+join(itemHtml,"")+"</ul></section></main></body></html>"
+}
+fn validChoice(s:String)->Bool {goodText(s,80,false)}
+fn validKind(s:String)->Bool {s=="text" || s=="email" || s=="number" || s=="textarea" || s=="select"}
+fn validUiField(f:UiField)->Bool {
+ validFieldName(f.name) && goodText(f.label,80,false) && goodText(f.value,512,true) && goodText(f.hint,160,true) && validKind(f.kind) &&
+ (if f.kind=="select" {1<len(f.options) && len(f.options)<13 && all(f.options,validChoice) && len(distinctBy(f.options,fn(o:String)->String{o}))==len(f.options) && (f.value=="" || any(f.options,fn(o:String)->Bool{o==f.value}))} else {len(f.options)==0 && (f.kind!="number" || f.value=="" || isSome(tryParseInt(f.value)))})
+}
+fn fieldMarkupWithIssue(f:UiField,lang:String,issue:String)->String {
+ let id="field-"+f.name
+ let hintId="hint-"+f.name
+ let errorId="error-"+f.name
+ let description=hintId+(if issue!="" {" "+errorId} else {""})
+ let common=" id=\""+id+"\" name=\""+f.name+"\" aria-describedby=\""+description+"\""+(if issue!="" {" aria-invalid=\"true\""} else {""})+(if f.required {" required"} else {""})
+ let control=if f.kind=="textarea" {"<textarea"+common+" maxlength=\"512\">"+htmlEscape(f.value)+"</textarea>"} else {
+  if f.kind=="select" {
+   let options=for o in f.options {"<option value=\""+attr(o)+"\""+(if o==f.value {" selected"} else {""})+">"+htmlEscape(o)+"</option>"}
+   "<select"+common+"><option value=\"\""+(if f.value=="" {" selected"} else {""})+">"+locale(lang,"Choose an option","Selecciona una opción")+"</option>"+join(options,"")+"</select>"
+  } else {"<input type=\""+f.kind+"\""+common+" value=\""+attr(f.value)+"\""+(if f.kind=="number" {" step=\"1\""} else {" maxlength=\"512\""})+">"}}
+ let errorMarkup=if issue!="" {"<span class=\"field-error\" id=\""+errorId+"\">"+htmlEscape(issue)+"</span>"} else {""}
+ "<div class=\"field\"><label for=\""+id+"\">"+htmlEscape(f.label)+"</label>"+control+"<span class=\"hint\" id=\""+hintId+"\">"+htmlEscape(f.hint)+"</span>"+errorMarkup+"</div>"
+}
+fn fieldMarkup(f:UiField,lang:String)->String {fieldMarkupWithIssue(f,lang,"")}
+export fn uiForm(title:String,subtitle:String,fields:List[UiField],submitLabel:String,action:String,theme:String,language:String)->String {
+ require(0<len(fields) && len(fields)<17 && all(fields,validUiField) && len(distinctBy(fields,fn(f:UiField)->String{f.name}))==len(fields) && goodText(submitLabel,80,false) && validRoute(action),"invalid UI fields or local form route")
+ let rendered=for f in fields {fieldMarkup(f,language)}
+ uiHead(title,subtitle,theme,language)+"<form action=\""+action+"\" method=\"post\">"+join(rendered,"")+"<button type=\"submit\">"+htmlEscape(submitLabel)+"</button></form></main></body></html>"
+}
+export fn uiResult(title:String,message:String,backPath:String,theme:String,language:String)->String {
+ require(goodText(message,512,false) && validRoute(backPath),"invalid UI result or local back route")
+ uiHead(title,"",theme,language)+"<section class=\"result\"><p>"+htmlEscape(message)+"</p><a class=\"back\" href=\""+backPath+"\">"+locale(language,"Back","Volver")+"</a></section></main></body></html>"
+}
+
+# Local read-only table page. Only the selected rows are emitted.
+fn tableHeader(s:String)->Bool {goodText(s,64,false)}
+fn tableCell(s:String)->Bool {goodText(s,64,true)}
+fn tableRow(row:List[String],width:Int)->Bool {len(row)==width && all(row,tableCell)}
+fn tableLink(path:String,page:Int,label:String)->String {
+ "<a class=\"back\" href=\""+path+"?page="+toText(page)+"\">"+htmlEscape(label)+"</a>"
+}
+export fn uiTable(title:String,subtitle:String,columns:List[String],rows:List[List[String]],page:Int,pageSize:Int,path:String,theme:String,language:String)->String {
+ require(0<len(columns) && len(columns)<7 && all(columns,tableHeader) && len(distinctBy(columns,fn(v:String)->String{v}))==len(columns),"invalid table columns")
+ require(len(rows)<33 && all(rows,fn(row:List[String])->Bool{tableRow(row,len(columns))}),"invalid table rows")
+ require(0<pageSize && pageSize<11 && validRoute(path),"invalid table page size or local route")
+ let pages=(if len(rows)==0 {1} else {(len(rows)+pageSize-1)/pageSize})
+ require(0<page && !(pages<page),"invalid table page")
+ let start=(page-1)*pageSize
+ let stop=if len(rows)<start+pageSize {len(rows)} else {start+pageSize}
+ let data=slice(rows,start,stop)
+ let th=for h in columns {"<th scope=\"col\">"+htmlEscape(h)+"</th>"}
+ fn renderRow(row:List[String])->String {"<tr>"+join(for cell in row {"<td>"+htmlEscape(cell)+"</td>"},"")+"</tr>"}
+ let body=join(for row in data {renderRow(row)},"")
+ let next=if page<pages {tableLink(path,page+1,locale(language,"Next","Siguiente"))} else {""}
+ let prev=if 1<page {tableLink(path,page-1,locale(language,"Previous","Anterior"))} else {""}
+ let summary=if len(rows)==0 {locale(language,"No records","Sin registros")} else {toText(start+1)+"–"+toText(stop)+" / "+toText(len(rows))}
+ let css=".table-wrap{overflow-x:auto;background:var(--surface);border-radius:8px;max-width:100%;margin-bottom:20px}table{width:100%;border-collapse:collapse;min-width:320px}caption{text-align:left;padding:14px 16px;color:var(--muted)}th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--bg)}tbody tr:last-child td{border-bottom:0}.pages{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.table-wrap:focus-visible{outline:3px solid var(--accent);outline-offset:3px}"
+ let head=replaceText(uiHead(title,subtitle,theme,language),"</style>",css+"</style>")
+ head+"<div class=\"table-wrap\" role=\"region\" tabindex=\"0\" aria-label=\""+locale(language,"Data table","Tabla de datos")+"\"><table><caption>"+summary+"</caption><thead><tr>"+join(th,"")+"</tr></thead><tbody>"+body+"</tbody></table></div><nav class=\"pages\" aria-label=\""+locale(language,"Pages","Páginas")+"\">"+prev+"<span>"+toText(page)+" / "+toText(pages)+"</span>"+next+"</nav></main></body></html>"
+}
+
+
+type UiIssue=Record{name:String,message:String}
+fn issueFor(issues:Dict[String],name:String)->String {
+  unwrapOr(lookup(issues,name),"")
+}
+# The server supplies errors. They are rendered as text, never as executable markup.
+export fn uiValidatedForm(title:String,subtitle:String,fields:List[UiField],issues:List[UiIssue],submitLabel:String,action:String,theme:String,language:String)->String {
+ require(0<len(fields) && len(fields)<17 && all(fields,validUiField) && len(distinctBy(fields,fn(f:UiField)->String{f.name}))==len(fields) && goodText(submitLabel,80,false) && validRoute(action),"invalid UI fields or local form route")
+ let known=dictFromPairs(for f in fields {f.name},for f in fields {true})
+ require(len(issues)<17 && len(distinctBy(issues,fn(e:UiIssue)->String{e.name}))==len(issues) &&
+   all(issues,fn(e:UiIssue)->Bool{goodText(e.message,160,false) && has(known,e.name)}),"invalid or unknown field validation issue")
+ if len(issues)==0 {uiForm(title,subtitle,fields,submitLabel,action,theme,language)} else {
+   let issueIndex=dictFromPairs(for e in issues {e.name},for e in issues {e.message})
+   let impacted=filter(fields,fn(f:UiField)->Bool{issueFor(issueIndex,f.name)!=""})
+   let links=for f in impacted {"<li><a href=\"#field-"+f.name+"\">"+htmlEscape(f.label)+": "+htmlEscape(issueFor(issueIndex,f.name))+"</a></li>"}
+   let css=".error-summary{border-left:4px solid var(--bad);margin:0 0 24px;padding:8px 16px}.error-summary h2{color:var(--bad);margin:0 0 8px}.error-summary ul{padding-left:20px;margin:0}.error-summary a{color:var(--bad);font-weight:600;display:inline-block;padding:6px 0}.field-error{display:block;color:var(--bad);font-size:14px;font-weight:600;margin-top:6px}[aria-invalid=true]{border:2px solid var(--bad)}"
+   let head=replaceText(uiHead(title,subtitle,theme,language),"</style>",css+"</style>")
+   let rendered=for f in fields {fieldMarkupWithIssue(f,language,issueFor(issueIndex,f.name))}
+   let summary="<section class=\"error-summary\" role=\"alert\" aria-labelledby=\"error-heading\"><h2 id=\"error-heading\">"+locale(language,"Review the following fields","Revisa los siguientes campos")+"</h2><ul>"+join(links,"")+"</ul></section>"
+   head+"<form action=\""+action+"\" method=\"post\">"+summary+join(rendered,"")+"<button type=\"submit\">"+htmlEscape(submitLabel)+"</button></form></main></body></html>"
+ }
+}

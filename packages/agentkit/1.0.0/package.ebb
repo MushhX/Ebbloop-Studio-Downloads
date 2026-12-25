@@ -1,0 +1,46 @@
+# Explicit, pure, bounded memory toolkit. Records are data, never tool grants.
+type Memory = Record{id:String,topic:String,summary:String,priority:Int,createdAt:Int,expiresAt:Int,scope:String}
+fn memoryText(s:String,cap:Int)->Bool {trim(s)!="" && !(cap<textLength(s)) && isPrintable(s)}
+fn memoryId(m:Memory)->String {m.id}
+fn validMemory(m:Memory)->Bool {
+ memoryText(m.id,48) && memoryText(m.topic,80) && memoryText(m.summary,256) &&
+ !(m.priority<0) && m.priority<101 && !(m.createdAt<0) && m.createdAt<4102444801 &&
+ m.createdAt<m.expiresAt && m.expiresAt<4102444801 &&
+ (m.scope=="private" || m.scope=="shareable")
+}
+fn validList(items:List[Memory])->Bool {
+ len(items)<33 && all(items,validMemory) && len(distinctBy(items,memoryId))==len(items)
+}
+fn validNow(now:Int)->Bool {!(now<0) && now<4102444801}
+fn minimum(a:Int,b:Int)->Int {if a<b {a} else {b}}
+fn rank(m:Memory)->Int {0-(m.priority*4102444801+m.createdAt)}
+fn active(items:List[Memory],now:Int)->List[Memory] {
+ require(validList(items) && validNow(now),"invalid memory list or clock")
+ sortBy(filter(items,fn(m:Memory)->Bool{!(now<m.createdAt) && now<m.expiresAt}),rank)
+}
+export fn agentRemember(items:List[Memory],entry:Memory)->List[Memory] {
+ require(validList(items) && validMemory(entry),"invalid memory list or record")
+ let remaining=filter(items,fn(m:Memory)->Bool{m.id!=entry.id})
+ require(len(remaining)<32,"memory capacity reached; prune or forget first")
+ for i in range(0,len(remaining)+1) {if i==len(remaining) {entry} else {remaining[i]}}
+}
+export fn agentForget(items:List[Memory],id:String)->List[Memory] {
+ require(validList(items) && memoryText(id,48),"invalid memory list or id")
+ filter(items,fn(m:Memory)->Bool{m.id!=id})
+}
+export fn agentPrune(items:List[Memory],now:Int,maxCount:Int)->List[Memory] {
+ require(!(maxCount<0) && maxCount<33,"invalid memory count")
+ let ordered=active(items,now)
+ slice(ordered,0,minimum(maxCount,len(ordered)))
+}
+export fn agentContext(items:List[Memory],topic:String,now:Int,maxCount:Int,maxChars:Int,shareableOnly:Bool)->List[Memory] {
+ require(memoryText(topic,80) && !(maxCount<0) && maxCount<33 && !(maxChars<0) && maxChars<4097,"invalid context limits")
+ let ordered=filter(active(items,now),fn(m:Memory)->Bool{m.topic==topic && (!shareableOnly || m.scope=="shareable")})
+ let candidates=slice(ordered,0,minimum(maxCount,len(ordered)))
+ let totals=scan(candidates,0,fn(total:Int,m:Memory)->Int{total+textLength(m.summary)})
+ let accepted=len(filter(totals,fn(n:Int)->Bool{!(maxChars<n)}))
+ slice(candidates,0,accepted)
+}
+export fn agentContextJSON(items:List[Memory],topic:String,now:Int,maxCount:Int,maxChars:Int,shareableOnly:Bool)->String {
+ jsonEncodeCanonical(record{format:"ebb-agent-memory-data-v1",records:agentContext(items,topic,now,maxCount,maxChars,shareableOnly)})
+}

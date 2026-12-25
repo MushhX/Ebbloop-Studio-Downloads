@@ -1,0 +1,111 @@
+# Allocate integer units by largest remainder; order breaks equal remainders.
+type Share = Record{id: String, weight: Int}
+type Award = Record{id: String, units: Int}
+type Indexed = Record{id: String, base: Int, remainder: Int, index: Int}
+
+export fn splitUnits(units: Int, shares: List[Share]) -> List[Award] {
+  fn valid(s: Share) -> Bool { trim(s.id) == s.id && s.id != "" && isPrintable(s.id) &&
+    textLength(s.id) < 65 && !(s.weight < 0) && s.weight < 1000001 }
+  fn shareId(s: Share) -> String { s.id }
+  require(!(units < 0) && units < 1000000001 && 0 < len(shares) && len(shares) < 257 && all(shares,valid), "invalid split input")
+  require(len(distinctBy(shares,shareId)) == len(shares), "duplicate split ID")
+  let weight = sum(for s in shares { s.weight })
+  require(0 < weight, "split weights cannot all be zero")
+  fn allocate(i: Int) -> Indexed {
+    let source = shares[i]
+    let value = units * source.weight
+    record{id: source.id, base: value / weight, remainder: floorMod(value,weight), index: i}
+  }
+  let assigned = for i in range(0,len(shares)) { allocate(i) }
+  let remaining = units - sum(for row in assigned { row.base })
+  fn order(row: Indexed) -> Int { (0-row.remainder)*256 + row.index }
+  let winners = slice(sortBy(assigned,order),0,remaining)
+  fn winnerId(row: Indexed) -> String { row.id }
+  let bonuses = countBy(winners,winnerId)
+  for row in assigned { record{id: row.id, units: row.base + unwrapOr(lookup(bonuses,row.id),0)} }
+}
+
+# New arithmetic and planning utilities.
+export fn evenSplit(units: Int, ids: List[String]) -> List[Award] {
+  splitUnits(units,for id in ids {record{id:id,weight:1}})
+}
+
+export fn shareFloor(units: Int, weight: Int, fullWeight: Int) -> Int {
+  require(!(units<0) && units<1000000001 && 0<fullWeight && fullWeight<1000000001 && !(weight<0) && !(fullWeight<weight),"invalid quota")
+  units*weight/fullWeight
+}
+
+export fn shareCeiling(units: Int,weight: Int,fullWeight: Int) -> Int {
+  let base=shareFloor(units,weight,fullWeight)
+  if floorMod(units*weight,fullWeight)==0 {base}else{base+1}
+}
+
+export fn weightBasisPoints(shares: List[Share]) -> List[Award] {
+  splitUnits(10000,shares)
+}
+
+export fn minimumAward(rows: List[Award]) -> Int {
+  require(0<len(rows),"empty awards")
+  fn aval(a: Award) -> Int {a.units}
+  sortBy(rows,aval)[0].units
+}
+
+export fn awardTotal(rows: List[Award]) -> Int {
+  fn validAward(a: Award) -> Bool {!(a.units<0) && a.units<1000000001}
+  require(len(rows)<257 && all(rows,validAward),"invalid awards")
+  sum(for a in rows {a.units})
+}
+
+export fn awardSpread(rows: List[Award]) -> Int {
+  require(!(awardTotal(rows)<0),"invalid awards")
+  let first = minimumAward(rows)
+  fn aval(a: Award) -> Int {a.units}
+  sortBy(rows,aval)[len(rows)-1].units-first
+}
+
+export fn remainingUnits(units: Int,rows: List[Award]) -> Int {
+  let used=awardTotal(rows)
+  require(!(units<used),"awards exceed pool")
+  units-used
+}
+
+export fn awardById(rows: List[Award], id: String) -> Option[Int] {
+  fn keyMatch(a: Award) -> Bool {a.id==id}
+  let hits=filter(rows,keyMatch)
+  require(len(hits)<2,"duplicate award ID")
+  if len(hits)==0 {none(Int)}else{some(hits[0].units)}
+}
+
+export fn untouchedShares(rows: List[Award]) -> List[String] {
+  require(!(awardTotal(rows)<0),"invalid awards")
+  fn noAward(a: Award) -> Bool {a.units==0}
+  for a in filter(rows,noAward) {a.id}
+}
+
+type AwardDelta=Record{id:String,before:Int,after:Int,change:Int}
+fn validAwardIds(rows:List[Award])->Bool {
+  fn id(a:Award)->String {a.id}
+  fn valid(a:Award)->Bool {a.id!="" && trim(a.id)==a.id && isPrintable(a.id) && textLength(a.id)<65}
+  require(!(awardTotal(rows)<0) && all(rows,valid) && len(distinctBy(rows,id))==len(rows),"invalid or duplicate award IDs")
+  true
+}
+export fn compareAwards(before:List[Award],after:List[Award])->List[AwardDelta] {
+  require(validAwardIds(before) && validAwardIds(after) && len(before)+len(after)<513,"invalid award comparison")
+  let a=for row in before {row.id}
+  let b=for row in after {row.id}
+  fn pick(i:Int)->String {if i<len(a){a[i]}else{b[i-len(a)]}}
+  let awardIds=uniqueList(for i in range(0,len(a)+len(b)){pick(i)})
+  fn compare(key:String)->AwardDelta {
+    let old=unwrapOr(awardById(before,key),0)
+    let new=unwrapOr(awardById(after,key),0)
+    record{id:key,before:old,after:new,change:new-old}
+  }
+  for key in awardIds {compare(key)}
+}
+export fn awardFairness(rows:List[Award])->Record{recipients:Int,total:Int,minimum:Option[Int],maximum:Option[Int],spread:Int} {
+  require(validAwardIds(rows),"invalid awards")
+  fn units(a:Award)->Int {a.units}
+  let values=sortBy(rows,units)
+  if len(values)==0 {record{recipients:0,total:0,minimum:none(Int),maximum:none(Int),spread:0}}
+  else {let a=values[0].units;let b=values[len(values)-1].units;record{recipients:len(rows),total:awardTotal(rows),minimum:some(a),maximum:some(b),spread:b-a}}
+}

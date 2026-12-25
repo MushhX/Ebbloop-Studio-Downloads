@@ -1,0 +1,134 @@
+type Controls = Record{tls: Bool,mfa: Bool,backups: Bool,auditLogs: Bool,leastPrivilege: Bool}
+export fn missingControls(c: Controls) -> List[String] {
+  let checks=[record{id:"tls",enabled:c.tls},record{id:"mfa",enabled:c.mfa},
+    record{id:"backups",enabled:c.backups},record{id:"audit-logs",enabled:c.auditLogs},
+    record{id:"least-privilege",enabled:c.leastPrivilege}]
+  fn missing(x: Record{id: String,enabled: Bool})->Bool {!x.enabled}
+  for x in filter(checks,missing) {x.id}
+}
+export fn controlsCoverageBps(c: Controls) -> Int { (5-len(missingControls(c)))*2000 }
+export fn staleBackup(lastBackupDays: Int,maximumDays: Int) -> Bool {
+  require(!(lastBackupDays<0) && lastBackupDays<36501 && 0<maximumDays && maximumDays<36501,"invalid backup age")
+  maximumDays<lastBackupDays
+}
+
+type BackupEvidence = Record{backupAgeDays: Int, restoreAgeDays: Option[Int], encrypted: Bool, offsite: Bool}
+export fn backupFindings(e: BackupEvidence, backupMaxDays: Int, restoreMaxDays: Int) -> List[String] {
+  let old=staleBackup(e.backupAgeDays,backupMaxDays)
+  require(0<restoreMaxDays && restoreMaxDays<36501,"invalid restore policy")
+  let age=unwrapOr(e.restoreAgeDays,0)
+  require(!(age<0) && age<36501,"invalid restore age")
+  let checks=[record{id:"backup-stale",issue:old},record{id:"restore-unverified",issue:!isSome(e.restoreAgeDays)},record{id:"restore-stale",issue:isSome(e.restoreAgeDays) && restoreMaxDays<age},record{id:"backup-not-encrypted",issue:!e.encrypted},record{id:"no-offsite-copy",issue:!e.offsite}]
+  fn flagged(x: Record{id: String,issue: Bool})->Bool {x.issue}
+  for x in filter(checks,flagged) {x.id}
+}
+
+type ControlChange = Record{regressions: List[String], remediated: List[String]}
+export fn compareControls(previous: Controls,current: Controls)->ControlChange {
+  let before=missingControls(previous)
+  let after=missingControls(current)
+  record{regressions:diffList(after,before),remediated:diffList(before,after)}
+}
+
+type SettingsCounts = Record{added: Int, removed: Int, changed: Int, matches: Bool}
+export fn settingsChangeCounts(previous: Dict[String], current: Dict[String])->SettingsCounts {
+  let delta=dictChanges(previous,current)
+  let a=len(delta.added)
+  let r=len(delta.removed)
+  let c=len(delta.changed)
+  record{added:a,removed:r,changed:c,matches:a+r+c==0}
+}
+
+type DeclaredControl = Record{id: String, enabled: Bool}
+type ControlRegisterCounts = Record{added: Int,removed: Int,changed: Int,matches: Bool}
+fn registerID(x: DeclaredControl)->String {x.id}
+export fn controlRegisterCounts(previous: List[DeclaredControl],current: List[DeclaredControl])->ControlRegisterCounts {
+  fn valid(x: DeclaredControl)->Bool {x.id!="" && textLength(x.id)<65 && trim(x.id)==x.id && isPrintable(x.id)}
+  require(0<len(previous) && len(previous)<65 && len(current)<65 && all(previous,valid) && all(current,valid),"invalid control register")
+  let d=reconcileBy(previous,current,registerID)
+  let a=len(d.added)
+  let r=len(d.removed)
+  let c=len(d.changed)
+  record{added:a,removed:r,changed:c,matches:a+r+c==0}
+}
+
+// Input order identifies each environment. Output never includes source names or settings.
+type EnvironmentSnapshot = Record{baseline: Dict[String], current: Dict[String]}
+type EnvironmentSummary = Record{position: Int, added: Int, removed: Int, changed: Int, matches: Bool}
+type EnvironmentDrift = Record{environments: Int, matched: Int, drifted: Int,
+  added: Int, removed: Int, changed: Int, results: List[EnvironmentSummary]}
+fn withinLimit(row: EnvironmentSnapshot) -> Bool {
+  len(row.baseline)<65 && len(row.current)<65
+}
+export fn environmentDriftCounts(snapshots: List[EnvironmentSnapshot]) -> EnvironmentDrift {
+  require(0<len(snapshots) && len(snapshots)<17 && all(snapshots,withinLimit),"invalid environment audit size")
+  let results=for i in range(0,len(snapshots)) {
+    let details=settingsChangeCounts(snapshots[i].baseline,snapshots[i].current)
+    record{position:i+1,added:details.added,removed:details.removed,
+      changed:details.changed,matches:details.matches}
+  }
+  let matched=countWhere(results,fn(row: EnvironmentSummary){row.matches})
+  record{environments:len(results),matched:matched,drifted:len(results)-matched,
+    added:sum(results,fn(row: EnvironmentSummary){row.added}),removed:sum(results,fn(row: EnvironmentSummary){row.removed}),
+    changed:sum(results,fn(row: EnvironmentSummary){row.changed}),results:results}
+}
+
+export fn controlPortfolio(snapshots:List[Controls])->Record{systems:Int,complete:Int,checks:Int,missing:Int,coverageBps:Option[Int]} {
+  require(len(snapshots)<129,"too many control snapshots")
+  let counts=for c in snapshots {len(missingControls(c))}
+  let missing=sum(counts)
+  let n=len(snapshots)
+  record{systems:n,complete:countWhere(counts,fn(i:Int){i==0}),checks:n*5,missing:missing,coverageBps:if n==0{none(Int)}else{some((n*5-missing)*10000/(n*5))}}
+}
+
+// Offline least-privilege review; only aggregate counts leave this function.
+type ApprovedGrant=Record{principal:String,role:String,scope:String}
+type CurrentGrant=Record{principal:String,role:String,scope:String,active:Bool,expiresDay:Option[Int]}
+type AccessReview=Record{approved:Int,actual:Int,approvedActive:Int,unexpectedActive:Int,expiredActive:Int,inactive:Int,missingApproved:Int,ok:Bool}
+fn grantPart(s:String)->Bool {s!="" && textLength(s)<65 && trim(s)==s && isPrintable(s) && !contains(s,"|")}
+fn approvedGrantValid(x:ApprovedGrant)->Bool {grantPart(x.principal) && grantPart(x.role) && grantPart(x.scope)}
+fn accessDay(n:Int)->Bool {!(n<0) && n<3650001}
+fn currentGrantValid(x:CurrentGrant)->Bool {grantPart(x.principal) && grantPart(x.role) && grantPart(x.scope) && accessDay(unwrapOr(x.expiresDay,0))}
+fn approvedGrantKey(x:ApprovedGrant)->String {x.principal+"|"+x.role+"|"+x.scope}
+fn currentGrantKey(x:CurrentGrant)->String {x.principal+"|"+x.role+"|"+x.scope}
+export fn accessReview(approved:List[ApprovedGrant],actual:List[CurrentGrant],asOfDay:Int)->AccessReview {
+ require(len(approved)<33 && len(actual)<33 && accessDay(asOfDay) && all(approved,approvedGrantValid) && all(actual,currentGrantValid),"invalid access register")
+ let expected=countBy(approved,approvedGrantKey)
+ let observed=countBy(actual,currentGrantKey)
+ require(len(expected)==len(approved) && len(observed)==len(actual),"duplicate access register grant")
+ let active=filter(actual,fn(x){x.active})
+ let valid=filter(active,fn(x){!isSome(x.expiresDay) || !(unwrapOr(x.expiresDay,0)<asOfDay)})
+ let matched=countWhere(valid,fn(x){has(expected,currentGrantKey(x))})
+ let expired=len(active)-len(valid)
+ let unexpected=len(valid)-matched
+ let missing=len(approved)-matched
+ record{approved:len(approved),actual:len(actual),approvedActive:matched,unexpectedActive:unexpected,expiredActive:expired,inactive:len(actual)-len(active),missingApproved:missing,ok:expired+unexpected+missing==0}
+}
+
+# Review credential dates and status only. Do not pass keys, passwords, or
+# tokens; labels are used only to detect duplicate records, never returned.
+type CredentialMetadata=Record{id:String,enabled:Bool,createdDay:Int,rotatedDay:Option[Int],expiresDay:Option[Int]}
+type CredentialReview=Record{total:Int,active:Int,inactive:Int,expiredActive:Int,expiringSoon:Int,staleRotation:Int,unknownRotation:Int,noExpiry:Int,activeWithFindings:Int,ok:Bool}
+fn credentialId(x:CredentialMetadata)->String {x.id}
+fn credentialValid(x:CredentialMetadata,now:Int)->Bool {
+ let rotated=unwrapOr(x.rotatedDay,x.createdDay)
+ let expiry=unwrapOr(x.expiresDay,x.createdDay)
+ grantPart(x.id) && accessDay(x.createdDay) && !(now<x.createdDay) && accessDay(rotated) && !(rotated<x.createdDay) && !(now<rotated) && accessDay(expiry) && !(expiry<x.createdDay)
+}
+export fn credentialLifecycleReview(rows:List[CredentialMetadata],asOfDay:Int,maxRotationAge:Int,warnDays:Int)->CredentialReview {
+ require(len(rows)<33 && accessDay(asOfDay) && 0<maxRotationAge && maxRotationAge<3651 && !(warnDays<0) && warnDays<366,"invalid credential review policy")
+ require(all(rows,fn(x:CredentialMetadata)->Bool{credentialValid(x,asOfDay)}) && len(distinctBy(rows,credentialId))==len(rows),"invalid or duplicate credential metadata")
+ let active=filter(rows,fn(x){x.enabled})
+ let flags=for x in active {
+  let expires=unwrapOr(x.expiresDay,asOfDay)
+  let rotated=unwrapOr(x.rotatedDay,asOfDay)
+  let expired=isSome(x.expiresDay) && expires<asOfDay
+  let soon=isSome(x.expiresDay) && !(expires<asOfDay) && !(asOfDay+warnDays<expires)
+  let stale=isSome(x.rotatedDay) && maxRotationAge<asOfDay-rotated
+  let unknown=!isSome(x.rotatedDay)
+  let noExpiry=!isSome(x.expiresDay)
+  record{expired:expired,soon:soon,stale:stale,unknown:unknown,noExpiry:noExpiry,affected:expired||soon||stale||unknown||noExpiry}
+ }
+ let affected=countWhere(flags,fn(x){x.affected})
+ record{total:len(rows),active:len(active),inactive:len(rows)-len(active),expiredActive:countWhere(flags,fn(x){x.expired}),expiringSoon:countWhere(flags,fn(x){x.soon}),staleRotation:countWhere(flags,fn(x){x.stale}),unknownRotation:countWhere(flags,fn(x){x.unknown}),noExpiry:countWhere(flags,fn(x){x.noExpiry}),activeWithFindings:affected,ok:affected==0}
+}

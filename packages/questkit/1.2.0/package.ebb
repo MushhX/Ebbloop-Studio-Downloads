@@ -1,0 +1,80 @@
+type Objective = Record{id: String, done: Int, goal: Int, weight: Int}
+type Quest = Record{progressBps: Option[Int], completed: Int, pending: List[String]}
+
+export fn questProgress(objectives: List[Objective]) -> Quest {
+  fn valid(o: Objective) -> Bool {
+    o.id != "" && trim(o.id)==o.id && isPrintable(o.id) && textLength(o.id)<65 &&
+    !(o.done < 0) && !(o.goal < o.done) && 0 < o.goal && o.goal < 1000001 && 0 < o.weight && o.weight < 1001
+  }
+  fn key(o: Objective) -> String { o.id }
+  require(len(objectives)<129 && all(objectives,valid), "invalid quest objective")
+  require(len(distinctBy(objectives,key))==len(objectives), "duplicate objective ID")
+  fn unfinished(o: Objective) -> Bool { o.done < o.goal }
+  let pending = for o in filter(objectives,unfinished) { o.id }
+  let weight = sum(for o in objectives { o.weight })
+  let weighted = sum(for o in objectives { ((o.done*10000 + o.goal/2)/o.goal)*o.weight })
+  record{progressBps:if weight==0 { none(Int) } else { some((weighted+weight/2)/weight) },
+    completed:len(objectives)-len(pending),pending:pending}
+}
+
+fn objectiveId(o: Objective) -> String { o.id }
+fn objectiveOf(objectives: List[Objective],id: String) -> Option[Objective] {
+  let progress=questProgress(objectives)
+  fn equal(o: Objective) -> Bool { o.id==id }
+  let matches=filter(objectives,equal)
+  if len(matches)==0 { none(Objective) } else { some(matches[0]) }
+}
+fn validQuest(objectives: List[Objective]) -> Bool {
+  let report=questProgress(objectives)
+  report.completed+len(report.pending)==len(objectives)
+}
+
+export fn findObjective(objectives: List[Objective],id: String) -> Option[Objective] { objectiveOf(objectives,id) }
+export fn completedObjectives(objectives: List[Objective]) -> List[String] {
+  require(validQuest(objectives),"invalid quest")
+  fn complete(o: Objective) -> Bool { o.goal==o.done }
+  for o in filter(objectives,complete) { o.id }
+}
+export fn remainingSteps(objectives: List[Objective]) -> Int {
+  require(validQuest(objectives),"invalid quest")
+  sum(for o in objectives { o.goal-o.done })
+}
+export fn setObjectiveProgress(objectives: List[Objective],id: String,done: Int) -> List[Objective] {
+  let target=unwrapOr(objectiveOf(objectives,id),record{id:"",goal:0,done:0,weight:0})
+  require(target.id!="" && !(done < 0) && !(target.goal < done),"unknown objective or progress outside goal")
+  for o in objectives { record{id:o.id,goal:o.goal,weight:o.weight,done:if o.id==id { done } else { o.done }} }
+}
+export fn addObjectiveProgress(objectives: List[Objective],id: String,increment: Int) -> List[Objective] {
+  let target=unwrapOr(objectiveOf(objectives,id),record{id:"",goal:0,done:0,weight:0})
+  require(target.id!="" && !(increment < 0) && increment < 1000001,"unknown objective or invalid increment")
+  let total=target.done+increment
+  setObjectiveProgress(objectives,id,if target.goal < total { target.goal } else { total })
+}
+export fn resetQuest(objectives: List[Objective]) -> List[Objective] {
+  require(validQuest(objectives),"invalid quest")
+  for o in objectives { record{id:o.id,done:0,goal:o.goal,weight:o.weight} }
+}
+export fn questFinished(objectives: List[Objective]) -> Bool {
+  let state=questProgress(objectives)
+  0 < state.completed && len(state.pending)==0
+}
+export fn nextObjective(objectives: List[Objective]) -> Option[String] {
+  let pending=questProgress(objectives).pending
+  if len(pending)==0 { none(String) } else { some(pending[0]) }
+}
+export fn objectiveProgressBps(objectives: List[Objective],id: String) -> Option[Int] {
+  let target=unwrapOr(objectiveOf(objectives,id),record{id:"",goal:0,done:0,weight:0})
+  if target.id=="" { none(Int) } else { some((target.done*10000+target.goal/2)/target.goal) }
+}
+export fn prerequisitesMet(objectives: List[Objective],required: List[String]) -> Bool {
+  require(validQuest(objectives) && len(required)<129,"invalid prerequisite list")
+  let known=countBy(objectives,objectiveId)
+  fn isKnown(id: String) -> Bool { has(known,id) }
+  require(all(required,isKnown),"unknown prerequisite objective")
+  len(diffList(required,completedObjectives(objectives)))==0
+}
+
+export fn questRemainingSummary(objectives:List[Objective])->Record{completed:Int,pending:Int,doneSteps:Int,remainingSteps:Int} {
+  let report=questProgress(objectives)
+  record{completed:report.completed,pending:len(report.pending),doneSteps:sum(for o in objectives{o.done}),remainingSteps:sum(for o in objectives{o.goal-o.done})}
+}

@@ -1,0 +1,28 @@
+# Offline URL query validation. Exact case-sensitive keys; does not expose query values.
+type QueryReport=Record{valid:Bool,malformed:Bool,missing:List[String],unknown:List[String],repeated:List[String]}
+fn validQueryKey(key:String)->Bool {key!="" && trim(key)==key && textLength(key)<129 && isPrintable(key)}
+export fn validateQueryFields(raw:String,allowed:List[String],required:List[String])->QueryReport {
+  require(len(allowed)<129 && len(required)<129 && all(allowed,validQueryKey) && all(required,validQueryKey),"invalid query schema")
+  require(len(uniqueList(allowed))==len(allowed) && len(uniqueList(required))==len(required) && len(diffList(required,allowed))==0,"duplicate or unknown required query key")
+  match queryParams(raw) {
+    err(message){record{valid:false,malformed:true,missing:empty(String),unknown:empty(String),repeated:empty(String)}}
+    ok(fields){
+      let present=keys(fields)
+      let missing=diffList(required,present)
+      let unknown=diffList(present,allowed)
+      fn repeated(key:String)->Bool {1<len(fields[key])}
+      let multiple=filter(present,repeated)
+      record{valid:len(missing)==0 && len(unknown)==0 && len(multiple)==0,malformed:false,missing:missing,unknown:unknown,repeated:multiple}
+    }
+  }
+}
+export fn singleQueryValue(raw:String,key:String)->Option[String] {
+  require(validQueryKey(key),"invalid query key")
+  match queryParams(raw) {
+    err(message){none(String)}
+    ok(fields){
+      let values=unwrapOr(lookup(fields,key),empty(String))
+      if len(values)==1 {some(values[0])}else{none(String)}
+    }
+  }
+}

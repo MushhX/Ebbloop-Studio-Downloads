@@ -1,0 +1,188 @@
+# Local subtitle layout and exact reading-speed checks.
+type CaptionLayout=Record{lines: List[String],lineLengths: List[Int],fits: Bool,characters: Int}
+type LineBreak=Record{index: Int,width: Int,imbalance: Int,maxLine: Int}
+type CaptionPace=Record{characters: Int,durationMs: Int,milliCharactersPerSecond: Int,minimumDurationMs: Int,tooFast: Bool}
+
+fn matches(input: String,pattern: String,limit: Int)->List[String] {
+  fn pass(xs: List[String])->List[String] {xs}
+  fn invalid(why: String)->List[String] {require(false,why)
+    empty(String)}
+  matchResult(regexFindAll(input,pattern,limit),pass,invalid)
+}
+
+fn captionWords(input: String)->List[String] {
+  require(textLength(input)<513,"caption input exceeds 512 code points")
+  let words=matches(input,"[^\\p{Z}\\s]+",21)
+  require(0<len(words) && len(words)<21,"caption must contain 1 to 20 words")
+  let control=matches(join(words," "),"[\\p{Cc}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}]",1)
+  require(len(control)==0,"unsupported caption control character")
+  words
+}
+
+fn lengthOf(s: String)->Int {graphemeLength(s)}
+fn layout(lines: List[String],budget: Int,characters: Int)->CaptionLayout {
+  let widths=for line in lines {lengthOf(line)}
+  fn fitsLine(width: Int)->Bool {!(budget < width)}
+  record{lines:lines,lineLengths:widths,fits:all(widths,fitsLine),characters:characters}
+}
+
+export fn splitCaption(input: String,budget: Int)->CaptionLayout {
+  require(0<budget && budget<121,"caption line budget must be 1..120")
+  let words=captionWords(input)
+  let line=join(words," ")
+  let characters=lengthOf(line)
+  if !(budget < characters) || len(words)==1 {
+    layout([line],budget,characters)
+  } else {
+    fn leftAt(i: Int)->String {join(slice(words,0,i)," ")}
+    fn rightAt(i: Int)->String {join(slice(words,i,len(words))," ")}
+    fn score(i: Int)->LineBreak {
+      let left=lengthOf(leftAt(i))
+      let right=lengthOf(rightAt(i))
+      let width=if left < right {right} else {left}
+      let balance=if left < right {right-left} else {left-right}
+      record{index:i,width:width,imbalance:balance,maxLine:budget}
+    }
+    fn rank(r: LineBreak)->Int {
+      let overflow=if r.maxLine < r.width {r.width-r.maxLine} else {0}
+      overflow*100000+r.imbalance*100+r.index
+    }
+    let cut=sortBy(for i in range(1,len(words)) {score(i)},rank)[0].index
+    layout([leftAt(cut),rightAt(cut)],budget,characters)
+  }
+}
+
+export fn captionReadingPace(input: String,durationMs: Int,maxCps: Int)->CaptionPace {
+  require(0<durationMs && durationMs<86400001,"caption duration must be 1..86400000 ms")
+  require(0<maxCps && maxCps<121,"caption pace limit must be 1..120 cps")
+  let characters=lengthOf(join(captionWords(input)," "))
+  record{characters:characters,durationMs:durationMs,milliCharactersPerSecond:(characters*1000000+durationMs-1)/durationMs,
+    minimumDurationMs:(characters*1000+maxCps-1)/maxCps,tooFast:durationMs*maxCps<characters*1000}
+}
+
+type Caption = Record{startMs: Int, endMs: Int, text: String}
+
+fn sortedCaptions(rows: List[Caption]) -> List[Caption] {
+  fn valid(c: Caption) -> Bool {
+    !(c.startMs < 0) && c.startMs < c.endMs && c.endMs < 360000000 &&
+    trim(c.text) != "" && textLength(c.text) < 481 && isPrintable(c.text)
+  }
+  require(len(rows) < 1001 && all(rows, valid), "invalid caption or subtitle limit exceeded")
+  let ordered = sortBy(rows, fn(c: Caption) { c.startMs })
+  let positions = range(0, len(ordered))
+  require(all(positions, fn(i: Int) { i == 0 || !(ordered[i].startMs < ordered[i - 1].endMs) }), "subtitle timings overlap")
+  ordered
+}
+export fn subtitleSRT(rows: List[Caption]) -> String {
+  let ordered = sortedCaptions(rows)
+  fn stamp(ms: Int) -> String {
+    let hours = ms / 3600000
+    let minutes = (ms / 60000) - 60 * (ms / 3600000)
+    let seconds = (ms / 1000) - 60 * (ms / 60000)
+    let millis = ms - 1000 * (ms / 1000)
+    fn two(n: Int) -> String { if n < 10 { "0" + toText(n) } else { toText(n) } }
+    fn three(n: Int) -> String { if n < 10 { "00" + toText(n) } else { two(n) } }
+    two(hours) + ":" + two(minutes) + ":" + two(seconds) + "," + three(millis)
+  }
+  let indices = range(0, len(ordered))
+  let blocks = for i in indices {
+    let c = ordered[i]
+    toText(i + 1) + "\n" + stamp(c.startMs) + " --> " + stamp(c.endMs) + "\n" + c.text + "\n"
+  }
+  join(blocks, "\n")
+}
+
+export fn shiftSubtitles(rows: List[Caption], offsetMs: Int) -> List[Caption] {
+  require(!(offsetMs < -359999999) && offsetMs < 360000000, "subtitle offset is outside limits")
+  let ordered = sortedCaptions(rows)
+  sortedCaptions(for c in ordered { record{startMs: c.startMs + offsetMs, endMs: c.endMs + offsetMs, text: c.text} })
+}
+
+export fn cropSubtitles(rows: List[Caption], fromMs: Int, toMs: Int) -> List[Caption] {
+  require(!(fromMs < 0) && fromMs < toMs && toMs < 360000000, "invalid subtitle window")
+  let overlap = filter(sortedCaptions(rows), fn(c: Caption) { c.startMs < toMs && fromMs < c.endMs })
+  for c in overlap {
+    let a = if c.startMs < fromMs { fromMs } else { c.startMs }
+    let b = if toMs < c.endMs { toMs } else { c.endMs }
+    record{startMs: a - fromMs, endMs: b - fromMs, text: c.text}
+  }
+}
+
+export fn subtitleAt(rows: List[Caption], atMs: Int) -> Option[Caption] {
+  require(!(atMs < 0) && atMs < 360000000, "invalid subtitle timestamp")
+  find(sortedCaptions(rows), fn(c: Caption) { !(atMs < c.startMs) && atMs < c.endMs })
+}
+
+type CaptionReview=Record{row:Int,startMs:Int,endMs:Int,tooFast:Bool,tooLong:Bool,minimumDurationMs:Int}
+export fn captionQualityReview(rows:List[Caption],maxCps:Int,lineBudget:Int)->List[CaptionReview] {
+  require(len(rows)<33 && 0<maxCps && maxCps<101 && 0<lineBudget && lineBudget<121,"invalid caption review limits")
+  let ordered=sortedCaptions(rows)
+  fn review(i:Int)->CaptionReview {
+    let c=ordered[i]
+    let pace=captionReadingPace(c.text,c.endMs-c.startMs,maxCps)
+    let layout=splitCaption(c.text,lineBudget)
+    record{row:i,startMs:c.startMs,endMs:c.endMs,tooFast:pace.tooFast,tooLong:!layout.fits,minimumDurationMs:pace.minimumDurationMs}
+  }
+  for i in range(0,len(ordered)){review(i)}
+}
+
+# Retime supplied captions with the same integer-grid rounding at shared boundaries.
+export fn retimeSubtitlesBps(rows:List[Caption],speedBps:Int)->List[Caption] {
+  require(!(speedBps<5000) && !(20000<speedBps) && len(rows)<65,"invalid caption retiming speed or count")
+  let ordered=sortedCaptions(rows)
+  fn adjusted(c:Caption)->Caption {
+    let a=(c.startMs*10000+speedBps/2)/speedBps
+    let b=(c.endMs*10000+speedBps/2)/speedBps
+    require(a<b && b<360000000,"caption collapses or exceeds timeline after retime")
+    record{startMs:a,endMs:b,text:c.text}
+  }
+  sortedCaptions(for c in ordered {adjusted(c)})
+}
+
+type CaptionCoverage=Record{count:Int,coveredMs:Int,uncoveredMs:Int,longestGapMs:Int,shortestCaptionMs:Option[Int]}
+export fn subtitleCoverage(rows:List[Caption],endMs:Int)->CaptionCoverage {
+  require(0<endMs && endMs<360000000 && len(rows)<65,"invalid caption coverage window")
+  let ordered=sortedCaptions(rows)
+  require(all(ordered,fn(c:Caption)->Bool {!(endMs<c.endMs)}),"caption outside timeline")
+  let n=len(ordered)
+  if n==0 {record{count:0,coveredMs:0,uncoveredMs:endMs,longestGapMs:endMs,shortestCaptionMs:none(Int)}}
+  else {
+    let gaps=for i in range(0,n+1) {
+      if i==0 {ordered[0].startMs} else {if i==n {endMs-ordered[n-1].endMs} else {ordered[i].startMs-ordered[i-1].endMs}}
+    }
+    let covered=sum(ordered,fn(c:Caption)->Int {c.endMs-c.startMs})
+    let lengths=sortBy(for c in ordered {c.endMs-c.startMs},fn(n:Int)->Int {n})
+    let orderedGaps=sortBy(gaps,fn(n:Int)->Int {n})
+    record{count:n,coveredMs:covered,uncoveredMs:endMs-covered,longestGapMs:orderedGaps[len(orderedGaps)-1],shortestCaptionMs:some(lengths[0])}
+  }
+}
+
+
+# Review-only extension plan. Preserve all original in-points and text,
+# never shrink an existing cue, never cross the next cue or timeline end.
+# minimumGapMs is a requested inter-cue gap, not a trailing margin.
+type CaptionExtension=Record{row:Int,startMs:Int,originalEndMs:Int,proposedEndMs:Int,requiredEndMs:Int,addedMs:Int,remainingMs:Int,gapAfterMs:Int,gapBelowRequested:Bool,text:String}
+export fn planCaptionExtensions(rows:List[Caption],timelineEndMs:Int,maxCps:Int,minimumGapMs:Int)->List[CaptionExtension] {
+  require(0<timelineEndMs && timelineEndMs<360000000 && 0<maxCps && maxCps<101 && !(minimumGapMs<0) && minimumGapMs<5001 && len(rows)<33,"invalid caption extension limits")
+  let ordered=sortedCaptions(rows)
+  require(all(ordered,fn(c:Caption)->Bool {!(timelineEndMs<c.endMs)}),"caption outside timeline")
+  let n=len(ordered)
+  for i in range(0,n) {
+    let c=ordered[i]
+    let pace=captionReadingPace(c.text,c.endMs-c.startMs,maxCps)
+    let target=c.startMs+pace.minimumDurationMs
+    let hasNext=i+1<n
+    let boundary=if hasNext {ordered[i+1].startMs} else {timelineEndMs}
+    let ceiling=if hasNext {boundary-minimumGapMs} else {boundary}
+    let wanted=if target<ceiling {target} else {ceiling}
+    let proposed=if c.endMs<wanted {wanted} else {c.endMs}
+    let remaining=if proposed<target {target-proposed} else {0}
+    let gap=boundary-proposed
+    record{row:i,startMs:c.startMs,originalEndMs:c.endMs,proposedEndMs:proposed,requiredEndMs:target,addedMs:proposed-c.endMs,remainingMs:remaining,gapAfterMs:gap,gapBelowRequested:hasNext && gap<minimumGapMs,text:c.text}
+  }
+}
+type ExtensionSummary=Record{count:Int,extended:Int,unresolved:Int,totalAddedMs:Int,remainingMs:Int,gapsBelowRequested:Int}
+export fn captionExtensionSummary(rows:List[Caption],timelineEndMs:Int,maxCps:Int,minimumGapMs:Int)->ExtensionSummary {
+  let plans=planCaptionExtensions(rows,timelineEndMs,maxCps,minimumGapMs)
+  record{count:len(plans),extended:len(filter(plans,fn(p:CaptionExtension)->Bool {0<p.addedMs})),unresolved:len(filter(plans,fn(p:CaptionExtension)->Bool {0<p.remainingMs})),totalAddedMs:sum(plans,fn(p:CaptionExtension)->Int {p.addedMs}),remainingMs:sum(plans,fn(p:CaptionExtension)->Int {p.remainingMs}),gapsBelowRequested:len(filter(plans,fn(p:CaptionExtension)->Bool {p.gapBelowRequested}))}
+}

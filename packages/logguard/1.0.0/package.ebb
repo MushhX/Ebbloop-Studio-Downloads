@@ -1,0 +1,14 @@
+# Aggregate authentication outcomes from supplied local events, including no actor labels.
+type AuthEvent=Record{actor:String,time:Int,kind:String}
+type AuthReview=Record{events:Int,failures:Int,denied:Int,successes:Int,alertWindows:Int,affectedActors:Int,ok:Bool}
+export fn reviewAuthEvents(events:List[AuthEvent],windowSeconds:Int,minimum:Int)->AuthReview {
+ fn valid(e:AuthEvent)->Bool {e.actor!="" && textLength(e.actor)<129 && trim(e.actor)==e.actor && isPrintable(e.actor) && !(e.time<0) && e.time<253402300800 && (e.kind=="failure" || e.kind=="denied" || e.kind=="success")}
+ require(len(events)<129 && 0<windowSeconds && windowSeconds<86401 && 1<minimum && minimum<129 && all(events,valid),"invalid authentication evidence")
+ let failures=countWhere(events,fn(e){e.kind=="failure"})
+ let denied=countWhere(events,fn(e){e.kind=="denied"})
+ let rejected=filter(events,fn(e){e.kind!="success"})
+ let groups=groupBy(rejected,fn(e){jsonEncodeCanonical(record{actor:e.actor,bucket:e.time/windowSeconds})})
+ let alertKeys=filter(keys(groups),fn(k){!(len(groups[k])<minimum)})
+ let actors=uniqueList(for k in alertKeys {groups[k][0].actor})
+ record{events:len(events),failures:failures,denied:denied,successes:len(events)-failures-denied,alertWindows:len(alertKeys),affectedActors:len(actors),ok:len(alertKeys)==0}
+}

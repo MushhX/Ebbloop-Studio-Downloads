@@ -1,0 +1,47 @@
+type Quota = Record{id: String,used: Int,cap: Int}
+fn unitsOK(x: Int)->Bool {!(x<0) && x<1000000001}
+fn quotaOK(q: Quota)->Bool {q.id!="" && isPrintable(q.id) && textLength(q.id)<65 && unitsOK(q.used) && unitsOK(q.cap)}
+fn quotaId(q: Quota)->String {q.id}
+export fn quotaStatus(used: Int,cap: Int)->Record{remaining: Int,excess: Int} {
+  require(unitsOK(used) && unitsOK(cap),"invalid quota")
+  if used<cap {record{remaining:cap-used,excess:0}}else{record{remaining:0,excess:used-cap}}
+}
+export fn overQuota(rows: List[Quota])->List[String] {
+  require(len(rows)<129 && all(rows,quotaOK) && len(distinctBy(rows,quotaId))==len(rows),"invalid or duplicate quota")
+  fn over(q: Quota)->Bool {q.cap<q.used}
+  for q in filter(rows,over) {q.id}
+}
+export fn evenQuota(total: Int,count: Int)->List[Int] {
+  require(unitsOK(total) && 0<count && count<129,"invalid quota split")
+  let base=total/count
+  let extra=floorMod(total,count)
+  for i in range(0,count) {base+(if i<extra {1}else{0})}
+}
+
+type Portfolio = Record{accounts: Int, used: Int, cap: Int, remaining: Int, excess: Int, utilizationBps: Option[Int]}
+export fn quotaPortfolio(rows: List[Quota])->Portfolio {
+  require(len(rows)<129 && all(rows,quotaOK) && len(distinctBy(rows,quotaId))==len(rows),"invalid or duplicate quota")
+  fn used(q:Quota)->Int {q.used}
+  fn cap(q:Quota)->Int {q.cap}
+  fn rem(q:Quota)->Int {quotaStatus(q.used,q.cap).remaining}
+  fn excess(q:Quota)->Int {quotaStatus(q.used,q.cap).excess}
+  let u=sum(rows,used)
+  let c=sum(rows,cap)
+  record{accounts:len(rows),used:u,cap:c,remaining:sum(rows,rem),excess:sum(rows,excess),utilizationBps:if c==0 {none(Int)}else{some(u*10000/c)}}
+}
+
+# Largest-remainder weighted allocation; ties use original index order.
+export fn weightedQuota(total: Int,weights: List[Int])->List[Int] {
+  require(unitsOK(total) && 0<len(weights) && len(weights)<65 && all(weights,unitsOK),"invalid weighted quota")
+  let denominator=sum(weights)
+  require(0<denominator,"at least one weight must be positive")
+  let bases=for w in weights {total*w/denominator}
+  let residual=total-sum(bases)
+  fn remainderKey(i: Int)->Int {0-floorMod(total*weights[i],denominator)}
+  let ids=range(0,len(weights))
+  let ranked=sortBy(ids,remainderKey)
+  let winners=slice(ranked,0,residual)
+  fn key(i: Int)->String {jsonEncode(i)}
+  let bonuses=countBy(winners,key)
+  for i in ids {bases[i]+unwrapOr(lookup(bonuses,key(i)),0)}
+}

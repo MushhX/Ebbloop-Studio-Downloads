@@ -1,0 +1,22 @@
+# Incident lifecycle summaries, using opaque identifiers and explicit times.
+type Incident=Record{id:String,severity:String,state:String,openedAt:Int,updatedAt:Int}
+export fn incidentPortfolio(rows:List[Incident],now:Int,slaSeconds:Int)->Record{incidents:Int,open:Int,contained:Int,closed:Int,overdue:Int,criticalOpen:Int} {
+ fn valid(x:Incident)->Bool {x.id!="" && textLength(x.id)<129 && trim(x.id)==x.id && isPrintable(x.id) && (x.severity=="critical" || x.severity=="high" || x.severity=="medium" || x.severity=="low") && (x.state=="open" || x.state=="contained" || x.state=="closed") && !(x.openedAt<0) && !(x.updatedAt<x.openedAt) && !(now<x.updatedAt)}
+ require(len(rows)<129 && !(now<0) && now<253402300800 && 0<slaSeconds && slaSeconds<31536001 && all(rows,valid) && len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid incident inventory")
+ let opened=filter(rows,fn(x){x.state=="open"})
+ record{incidents:len(rows),open:len(opened),contained:countWhere(rows,fn(x){x.state=="contained"}),closed:countWhere(rows,fn(x){x.state=="closed"}),overdue:countWhere(opened,fn(x){slaSeconds<now-x.openedAt}),criticalOpen:countWhere(opened,fn(x){x.severity=="critical"})}
+}
+export fn incidentTransition(fromState:String,toState:String)->Bool {
+ require((fromState=="open" || fromState=="contained" || fromState=="closed") && (toState=="open" || toState=="contained" || toState=="closed"),"invalid incident state")
+ (fromState=="open" && toState=="contained") || (fromState=="contained" && (toState=="closed" || toState=="open")) || (fromState=="closed" && toState=="open")
+}
+
+# Response suggestions only; no command or system changes are performed.
+export fn incidentResponsePlan(severity:String,state:String,evidenceCount:Int)->List[String] {
+ require((severity=="critical" || severity=="high" || severity=="medium" || severity=="low") && (state=="open" || state=="contained" || state=="closed") && !(evidenceCount<0) && evidenceCount<1000001,"invalid incident planning metadata")
+ if state=="closed" {["retain-approved-evidence","document-lessons","review-prevention"]} else {
+  if state=="contained" {["verify-recovery","document-impact","review-closure"]} else {
+   if severity=="critical" || severity=="high" {["notify-authorized-response-team","preserve-evidence","review-approved-containment","plan-recovery"]} else {["triage","preserve-evidence","review-mitigation"]}
+  }
+ }
+}

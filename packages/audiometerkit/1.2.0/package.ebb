@@ -1,0 +1,52 @@
+# Bounded offline PCM16 peak, RMS, envelope and silence measurements (single channel).
+# Requires the PCM16 built-ins in the updated Ebbloop interpreter.
+type Meter=Record{samples: Int,peak: Int,rms: Int,fullScaleSamples: Int}
+type SilentRun=Record{start: Int,stop: Int}
+type MeterBin=Record{start: Int,stop: Int,peak: Int,rms: Int,fullScaleSamples: Int}
+
+export fn pcmWindow(values: List[Int])->Meter {measurePCM16(values)}
+export fn pcmSilenceRuns(values: List[Int],threshold: Int,minimumSamples: Int)->List[SilentRun] {
+  silenceRunsPCM16(values,threshold,minimumSamples)
+}
+export fn pcmEnvelope(values: List[Int],binSamples: Int)->List[MeterBin] {
+  envelopePCM16(values,binSamples)
+}
+
+export fn pcmStereoMeter(interleaved:List[Int])->Record{left:Meter,right:Meter,frames:Int,peakDifference:Int} {
+  require(len(interleaved)<513 && floorMod(len(interleaved),2)==0,"invalid stereo sample count")
+  let n=len(interleaved)/2
+  let left=pcmWindow(for i in range(0,n){interleaved[2*i]})
+  let right=pcmWindow(for i in range(0,n){interleaved[2*i+1]})
+  record{left:left,right:right,frames:n,peakDifference:left.peak-right.peak}
+}
+
+# Process caller-supplied existing PCM16 samples only; no synthesis or file access.
+type GainReport=Record{samples:List[Int],clipped:Int,peak:Int}
+fn validPCM(v:Int)->Bool { !(v < -32768) && v < 32768 }
+fn signedHalfAway(v:Int,den:Int)->Int { if v<0 {-((-v+den/2)/den)} else {(v+den/2)/den} }
+fn gainSample(v:Int,bps:Int)->Int { signedHalfAway(v*bps,10000) }
+fn clampPCM(v:Int)->Int {if v < -32768 {-32768} else {if 32767<v {32767} else {v}}}
+
+export fn pcmApplyGainBps(values:List[Int],gainBps:Int)->GainReport {
+  require(len(values)<257 && all(values,validPCM) && !(gainBps<0) && gainBps<40001,"invalid PCM or gain")
+  let scaled=for v in values {gainSample(v,gainBps)}
+  let output=for v in scaled {clampPCM(v)}
+  let clipped=countWhere(scaled,fn(v:Int)->Bool {!validPCM(v)})
+  record{samples:output,clipped:clipped,peak:measurePCM16(output).peak}
+}
+
+export fn pcmPeakGainPlan(values:List[Int],targetPeak:Int,maxGainBps:Int)->Record{sourcePeak:Int,gainBps:Int,limited:Bool} {
+  require(len(values)<513 && all(values,validPCM) && 0<targetPeak && targetPeak<32768 && 0<maxGainBps && maxGainBps<40001,"invalid PCM peak gain plan")
+  let peak=measurePCM16(values).peak
+  let want=if peak==0 {10000} else {(targetPeak*10000)/peak}
+  let gain=if maxGainBps<want {maxGainBps} else {want}
+  record{sourcePeak:peak,gainBps:gain,limited:gain<want}
+}
+
+export fn pcmMidSideMeter(interleaved:List[Int])->Record{mid:Meter,side:Meter,frames:Int} {
+  require(len(interleaved)<513 && floorMod(len(interleaved),2)==0 && all(interleaved,validPCM),"invalid stereo PCM")
+  let n=len(interleaved)/2
+  let middle=for i in range(0,n){signedHalfAway(interleaved[i*2]+interleaved[i*2+1],2)}
+  let sides=for i in range(0,n){clampPCM(signedHalfAway(interleaved[i*2]-interleaved[i*2+1],2))}
+  record{mid:measurePCM16(middle),side:measurePCM16(sides),frames:n}
+}

@@ -1,0 +1,93 @@
+type RGB = Record{r: Int, g: Int, b: Int}
+fn channel(n: Int) -> Bool { !(n < 0) && n < 256 }
+fn colorOk(c: RGB) -> Bool { channel(c.r) && channel(c.g) && channel(c.b) }
+
+export fn mixRGB(a: RGB, b: RGB, weightBps: Int) -> RGB {
+  require(colorOk(a) && colorOk(b) && !(weightBps < 0) && weightBps < 10001, "invalid color or blend weight")
+  fn mix(x: Int, y: Int) -> Int { (x*(10000-weightBps)+y*weightBps+5000)/10000 }
+  record{r:mix(a.r,b.r),g:mix(a.g,b.g),b:mix(a.b,b.b)}
+}
+
+export fn rgbHex(c: RGB) -> String {
+  require(colorOk(c), "invalid RGB channel")
+  let digits = ["0","1","2","3","4","5","6","7","8","9","A","B","C","D","E","F"]
+  fn pair(n: Int) -> String { digits[n/16] + digits[floorMod(n,16)] }
+  "#" + pair(c.r) + pair(c.g) + pair(c.b)
+}
+
+fn known(c: RGB) -> Bool { require(colorOk(c),"invalid RGB channel"); true }
+fn low(a: Int,b: Int) -> Int { if a < b { a } else { b } }
+fn high(a: Int,b: Int) -> Int { if a < b { b } else { a } }
+fn cap8(n: Int) -> Int { low(255,high(0,n)) }
+
+export fn invertRGB(c: RGB) -> RGB { require(known(c),"invalid RGB channel"); record{r:255-c.r,g:255-c.g,b:255-c.b} }
+export fn luma8(c: RGB) -> Int { require(known(c),"invalid RGB channel"); (2126*c.r+7152*c.g+722*c.b+5000)/10000 }
+export fn grayscaleRGB(c: RGB) -> RGB { let level=luma8(c); record{r:level,g:level,b:level} }
+export fn offsetRGB(c: RGB, delta: Int) -> RGB {
+  require(known(c) && !(delta < -255) && delta < 256,"invalid brightness offset")
+  record{r:cap8(c.r+delta),g:cap8(c.g+delta),b:cap8(c.b+delta)}
+}
+export fn rgbDistanceSquared(a: RGB,b: RGB) -> Int {
+  require(known(a) && known(b),"invalid RGB channel")
+  let dr=a.r-b.r; let dg=a.g-b.g; let db=a.b-b.b
+  dr*dr+dg*dg+db*db
+}
+export fn nearestPalette(c: RGB, palette: List[RGB]) -> Option[RGB] {
+  require(known(c) && len(palette)<257 && all(palette,colorOk),"invalid palette")
+  fn distance(candidate: RGB) -> Int { rgbDistanceSquared(c,candidate) }
+  if len(palette)==0 { none(RGB) } else { some(sortBy(palette,distance)[0]) }
+}
+export fn gradientRGB(a: RGB,b: RGB,steps: Int) -> List[RGB] {
+  require(known(a) && known(b) && 1 < steps && steps < 257,"gradient requires 2..256 steps")
+  for i in range(0,steps) { mixRGB(a,b,(i*10000+(steps-1)/2)/(steps-1)) }
+}
+export fn compositeRGB(background: RGB,foreground: RGB,alpha: Int) -> RGB {
+  require(channel(alpha),"alpha must be 0..255")
+  mixRGB(background,foreground,(alpha*10000+127)/255)
+}
+export fn packRGB(c: RGB) -> Int { require(known(c),"invalid RGB channel"); c.r*65536+c.g*256+c.b }
+export fn unpackRGB(value: Int) -> RGB {
+  require(!(value < 0) && value < 16777216,"packed RGB must be 0..16777215")
+  record{r:value/65536,g:floorMod(value/256,256),b:floorMod(value,256)}
+}
+
+# Integer RGB channel statistics, not WCAG contrast or perceptual luminance.
+export fn paletteChannelSummary(colors:List[RGB])->Record{count:Int,average:Option[RGB],darkest:Option[RGB],brightest:Option[RGB]} {
+  require(len(colors)<129 && all(colors,colorOk),"invalid palette")
+  let n=len(colors)
+  if n==0 {record{count:0,average:none(RGB),darkest:none(RGB),brightest:none(RGB)}}
+  else {
+    let avg=record{r:(sum(for c in colors{c.r})+n/2)/n,g:(sum(for c in colors{c.g})+n/2)/n,b:(sum(for c in colors{c.b})+n/2)/n}
+    record{count:n,average:some(avg),darkest:minBy(colors,luma8),brightest:maxBy(colors,luma8)}
+  }
+}
+
+# Rounded millionth sRGB transfer table. The output is an estimate,
+# not a certification; avoid judging threshold-edge cases by rounding alone.
+fn linearChannelMillionths(value:Int)->Int {
+  require(channel(value),"invalid RGB channel")
+  let table = [0,304,607,911,1214,1518,1821,2125,2428,2732,3035,3347,3677,4025,4391,4777,5182,5605,6049,6512,6995,7499,8023,8568,9134,9721,10330,10960,11612,12286,12983,13702,14444,15209,15996,16807,17642,18500,19382,20289,21219,22174,23153,24158,25187,26241,27321,28426,29557,30713,31896,33105,34340,35601,36889,38204,39546,40915,42311,43735,45186,46665,48172,49707,51269,52861,54480,56128,57805,59511,61246,63010,64803,66626,68478,70360,72272,74214,76185,78187,80220,82283,84376,86500,88656,90842,93059,95307,97587,99899,102242,104616,107023,109462,111932,114435,116971,119538,122139,124772,127438,130136,132868,135633,138432,141263,144128,147027,149960,152926,155926,158961,162029,165132,168269,171441,174647,177888,181164,184475,187821,191202,194618,198069,201556,205079,208637,212231,215861,219526,223228,226966,230740,234551,238398,242281,246201,250158,254152,258183,262251,266356,270498,274677,278894,283149,287441,291771,296138,300544,304987,309469,313989,318547,323143,327778,332452,337164,341914,346704,351533,356400,361307,366253,371238,376262,381326,386429,391572,396755,401978,407240,412543,417885,423268,428690,434154,439657,445201,450786,456411,462077,467784,473531,479320,485150,491021,496933,502886,508881,514918,520996,527115,533276,539479,545724,552011,558340,564712,571125,577580,584078,590619,597202,603827,610496,617207,623960,630757,637597,644480,651406,658375,665387,672443,679542,686685,693872,701102,708376,715694,723055,730461,737910,745404,752942,760525,768151,775822,783538,791298,799103,806952,814847,822786,830770,838799,846873,854993,863157,871367,879622,887923,896269,904661,913099,921582,930111,938686,947307,955973,964686,973445,982251,991102,1000000]
+  table[value]
+}
+
+export fn relativeLuminanceMillionths(c:RGB)->Int {
+  require(colorOk(c),"invalid RGB channel")
+  (2126*linearChannelMillionths(c.r)+7152*linearChannelMillionths(c.g)+722*linearChannelMillionths(c.b)+5000)/10000
+}
+
+export fn contrastRatioMilli(a:RGB,b:RGB)->Int {
+  let x=relativeLuminanceMillionths(a)
+  let y=relativeLuminanceMillionths(b)
+  let bright=high(x,y)+50000
+  let dark=low(x,y)+50000
+  (bright*1000)/dark
+}
+
+type TextColorChoice=Record{foreground:RGB,ratioMilli:Int,whiteRatioMilli:Int,blackRatioMilli:Int}
+export fn chooseReadableText(background:RGB)->TextColorChoice {
+  let white=record{r:255,g:255,b:255}
+  let black=record{r:0,g:0,b:0}
+  let w=contrastRatioMilli(background,white)
+  let k=contrastRatioMilli(background,black)
+  record{foreground:if k<w {white} else {black},ratioMilli:high(w,k),whiteRatioMilli:w,blackRatioMilli:k}
+}

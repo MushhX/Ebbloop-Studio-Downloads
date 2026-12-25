@@ -1,0 +1,138 @@
+# Explicit, pure, bounded memory toolkit. Records are data, never tool grants.
+type Memory = Record{id:String,topic:String,summary:String,priority:Int,createdAt:Int,expiresAt:Int,scope:String}
+fn memoryText(s:String,cap:Int)->Bool {trim(s)!="" && !(cap<textLength(s)) && isPrintable(s)}
+fn memoryId(m:Memory)->String {m.id}
+fn validMemory(m:Memory)->Bool {
+ memoryText(m.id,48) && memoryText(m.topic,80) && memoryText(m.summary,256) &&
+ !(m.priority<0) && m.priority<101 && !(m.createdAt<0) && m.createdAt<4102444801 &&
+ m.createdAt<m.expiresAt && m.expiresAt<4102444801 &&
+ (m.scope=="private" || m.scope=="shareable")
+}
+fn validList(items:List[Memory])->Bool {
+ len(items)<33 && all(items,validMemory) && len(distinctBy(items,memoryId))==len(items)
+}
+fn validNow(now:Int)->Bool {!(now<0) && now<4102444801}
+fn minimum(a:Int,b:Int)->Int {if a<b {a} else {b}}
+fn rank(m:Memory)->Int {0-(m.priority*4102444801+m.createdAt)}
+fn active(items:List[Memory],now:Int)->List[Memory] {
+ require(validList(items) && validNow(now),"invalid memory list or clock")
+ sortBy(filter(items,fn(m:Memory)->Bool{!(now<m.createdAt) && now<m.expiresAt}),rank)
+}
+export fn agentRemember(items:List[Memory],entry:Memory)->List[Memory] {
+ require(validList(items) && validMemory(entry),"invalid memory list or record")
+ let remaining=filter(items,fn(m:Memory)->Bool{m.id!=entry.id})
+ require(len(remaining)<32,"memory capacity reached; prune or forget first")
+ for i in range(0,len(remaining)+1) {if i==len(remaining) {entry} else {remaining[i]}}
+}
+export fn agentForget(items:List[Memory],id:String)->List[Memory] {
+ require(validList(items) && memoryText(id,48),"invalid memory list or id")
+ filter(items,fn(m:Memory)->Bool{m.id!=id})
+}
+export fn agentPrune(items:List[Memory],now:Int,maxCount:Int)->List[Memory] {
+ require(!(maxCount<0) && maxCount<33,"invalid memory count")
+ let ordered=active(items,now)
+ slice(ordered,0,minimum(maxCount,len(ordered)))
+}
+export fn agentContext(items:List[Memory],topic:String,now:Int,maxCount:Int,maxChars:Int,shareableOnly:Bool)->List[Memory] {
+ require(memoryText(topic,80) && !(maxCount<0) && maxCount<33 && !(maxChars<0) && maxChars<4097,"invalid context limits")
+ let ordered=filter(active(items,now),fn(m:Memory)->Bool{m.topic==topic && (!shareableOnly || m.scope=="shareable")})
+ let candidates=slice(ordered,0,minimum(maxCount,len(ordered)))
+ let totals=scan(candidates,0,fn(total:Int,m:Memory)->Int{total+textLength(m.summary)})
+ let accepted=len(filter(totals,fn(n:Int)->Bool{!(maxChars<n)}))
+ slice(candidates,0,accepted)
+}
+export fn agentContextJSON(items:List[Memory],topic:String,now:Int,maxCount:Int,maxChars:Int,shareableOnly:Bool)->String {
+ jsonEncodeCanonical(record{format:"ebb-agent-memory-data-v1",records:agentContext(items,topic,now,maxCount,maxChars,shareableOnly)})
+}
+
+# A pure policy model: its rule records must be supplied by a trusted host.
+# "eligible" is a planning result, never permission to execute a real tool.
+type ToolRule = Record{id:String,tool:String,operation:String,resource:String,disposition:String,notBefore:Int,expiresAt:Int}
+type ToolCall = Record{id:String,tool:String,operation:String,resource:String}
+type ToolDecision = Record{id:String,status:String,reason:String,ruleIds:List[String]}
+type ToolPlan = Record{ready:Bool,withinBudget:Bool,eligible:Int,reviewRequired:Int,denied:Int,decisions:List[ToolDecision]}
+fn policyText(s:String,cap:Int)->Bool {trim(s)==s && memoryText(s,cap)}
+fn ruleId(r:ToolRule)->String {r.id}
+fn callId(c:ToolCall)->String {c.id}
+fn policyRuleValid(r:ToolRule)->Bool {
+ policyText(r.id,48) && policyText(r.tool,64) && policyText(r.operation,64) && policyText(r.resource,256) &&
+ (r.disposition=="allow" || r.disposition=="review" || r.disposition=="deny") &&
+ validNow(r.notBefore) && validNow(r.expiresAt) && r.notBefore<r.expiresAt
+}
+fn toolCallValid(c:ToolCall)->Bool {
+ policyText(c.id,48) && policyText(c.tool,64) && policyText(c.operation,64) && policyText(c.resource,256)
+}
+fn policyRulesValid(rules:List[ToolRule])->Bool {
+ len(rules)<17 && all(rules,policyRuleValid) && len(distinctBy(rules,ruleId))==len(rules)
+}
+fn policyDecision(active:List[ToolRule],call:ToolCall)->ToolDecision {
+ let matched=filter(active,fn(r:ToolRule)->Bool{r.tool==call.tool && r.operation==call.operation && r.resource==call.resource})
+ let ids=for r in matched {r.id}
+ let denied=any(matched,fn(r:ToolRule)->Bool{r.disposition=="deny"})
+ let review=any(matched,fn(r:ToolRule)->Bool{r.disposition=="review"})
+ if len(matched)==0 {record{id:call.id,status:"denied",reason:"no-match",ruleIds:ids}}
+ else {if denied {record{id:call.id,status:"denied",reason:"denied-by-rule",ruleIds:ids}}
+ else {if review {record{id:call.id,status:"review-required",reason:"approval-needed",ruleIds:ids}}
+ else {record{id:call.id,status:"eligible",reason:"allowed-by-rule",ruleIds:ids}}}}
+}
+fn activeRules(rules:List[ToolRule],now:Int)->List[ToolRule] {
+ filter(rules,fn(r:ToolRule)->Bool{!(now<r.notBefore) && now<r.expiresAt})
+}
+export fn agentToolDecision(rules:List[ToolRule],call:ToolCall,now:Int)->ToolDecision {
+ require(policyRulesValid(rules) && toolCallValid(call) && validNow(now),"invalid explicit tool policy or request")
+ policyDecision(activeRules(rules,now),call)
+}
+export fn agentToolPlan(rules:List[ToolRule],calls:List[ToolCall],now:Int,budget:Int)->ToolPlan {
+ require(policyRulesValid(rules) && validNow(now) && !(budget<0) && budget<9,"invalid explicit tool policy, clock or budget")
+ require(len(calls)<9 && all(calls,toolCallValid) && len(distinctBy(calls,callId))==len(calls),"invalid or duplicate tool request")
+ let active=activeRules(rules,now)
+ let decisions=for c in calls {policyDecision(active,c)}
+ let eligible=countWhere(decisions,fn(d:ToolDecision)->Bool{d.status=="eligible"})
+ let review=countWhere(decisions,fn(d:ToolDecision)->Bool{d.status=="review-required"})
+ let within=!(budget<len(calls))
+ record{ready:0<len(calls) && within && eligible==len(calls),withinBudget:within,eligible:eligible,
+ reviewRequired:review,denied:len(calls)-eligible-review,decisions:decisions}
+}
+
+# A bounded dependency planner, never an executor or a real permission grant.
+type AgentJob=Record{call:ToolCall,dependsOn:List[String]}
+type AgentWave=Record{ready:List[String],completed:Int,denied:Int,blocked:Int,reviewRequired:Int,waiting:Int,deferred:Int}
+fn jobId(j:AgentJob)->String {j.call.id}
+fn idIndex(ids:List[String])->Dict[Bool] {dictFromPairs(ids,for id in ids {true})}
+fn allDeps(j:AgentJob,index:Dict[Bool])->Bool {all(j.dependsOn,fn(id:String)->Bool{has(index,id)})}
+fn graphBlocked(graph:Dict[List[String]],id:String,ancestors:Dict[Bool],memo:Dict[Bool],denied:Dict[Bool])->Dict[Bool] {
+ if has(memo,id){memo}else{
+  require(!has(ancestors,id),"agent dependency cycle")
+  let path=put(ancestors,id,true)
+  let deps=unwrapOr(lookup(graph,id),empty(String))
+  let resolved=fold(deps,memo,fn(acc:Dict[Bool],dep:String)->Dict[Bool]{graphBlocked(graph,dep,path,acc,denied)})
+  let blocked=has(denied,id)||any(deps,fn(dep:String)->Bool{unwrapOr(lookup(resolved,dep),false)})
+  put(resolved,id,blocked)
+ }
+}
+fn blockedAt(index:Dict[Bool],id:String)->Bool {unwrapOr(lookup(index,id),false)}
+fn statusOf(index:Dict[String],id:String)->String {unwrapOr(lookup(index,id),"denied")}
+export fn agentReadyWave(rules:List[ToolRule],jobs:List[AgentJob],completed:List[String],now:Int,budget:Int,workers:Int)->AgentWave {
+ require(len(jobs)<9 && len(completed)<9 && !(budget<0) && budget<9 && 0<workers && workers<9,"invalid agent wave limits")
+ require(policyRulesValid(rules) && validNow(now),"invalid explicit tool policy or clock")
+ let calls=for j in jobs {j.call}
+ require(all(calls,toolCallValid),"invalid tool request")
+ let ids=for j in jobs {j.call.id}
+ let known=idIndex(ids)
+ require(len(known)==len(ids) && all(jobs,fn(j:AgentJob)->Bool{len(j.dependsOn)<5 && len(distinctBy(j.dependsOn,fn(id:String)->String{id}))==len(j.dependsOn) && allDeps(j,known)}),"invalid agent dependencies")
+ let active=activeRules(rules,now)
+ let decisions=for c in calls {policyDecision(active,c)}
+ let statuses=dictFromPairs(ids,for d in decisions {d.status})
+ let graph=dictFromPairs(ids,for j in jobs {j.dependsOn})
+ let denied=for d in filter(decisions,fn(d:ToolDecision)->Bool{d.status=="denied"}) {d.id}
+ let deniedIndex=idIndex(denied)
+ let blocked=fold(ids,emptyDict(Bool),fn(acc:Dict[Bool],id:String)->Dict[Bool]{graphBlocked(graph,id,emptyDict(Bool),acc,deniedIndex)})
+ let done=idIndex(completed)
+ require(len(done)==len(completed) && all(completed,fn(id:String)->Bool{has(known,id) && statusOf(statuses,id)=="eligible"}),"invalid or stale completed tool observation")
+ require(all(jobs,fn(j:AgentJob)->Bool{!has(done,j.call.id) || allDeps(j,done)}),"completed tool lacks completed dependency")
+ let review=countWhere(jobs,fn(j:AgentJob)->Bool{!blockedAt(blocked,j.call.id) && statusOf(statuses,j.call.id)=="review-required"})
+ let remaining=filter(jobs,fn(j:AgentJob)->Bool{!has(done,j.call.id) && !blockedAt(blocked,j.call.id) && statusOf(statuses,j.call.id)=="eligible"})
+ let candidates=for j in filter(remaining,fn(j:AgentJob)->Bool{allDeps(j,done)}) {j.call.id}
+ let ready=slice(candidates,0,minimum(len(candidates),minimum(budget,workers)))
+ record{ready:ready,completed:len(completed),denied:len(denied),blocked:countWhere(ids,fn(id:String)->Bool{blockedAt(blocked,id)})-len(denied),reviewRequired:review,waiting:len(remaining)-len(candidates),deferred:len(candidates)-len(ready)}
+}
