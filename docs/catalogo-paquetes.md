@@ -1,4 +1,81 @@
-# Paquetes oficiales de Ebbloop
+# Paquetes oficiales de Ebbloop 0.6.8-alpha
+
+69 paquetes y 292 versiones. El índice firmado v3 se usa con 0.6.8-alpha. Los índices anteriores y versiones instaladas permanecen intactos. Instala una versión exacta con `ebb i nombre@versión`; `ebb packages --catalog` consulta el catálogo. Las versiones de la tabla son las últimas disponibles, no necesariamente la versión predeterminada.
+
+| Paquete | Última versión | Versiones disponibles |
+| --- | --- | ---: |
+| accessreview | 1.3.0 | 4 |
+| agentkit | 1.2.0 | 3 |
+| animationkit | 1.5.0 | 6 |
+| audiometerkit | 1.2.0 | 3 |
+| audittrail | 1.4.0 | 5 |
+| batchkit | 1.2.0 | 3 |
+| botkit | 1.11.0 | 12 |
+| bracketkit | 1.3.0 | 4 |
+| budgetkit | 1.1.0 | 2 |
+| captionkit | 1.6.0 | 7 |
+| chapterkit | 1.2.0 | 3 |
+| cloudguard | 1.0.0 | 1 |
+| colorlab | 1.3.0 | 4 |
+| configaudit | 1.8.0 | 9 |
+| containerguard | 1.0.0 | 1 |
+| cutkit | 1.3.0 | 4 |
+| dataquality | 1.8.0 | 9 |
+| dependencyaudit | 1.0.0 | 1 |
+| editlistkit | 1.1.0 | 2 |
+| fees | 1.6.0 | 7 |
+| fileguard | 1.1.0 | 2 |
+| incidentkit | 1.0.0 | 1 |
+| integritykit | 1.3.0 | 4 |
+| inventorykit | 1.7.0 | 8 |
+| layoutkit | 1.2.0 | 3 |
+| logguard | 1.1.0 | 2 |
+| loglens | 1.1.0 | 2 |
+| mcgrid | 1.9.0 | 10 |
+| mcpack | 1.6.0 | 7 |
+| modelmetrics | 1.7.0 | 8 |
+| netwatch | 1.7.0 | 8 |
+| policycheck | 1.1.0 | 2 |
+| privacykit | 1.2.0 | 3 |
+| progresskit | 1.1.0 | 2 |
+| questkit | 1.2.0 | 3 |
+| releaseguard | 1.1.0 | 2 |
+| replaykit | 1.1.0 | 2 |
+| reportkit | 1.1.0 | 2 |
+| reviewcalendar | 1.2.0 | 3 |
+| roster | 1.6.0 | 7 |
+| roundkit | 1.7.0 | 8 |
+| routekit | 1.0.0 | 1 |
+| ruletestkit | 1.2.0 | 3 |
+| scenekit | 1.12.0 | 13 |
+| schedulekit | 1.4.0 | 5 |
+| schemakit | 1.1.0 | 2 |
+| scorekit | 1.4.0 | 5 |
+| secretguard | 1.0.0 | 1 |
+| securityautomation | 1.0.0 | 1 |
+| securitylab | 1.1.0 | 2 |
+| securitysuite | 1.1.0 | 2 |
+| serieskit | 1.3.0 | 4 |
+| soundkit | 1.2.0 | 3 |
+| spawnkit | 1.2.0 | 3 |
+| splitkit | 1.2.0 | 3 |
+| statskit | 1.7.0 | 8 |
+| surveykit | 1.0.0 | 1 |
+| tablekit | 1.13.0 | 14 |
+| testkit | 1.1.0 | 2 |
+| textkit | 1.6.0 | 7 |
+| tilekit | 1.3.0 | 4 |
+| timecodekit | 1.2.0 | 3 |
+| timekit | 1.5.0 | 6 |
+| totals | 2.6.0 | 8 |
+| uikit | 1.3.0 | 4 |
+| votekit | 1.2.0 | 3 |
+| vulnerabilitykit | 1.0.0 | 1 |
+| webaudit | 1.1.0 | 2 |
+| windowkit | 1.1.0 | 2 |
+
+## Guía histórica del catálogo
+
 
 El catálogo es externo a Ebbloop Studio. Las versiones nuevas de paquetes
 existentes se instalan de forma explícita con `ebb i nombre@versión`;

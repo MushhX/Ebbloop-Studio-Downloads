@@ -2,7 +2,7 @@
 
 [Inicio](../README.md) · [Primer programa](primeros-pasos.md)
 
-En [v0.6.7-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.7-alpha), abre **Assets** y elige uno de estos archivos. No uses «Source code (zip)» para instalar: es una copia del repositorio de descargas, no el intérprete.
+En [v0.6.8-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.8-alpha), abre **Assets** y elige uno de estos archivos. No uses «Source code (zip)» para instalar: es una copia del repositorio de descargas, no el intérprete.
 
 | Sistema | Archivo | Qué incluye |
 |---|---|---|
@@ -37,7 +37,7 @@ canal de confianza. Con un Ebbloop ya confiable:
 
 ~~~powershell
 $pub = (Get-Content .\release-trust.ed25519.pub -Raw).Trim()
-ebb release verify v0.6.7-alpha SHA256SUMS.txt SHA256SUMS.ed25519 $pub Ebbloop-Setup.exe
+ebb release verify v0.6.8-alpha SHA256SUMS.txt SHA256SUMS.ed25519 $pub Ebbloop-Setup.exe
 ebb release provenance Ebbloop-Studio-Windows-x64.zip
 ~~~
 
