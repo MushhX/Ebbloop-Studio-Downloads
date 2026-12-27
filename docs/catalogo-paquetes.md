@@ -2,9 +2,9 @@
 
 El catálogo es externo a Ebbloop Studio. Las versiones nuevas de paquetes
 existentes se instalan de forma explícita con `ebb i nombre@versión`;
-no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
+los locks de los proyectos existentes no se alteran. Los valores predeterminados pueden cambiar en versiones compatibles.
 
-Esta tabla describe el catálogo local candidato (71 familias, 391 versiones). No acredita publicación ni capacidades de red. Las descripciones son por familia; usa `ebb packages --catalog --search "función" --latest --offline --registry registry` y comprueba la API de la versión que importas.
+Esta tabla describe el catálogo firmado v3 de Ebbloop 0.6.9-alpha (71 familias, 391 versiones). La firma no acredita capacidades de red ni seguridad del código. Las descripciones son por familia; usa `ebb packages --catalog --search "función" --latest --offline --registry registry` y comprueba la API de la versión que importas.
 
 | Paquete | Última versión local | Predeterminada | Qué puedes hacer |
 | --- | --- | --- | --- |
@@ -135,3 +135,5 @@ más reciente de cada paquete o --defaults para mostrar la predeterminada.
 Sin coincidencias, el JSON
 conserva su formato y devuelve una lista vacía. Esto solo consulta el
 catálogo; no descarga ni instala los paquetes.
+
+Consulta también el [catálogo y ejemplos de 0.6.8-alpha](catalogo-paquetes-0.6.8.md). Los paquetes anteriores se conservan.
