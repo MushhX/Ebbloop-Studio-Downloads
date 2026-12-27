@@ -1,0 +1,72 @@
+# Decisions based on findings already collected by an offline audit.
+type PolicyRule = Record{check: String, allowed: Int}
+type CheckResult = Record{check: String, findings: Int}
+type PolicyReview = Record{passed: Bool, missing: List[String], exceeded: List[String], undeclared: List[String]}
+
+fn safePolicyID(id: String)->Bool {
+  id!="" && textLength(id)<65 && isPrintable(id) && trim(id)==id
+}
+fn safePolicyCount(n: Int)->Bool {!(n<0) && n<1000001}
+fn validRule(x: PolicyRule)->Bool {safePolicyID(x.check) && safePolicyCount(x.allowed)}
+fn validResult(x: CheckResult)->Bool {safePolicyID(x.check) && safePolicyCount(x.findings)}
+fn ruleKey(x: PolicyRule)->String {x.check}
+fn resultKey(x: CheckResult)->String {x.check}
+export fn evaluatePolicy(rules: List[PolicyRule], readings: List[CheckResult])->PolicyReview {
+  require(0<len(rules) && len(rules)<33 && len(readings)<33 && all(rules,validRule) && all(readings,validResult),"invalid audit policy or results")
+  require(len(distinctBy(rules,ruleKey))==len(rules) && len(distinctBy(readings,resultKey))==len(readings),"duplicate audit check")
+  let names=for r in rules {r.check}
+  let evidence=for r in readings {r.check}
+  let missing=diffList(names,evidence)
+  let undeclared=diffList(evidence,names)
+  fn resultCount(x: CheckResult)->Int {x.findings}
+  let countByCheck=sumBy(readings,resultKey,resultCount)
+  fn above(r: PolicyRule)->Bool {
+    r.allowed<unwrapOr(lookup(countByCheck,r.check),0)
+  }
+  let exceeded=for r in filter(rules,above) {r.check}
+  record{passed:len(missing)+len(exceeded)+len(undeclared)==0,missing:missing,exceeded:exceeded,undeclared:undeclared}
+}
+export fn enforcePolicy(report: PolicyReview)->Bool {
+  require(report.passed && len(report.missing)+len(report.exceeded)+len(report.undeclared)==0,"audit policy not satisfied")
+  true
+}
+
+type PolicyMargin=Record{check:String,allowed:Int,observed:Option[Int],remaining:Option[Int]}
+export fn auditPolicyMargins(rules:List[PolicyRule],readings:List[CheckResult])->List[PolicyMargin] {
+  let review=evaluatePolicy(rules,readings)
+  let observed=sumBy(readings,resultKey,fn(x:CheckResult){x.findings})
+  fn row(r:PolicyRule)->PolicyMargin {
+    let count=lookup(observed,r.check)
+    record{check:r.check,allowed:r.allowed,observed:count,remaining:if isSome(count){some(r.allowed-unwrapOr(count,0))}else{none(Int)}}
+  }
+  require(len(review.missing)<33,"invalid policy")
+  for rule in rules{row(rule)}
+}
+
+# Compare trusted, caller-supplied snapshots under the very same policy.
+# Missing readings remain unknown; they never become an observed zero.
+type PolicyChange=Record{check:String,allowed:Int,before:Option[Int],after:Option[Int],delta:Option[Int],status:String}
+type PolicySnapshotReview=Record{passed:Bool,baselinePassed:Bool,missingBefore:List[String],missingAfter:List[String],undeclaredBefore:List[String],undeclaredAfter:List[String],rows:List[PolicyChange]}
+fn changeStatus(before:Option[Int],after:Option[Int],allowed:Int)->String{
+ if !isSome(after){"missing-current"}else{
+  if !isSome(before){"missing-baseline"}else{
+   let a=unwrapOr(before,0);let b=unwrapOr(after,0)
+   if a<=allowed && allowed<b{"newly-exceeded"}else{if allowed<a && b<=allowed{"resolved"}else{if a<b{"increased"}else{if b<a{"decreased"}else{"unchanged"}}}}
+  }
+ }
+}
+export fn comparePolicySnapshots(rules:List[PolicyRule],baseline:List[CheckResult],current:List[CheckResult])->PolicySnapshotReview{
+ let before=evaluatePolicy(rules,baseline)
+ let after=evaluatePolicy(rules,current)
+ let b=sumBy(baseline,resultKey,fn(x:CheckResult){x.findings})
+ let a=sumBy(current,resultKey,fn(x:CheckResult){x.findings})
+ let rows=for r in rules{
+  let bv=lookup(b,r.check);let av=lookup(a,r.check)
+  record{check:r.check,allowed:r.allowed,before:bv,after:av,delta:if isSome(bv)&&isSome(av){some(unwrapOr(av,0)-unwrapOr(bv,0))}else{none(Int)},status:changeStatus(bv,av,r.allowed)}
+ }
+ record{passed:after.passed,baselinePassed:before.passed,missingBefore:before.missing,missingAfter:after.missing,undeclaredBefore:before.undeclared,undeclaredAfter:after.undeclared,rows:rows}
+}
+export fn policyRegressionSummary(rules:List[PolicyRule],baseline:List[CheckResult],current:List[CheckResult])->Record{passed:Bool,baselinePassed:Bool,missingCurrent:Int,missingBaseline:Int,newlyExceeded:Int,resolved:Int,increased:Int,decreased:Int,unchanged:Int,undeclaredCurrent:Int}{
+ let plan=comparePolicySnapshots(rules,baseline,current);let counts=countBy(plan.rows,fn(x:PolicyChange)->String{x.status})
+ record{passed:plan.passed,baselinePassed:plan.baselinePassed,missingCurrent:len(plan.missingAfter),missingBaseline:len(plan.missingBefore),newlyExceeded:unwrapOr(lookup(counts,"newly-exceeded"),0),resolved:unwrapOr(lookup(counts,"resolved"),0),increased:unwrapOr(lookup(counts,"increased"),0),decreased:unwrapOr(lookup(counts,"decreased"),0),unchanged:unwrapOr(lookup(counts,"unchanged"),0),undeclaredCurrent:len(plan.undeclaredAfter)}
+}

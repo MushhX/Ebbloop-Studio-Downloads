@@ -1,0 +1,82 @@
+type DataWindow = Record{begin: Int,end: Int}
+fn windowInputs(total: Int,width: Int,step: Int)->Bool {
+  require(!(total<0) && total<1000000001 && 0<width && width<1000000001 && 0<step && step<1000000001,"invalid data window")
+  true
+}
+export fn dataWindowCount(total: Int,width: Int,step: Int,partial: Bool)->Int {
+  require(windowInputs(total,width,step),"invalid data window")
+  if total==0 {0}
+  else {if partial {1+(total-1)/step} else {if total<width {0}else{1+(total-width)/step}}}
+}
+export fn dataWindowAt(total: Int,width: Int,step: Int,partial: Bool,index: Int)->DataWindow {
+  require(!(index<0) && index<dataWindowCount(total,width,step,partial),"data window index out of bounds")
+  let begin=index*step
+  record{begin:begin,end:if total<begin+width {total}else{begin+width}}
+}
+export fn dataWindowRanges(total: Int,width: Int,step: Int,partial: Bool)->List[DataWindow] {
+  let n=dataWindowCount(total,width,step,partial)
+  require(n<129,"at most 128 data windows")
+  for i in range(0,n) {dataWindowAt(total,width,step,partial,i)}
+}
+
+export fn windowCoverage(total:Int,width:Int,step:Int,partial:Bool)->Record{windows:Int,covered:Int,uncovered:Int,repeated:Int} {
+  let n=dataWindowCount(total,width,step,partial)
+  if n==0 {record{windows:0,covered:0,uncovered:total,repeated:0}}
+  else {
+    let last=dataWindowAt(total,width,step,partial,n-1)
+    # Trailing windows may also be clipped. Sum clipped widths by arithmetic series.
+    let full=dataWindowCount(total,width,step,false)
+    let short=n-full
+    let memberships=full*width+(if short==0 {0}else{short*(total-full*step)-step*short*(short-1)/2})
+    let covered=if width<step {memberships}else{last.end}
+    record{windows:n,covered:covered,uncovered:total-covered,repeated:memberships-covered}
+  }
+}
+export fn windowsContainingIndex(total:Int,width:Int,step:Int,partial:Bool,index:Int)->Record{count:Int,first:Option[Int],lastExclusive:Option[Int]} {
+  let n=dataWindowCount(total,width,step,partial)
+  require(!(index<0) && index<total,"invalid sample index")
+  let first=if index<width {0}else{1+(index-width)/step}
+  let exclusive=1+index/step
+  let end=if n<exclusive {n}else{exclusive}
+  if !(first<end) {record{count:0,first:none(Int),lastExclusive:none(Int)}}
+  else {record{count:end-first,first:some(first),lastExclusive:some(end)}}
+}
+
+
+# Half-open range projection. Count never requires enumerating windows.
+type WindowIndexRange=Record{count:Int,first:Option[Int],lastExclusive:Option[Int]}
+fn noWindowIndices()->WindowIndexRange{record{count:0,first:none(Int),lastExclusive:none(Int)}}
+export fn windowsOverlappingRange(total:Int,width:Int,step:Int,partial:Bool,begin:Int,end:Int)->WindowIndexRange{
+ let n=dataWindowCount(total,width,step,partial)
+ require(!(begin<0)&&!(end<begin)&&!(total<end),"invalid sample range")
+ if begin==end{noWindowIndices()}else{
+  let first=if begin<width{0}else{1+(begin-width)/step}
+  let exclusive=1+(end-1)/step
+  let stop=if n<exclusive{n}else{exclusive}
+  if !(first<stop){noWindowIndices()}else{record{count:stop-first,first:some(first),lastExclusive:some(stop)}}
+ }
+}
+export fn windowMissingRanges(total:Int,width:Int,step:Int,partial:Bool)->List[DataWindow]{
+ let n=dataWindowCount(total,width,step,partial)
+ if n==0{if total==0{empty(DataWindow)}else{[record{begin:0,end:total}]}}else{
+  let last=dataWindowAt(total,width,step,partial,n-1)
+  let tail=if last.end<total{[record{begin:last.end,end:total}]}else{empty(DataWindow)}
+  if !(width<step){tail}else{
+   require(n-1+len(tail)<129,"at most 128 missing ranges")
+   for i in range(0,n-1+len(tail)){if i<n-1{record{begin:i*step+width,end:(i+1)*step}}else{tail[0]}}
+  }
+ }
+}
+type WindowIntSummary=Record{begin:Int,end:Int,samples:Int,total:Int,minimum:Int,maximum:Int}
+export fn windowIntSummaries(values:List[Int],width:Int,step:Int,partial:Bool)->List[WindowIntSummary]{
+ require(len(values)<257&&all(values,fn(x:Int)->Bool{!(x< -1000000000)&&x<1000000001}),"window summary input limit")
+ let coverage=windowCoverage(len(values),width,step,partial)
+ require(coverage.windows<129&&coverage.covered+coverage.repeated<1025&&coverage.windows*45+(coverage.covered+coverage.repeated)*5+len(values)*9<8501,"window summary combined work limit")
+ fn identity(x:Int)->Int{x}
+ for i in range(0,coverage.windows){
+  let begin=i*step
+  let end=if len(values)<begin+width{len(values)}else{begin+width}
+  let items=slice(values,begin,end)
+  record{begin:begin,end:end,samples:len(items),total:sum(items),minimum:unwrapOr(minBy(items,identity),0),maximum:unwrapOr(maxBy(items,identity),0)}
+ }
+}

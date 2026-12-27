@@ -1,0 +1,43 @@
+# Review metadata from a local secret detector. Never pass the secret itself.
+type SecretFinding=Record{id:String,kind:String,location:String,active:Bool,rotated:Bool}
+export fn secretExposureReview(rows:List[SecretFinding])->Record{findings:Int,active:Int,shared:Int,rotationRequired:Int,contained:Int} {
+ fn valid(x:SecretFinding)->Bool {x.id!="" && textLength(x.id)<129 && trim(x.id)==x.id && isPrintable(x.id) && (x.kind=="token" || x.kind=="password" || x.kind=="private-key" || x.kind=="connection-string") && (x.location=="local" || x.location=="repository" || x.location=="log" || x.location=="artifact")}
+ require(len(rows)<129 && all(rows,valid) && len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid secret finding metadata")
+ record{findings:len(rows),active:countWhere(rows,fn(x){x.active}),shared:countWhere(rows,fn(x){x.location!="local"}),rotationRequired:countWhere(rows,fn(x){x.active && !x.rotated}),contained:countWhere(rows,fn(x){!x.active && x.rotated})}
+}
+
+
+# Defensive evidence only: identifiers represent systems/findings, not secret
+# values. These helpers never rotate, access or verify live credentials.
+type SecretRotation=Record{id:String,detectedAt:Int,rotatedAt:Option[Int],revoked:Bool,replacementVerified:Bool,scopeReviewed:Bool,independentReview:Bool}
+type RotationDecision=Record{status:String,overdue:Bool,lateRotation:Bool,remainingSeconds:Int}
+type StorageObservation=Record{system:String,managed:Bool,rotationPolicy:Bool,lastReview:Int}
+fn secretMetaID(s:String)->Bool {s!=""&&textLength(s)<129&&trim(s)==s&&isPrintable(s)}
+fn secretTime(t:Int)->Bool{!(t<0)&&t<253402300800}
+fn secretSLA(n:Int)->Bool{0<n&&n<31536001}
+export fn secretRotationDecision(detectedAt:Int,rotatedAt:Option[Int],revoked:Bool,replacementVerified:Bool,scopeReviewed:Bool,independentReview:Bool,now:Int,slaSeconds:Int)->RotationDecision{
+ require(secretTime(detectedAt)&&secretTime(now)&&!(now<detectedAt)&&secretSLA(slaSeconds),"invalid secret rotation time")
+ let hasRotation=isSome(rotatedAt)
+ let rotation=unwrapOr(rotatedAt,0)
+ require(if hasRotation{!(rotation<detectedAt)&&!(now<rotation)}else{!revoked&&!replacementVerified&&!scopeReviewed&&!independentReview},"inconsistent rotation evidence")
+ let status=if !hasRotation{"pending-rotation"}else{if revoked&&replacementVerified&&scopeReviewed&&independentReview{"verified"}else{"pending-verification"}}
+ let elapsed=now-detectedAt
+ let overdue=status!="verified"&&!(elapsed<slaSeconds)
+ record{status:status,overdue:overdue,lateRotation:hasRotation&&!(rotation-detectedAt<slaSeconds),remainingSeconds:if status=="verified"||overdue{0}else{slaSeconds-elapsed}}
+}
+export fn secretRotationPortfolio(rows:List[SecretRotation],now:Int,slaSeconds:Int)->Record{total:Int,verified:Int,pendingRotation:Int,pendingVerification:Int,overdue:Int,lateRotation:Int}{
+ require(secretTime(now)&&secretSLA(slaSeconds)&&len(rows)<33&&all(rows,fn(x:SecretRotation)->Bool{secretMetaID(x.id)})&&len(distinctBy(rows,fn(x:SecretRotation)->String{x.id}))==len(rows),"invalid rotation inventory")
+ let decisions=for x in rows{secretRotationDecision(x.detectedAt,x.rotatedAt,x.revoked,x.replacementVerified,x.scopeReviewed,x.independentReview,now,slaSeconds)}
+ record{total:len(decisions),verified:countWhere(decisions,fn(x:RotationDecision)->Bool{x.status=="verified"}),pendingRotation:countWhere(decisions,fn(x:RotationDecision)->Bool{x.status=="pending-rotation"}),pendingVerification:countWhere(decisions,fn(x:RotationDecision)->Bool{x.status=="pending-verification"}),overdue:countWhere(decisions,fn(x:RotationDecision)->Bool{x.overdue}),lateRotation:countWhere(decisions,fn(x:RotationDecision)->Bool{x.lateRotation})}
+}
+export fn secretStorageCoverage(required:List[String],observations:List[StorageObservation],now:Int,maxAgeSeconds:Int)->Record{allowed:Bool,required:Int,observed:Int,missing:Int,unmanaged:Int,policyMissing:Int,stale:Int,unknown:Int}{
+ require(secretTime(now)&&secretSLA(maxAgeSeconds)&&len(required)<65&&all(required,secretMetaID)&&len(uniqueList(required))==len(required),"invalid required storage inventory")
+ require(len(observations)<65&&all(observations,fn(x:StorageObservation)->Bool{secretMetaID(x.system)&&secretTime(x.lastReview)&&!(now<x.lastReview)})&&len(distinctBy(observations,fn(x:StorageObservation)->String{x.system}))==len(observations),"invalid storage observations")
+ let byID=dictFromPairs(required,for id in required{true})
+ let chosen=filter(observations,fn(x:StorageObservation)->Bool{isSome(lookup(byID,x.system))})
+ let missing=len(required)-len(chosen)
+ let unmanaged=countWhere(chosen,fn(x:StorageObservation)->Bool{!x.managed})
+ let policy=countWhere(chosen,fn(x:StorageObservation)->Bool{!x.rotationPolicy})
+ let stale=countWhere(chosen,fn(x:StorageObservation)->Bool{maxAgeSeconds<now-x.lastReview})
+ record{allowed:missing==0&&unmanaged==0&&policy==0&&stale==0,required:len(required),observed:len(chosen),missing:missing,unmanaged:unmanaged,policyMissing:policy,stale:stale,unknown:len(observations)-len(chosen)}
+}

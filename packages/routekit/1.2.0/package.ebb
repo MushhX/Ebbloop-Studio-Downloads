@@ -1,0 +1,133 @@
+fn localPatternMatches(value:String,pattern:String)->Bool {matchResult(regexFindAll(value,pattern,1),fn(xs:List[String])->Bool{len(xs)==1},fn(message:String)->Bool{false})}
+# Offline URL query validation. Exact case-sensitive keys; does not expose query values.
+type QueryReport=Record{valid:Bool,malformed:Bool,missing:List[String],unknown:List[String],repeated:List[String]}
+fn validQueryKey(key:String)->Bool {key!="" && trim(key)==key && textLength(key)<129 && isPrintable(key)}
+export fn validateQueryFields(raw:String,allowed:List[String],required:List[String])->QueryReport {
+  require(len(allowed)<129 && len(required)<129 && all(allowed,validQueryKey) && all(required,validQueryKey),"invalid query schema")
+  require(len(uniqueList(allowed))==len(allowed) && len(uniqueList(required))==len(required) && len(diffList(required,allowed))==0,"duplicate or unknown required query key")
+  match queryParams(raw) {
+    err(message){record{valid:false,malformed:true,missing:empty(String),unknown:empty(String),repeated:empty(String)}}
+    ok(fields){
+      let present=keys(fields)
+      let missing=diffList(required,present)
+      let unknown=diffList(present,allowed)
+      fn repeated(key:String)->Bool {1<len(fields[key])}
+      let multiple=filter(present,repeated)
+      record{valid:len(missing)==0 && len(unknown)==0 && len(multiple)==0,malformed:false,missing:missing,unknown:unknown,repeated:multiple}
+    }
+  }
+}
+export fn singleQueryValue(raw:String,key:String)->Option[String] {
+  require(validQueryKey(key),"invalid query key")
+  match queryParams(raw) {
+    err(message){none(String)}
+    ok(fields){
+      let values=unwrapOr(lookup(fields,key),empty(String))
+      if len(values)==1 {some(values[0])}else{none(String)}
+    }
+  }
+}
+
+# Deterministic routing plans for already-decoded safe path segments. No I/O,
+# redirects or URL decoding; callers must not pass encoded or traversal paths.
+type RouteMatch=Record{matched:Bool,parameters:Dict[String]}
+type RouteRule=Record{id:String,method:String,pattern:String}
+type RouteSelection=Record{status:String,id:Option[String],parameters:Dict[String],allowedMethods:List[String]}
+type RouteConflict=Record{first:String,second:String}
+fn routeMethodOK(method:String)->Bool {len(intersectList([method],["GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"]))==1}
+fn routeNameOK(name:String)->Bool {localPatternMatches(name,"^[A-Za-z_][A-Za-z0-9_]{0,63}$")}
+fn routeLiteralOK(s:String)->Bool {s!="." && s!=".." && textLength(s)<129 && localPatternMatches(s,"^[A-Za-z0-9._~-]+$")}
+fn routePieces(raw:String)->List[String] {
+ require(startsWith(raw,"/") && textLength(raw)<2049,"invalid route path")
+ if raw=="/" {empty(String)} else {let parts=split(raw,"/"); require(1<len(parts) && len(parts)<18,"invalid route segment count");slice(parts,1,len(parts))}
+}
+fn routeIsParam(s:String)->Bool {startsWith(s,":")}
+fn routeParam(s:String)->String {replaceText(s,":","")}
+fn routePatternParts(pattern:String)->List[String] {
+ let pieces=routePieces(pattern)
+ fn valid(s:String)->Bool {if routeIsParam(s){len(split(s,":"))==2 && routeNameOK(routeParam(s))}else{routeLiteralOK(s)}}
+ require(all(pieces,valid),"invalid route pattern segment")
+ let names=for s in filter(pieces,routeIsParam){routeParam(s)}
+ require(len(uniqueList(names))==len(names),"duplicate route parameter")
+ pieces
+}
+fn actualRouteParts(path:String)->List[String] {let p=routePieces(path);require(all(p,routeLiteralOK),"invalid request path segment");p}
+fn routeMatches(a:List[String],b:List[String])->Bool {len(a)==len(b) && all(range(0,len(a)),fn(i:Int)->Bool{routeIsParam(a[i]) || a[i]==b[i]})}
+fn routeSpecificity(pattern:String)->Int {countWhere(routePatternParts(pattern),fn(s:String)->Bool{!routeIsParam(s)})}
+fn routeRuleID(r:RouteRule)->String {r.id}
+fn validateRouteRules(rules:List[RouteRule])->Bool {
+ require(len(rules)<65 && len(distinctBy(rules,routeRuleID))==len(rules),"invalid or duplicate route ID")
+ require(all(rules,fn(r:RouteRule)->Bool{routeNameOK(r.id) && routeMethodOK(r.method)}),"invalid route rule")
+ all(rules,fn(r:RouteRule)->Bool{len(routePatternParts(r.pattern))<17})
+}
+export fn routeParameterNames(pattern:String)->List[String] {for x in filter(routePatternParts(pattern),routeIsParam){routeParam(x)}}
+export fn matchRoutePath(pattern:String,path:String)->RouteMatch {
+ let a=routePatternParts(pattern);let b=actualRouteParts(path)
+ if !routeMatches(a,b){record{matched:false,parameters:dictFromPairs(empty(String),empty(String))}}else{
+ let positions=filter(range(0,len(a)),fn(i:Int)->Bool{routeIsParam(a[i])})
+ record{matched:true,parameters:dictFromPairs(for i in positions{routeParam(a[i])},for i in positions{b[i]})}
+ }
+}
+export fn routeMethods(rules:List[RouteRule],path:String)->List[String] {
+ require(validateRouteRules(rules),"invalid routes");let actual=actualRouteParts(path)
+ uniqueList(for r in filter(rules,fn(r:RouteRule)->Bool{routeMatches(routePatternParts(r.pattern),actual)}){r.method})
+}
+export fn selectRoute(rules:List[RouteRule],method:String,path:String)->RouteSelection {
+ require(routeMethodOK(method) && validateRouteRules(rules),"invalid route method or rules")
+ let actual=actualRouteParts(path)
+ let matching=filter(rules,fn(r:RouteRule)->Bool{routeMatches(routePatternParts(r.pattern),actual)})
+ let allowed=uniqueList(for r in matching{r.method})
+ let eligible=filter(matching,fn(r:RouteRule)->Bool{r.method==method})
+ let emptyParams=dictFromPairs(empty(String),empty(String))
+ if len(eligible)==0 {record{status:if len(matching)==0{"not-found"}else{"method-not-allowed"},id:none(String),parameters:emptyParams,allowedMethods:allowed}}else{
+ let best=unwrapOr(maxBy(eligible,fn(r:RouteRule)->Int{routeSpecificity(r.pattern)}),eligible[0])
+ let top=filter(eligible,fn(r:RouteRule)->Bool{routeSpecificity(r.pattern)==routeSpecificity(best.pattern)})
+ if len(top)!=1 {record{status:"ambiguous",id:none(String),parameters:emptyParams,allowedMethods:allowed}}else{record{status:"matched",id:some(best.id),parameters:matchRoutePath(best.pattern,path).parameters,allowedMethods:allowed}}
+ }
+}
+export fn routeConflicts(rules:List[RouteRule])->List[RouteConflict] {
+ require(validateRouteRules(rules),"invalid routes")
+ fn conflict(a:RouteRule,b:RouteRule)->Bool {
+ let x=routePatternParts(a.pattern);let y=routePatternParts(b.pattern)
+ a.method==b.method && len(x)==len(y) && routeSpecificity(a.pattern)==routeSpecificity(b.pattern) && all(range(0,len(x)),fn(i:Int)->Bool{routeIsParam(x[i]) || routeIsParam(y[i]) || x[i]==y[i]})
+ }
+ let indices=range(0,len(rules)*len(rules))
+ let pairs=filter(indices,fn(k:Int)->Bool{let i=k/len(rules);let j=floorMod(k,len(rules));i<j && conflict(rules[i],rules[j])})
+ for k in pairs {record{first:rules[k/len(rules)].id,second:rules[floorMod(k,len(rules))].id}}
+}
+
+# Build only decoded, unreserved local paths; no traversal or URL encoding.
+export fn routeBuildPath(pattern:String,parameters:Dict[String])->String{
+ let parts=routePatternParts(pattern)
+ let expected=for p in filter(parts,routeIsParam){routeParam(p)}
+ let actual=keys(parameters)
+ require(len(actual)==len(expected)&&len(diffList(expected,actual))==0&&all(actual,fn(k:String)->Bool{routeLiteralOK(parameters[k])}),"invalid route parameters")
+ "/"+join(for p in parts{if routeIsParam(p){parameters[routeParam(p)]}else{p}},"/")
+}
+# Session-backed route policy planning only. Real handlers must validate
+# session, role and CSRF observations on the server, never trust client flags.
+export fn routeAccessDecision(method:String,policy:String,requiredRole:Option[String],sessionActive:Bool,roles:List[String],csrfValid:Bool)->Record{allowed:Bool,status:String,requiresSession:Bool,requiresCsrf:Bool}{
+ require(routeMethodOK(method)&&(policy=="public"||policy=="session"||policy=="role")&&len(roles)<33&&all(roles,routeNameOK)&&len(uniqueList(roles))==len(roles),"invalid route access policy")
+ let role=unwrapOr(requiredRole,"")
+ require(if policy=="role"{isSome(requiredRole)&&routeNameOK(role)}else{!isSome(requiredRole)},"invalid role requirement")
+ let mutation=method!="GET"&&method!="HEAD"&&method!="OPTIONS"
+ let private=policy!="public"
+ let status=if !private&&mutation{"public-mutation-denied"}else{if private&&!sessionActive{"authentication-required"}else{if policy=="role"&&!has(dictFromPairs(roles,for r in roles{true}),role){"role-required"}else{if mutation&&!csrfValid{"csrf-required"}else{"allowed"}}}}
+ record{allowed:status=="allowed",status:status,requiresSession:private,requiresCsrf:mutation&&private}
+}
+type RouteExpectation=Record{id:String,method:String}
+type RouteObservation=Record{id:String,method:String,status:String}
+type ProbeOutcome=Record{status:String}
+export fn routeProbeCoverage(expected:List[RouteExpectation],observed:List[RouteObservation])->Record{routes:Int,passed:Int,failed:Int,skipped:Int,missing:Int,wrongMethod:Int,unexpected:Int,ok:Bool}{
+ require(0<len(expected)&&len(expected)<17&&len(observed)<33&&all(expected,fn(x:RouteExpectation)->Bool{routeNameOK(x.id)&&routeMethodOK(x.method)})&&all(observed,fn(x:RouteObservation)->Bool{routeNameOK(x.id)&&routeMethodOK(x.method)&&(x.status=="passed"||x.status=="failed"||x.status=="skipped")})&&len(distinctBy(expected,fn(x:RouteExpectation)->String{x.id}))==len(expected)&&len(distinctBy(observed,fn(x:RouteObservation)->String{x.id}))==len(observed),"invalid route probe evidence")
+ let lookupByID=dictFromPairs(for x in observed{x.id},observed)
+ let outcomes=for x in expected{
+  match lookup(lookupByID,x.id){
+    none{record{status:"missing"}}
+    some(y){record{status:if y.method==x.method{y.status}else{"wrong-method"}}}
+  }
+ }
+ let passed=countWhere(outcomes,fn(x:ProbeOutcome)->Bool{x.status=="passed"})
+ let unexpected=len(diffList(keys(lookupByID),for x in expected{x.id}))
+ record{routes:len(expected),passed:passed,failed:countWhere(outcomes,fn(x:ProbeOutcome)->Bool{x.status=="failed"}),skipped:countWhere(outcomes,fn(x:ProbeOutcome)->Bool{x.status=="skipped"}),missing:countWhere(outcomes,fn(x:ProbeOutcome)->Bool{x.status=="missing"}),wrongMethod:countWhere(outcomes,fn(x:ProbeOutcome)->Bool{x.status=="wrong-method"}),unexpected:unexpected,ok:passed==len(expected)&&unexpected==0}
+}

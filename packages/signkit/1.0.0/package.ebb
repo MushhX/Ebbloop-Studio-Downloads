@@ -1,0 +1,28 @@
+# SignKit: local pure review of signatures and caller-provided platform evidence.
+# Only verifySignKitDigest performs cryptography; this package never reads private keys or signs files.
+type Evidence=Record{id:String,digest:String,size:Int,signature:String,publicKey:String,expectedPublicKey:String,platformTrustEvidence:Bool}
+fn hexKey(value:String)->Bool {textLength(value)==64 && matchResult(regexFindAll(lower(value),"^[0-9a-f]{64}$",1),fn(matches:List[String])->Bool{len(matches)==1},fn(message:String)->Bool{false})}
+export fn signingArtifactFormat(name:String)->String {
+ require(0<textLength(name)&&textLength(name)<=240&&isPrintable(name),"invalid artifact name")
+ let s=lower(name)
+ if endsWith(s,".apk"){"android-apk"}else{if endsWith(s,".aab"){"android-aab"}else{if endsWith(s,".ipa"){"apple-ipa"}else{if endsWith(s,".exe")||endsWith(s,".msi")||endsWith(s,".dll"){"windows-authenticode"}else{"detached"}}}}
+}
+export fn reviewCertificateExpiry(now:Int,notAfter:Int,warnSeconds:Int)->String {
+ require(now>=0&&notAfter>0&&warnSeconds>=0,"invalid expiry evidence")
+ if notAfter<=now{"expired"}else{if notAfter-now<=warnSeconds{"expiring"}else{"valid"}}
+}
+export fn reviewSigningEvidence(e:Evidence)->Record{id:String,signatureValid:Bool,signerMatches:Bool,providedPlatformTrust:Bool,ready:Bool,status:String} {
+ require(0<textLength(e.id)&&textLength(e.id)<=80&&isPrintable(e.id)&&e.size>=0&&e.size<=4294967296,"invalid signing evidence")
+ let verified=verifySignKitDigest(e.digest,e.size,e.signature,e.publicKey)
+ let matches=hexKey(e.publicKey)&&hexKey(e.expectedPublicKey)&&lower(e.publicKey)==lower(e.expectedPublicKey)
+ let status=if !verified{"invalid-signature"}else{if !matches{"signer-mismatch"}else{if !e.platformTrustEvidence{"platform-unconfirmed"}else{"review-ready"}}}
+ record{id:e.id,signatureValid:verified,signerMatches:matches,providedPlatformTrust:e.platformTrustEvidence,ready:verified&&matches&&e.platformTrustEvidence,status:status}
+}
+export fn reviewSigningBatch(items:List[Evidence])->Record{items:Int,verified:Int,ready:Int,blocked:List[String]} {
+ require(0<len(items)&&len(items)<=64&&len(uniqueList(for e in items{e.id}))==len(items),"invalid signing batch")
+ let rows=for e in items{reviewSigningEvidence(e)}
+ let verified=len(filter(rows,fn(r:Record{id:String,signatureValid:Bool,signerMatches:Bool,providedPlatformTrust:Bool,ready:Bool,status:String})->Bool{r.signatureValid}))
+ let blocked=for r in rows{if r.ready{""}else{r.id}}
+ let pending=filter(blocked,fn(s:String)->Bool{s!=""})
+ record{items:len(items),verified:verified,ready:len(items)-len(pending),blocked:pending}
+}

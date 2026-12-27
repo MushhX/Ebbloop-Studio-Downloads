@@ -39,7 +39,7 @@
     {
       "reference": "botkit@1.0.0",
       "sha256": "cceab015ca9acf4c46b4fcd094acc9e281a9acc01604849841b1cd7defc1ca26",
-      "default": true,
+      "default": false,
       "requires": "textkit@1.0.0",
       "license": "MIT"
     },
@@ -1588,6 +1588,15 @@
       "minengine": "0.6.7"
     },
     {
+      "reference": "replaykit@1.2.0",
+      "sha256": "7900f616e1cf3b519f47ab2e2f87a5b2427c58c36d1f4ba3e09ced6e7504d7a4",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bounded virtual replay cursor pages with deterministic stale-input fingerprint and stable same-timestamp ordering."
+    },
+    {
       "requires": "",
       "reference": "scenekit@1.9.0",
       "sha256": "89de05758c58e1ebaac53f67192d7cb2d97fed5b6685a48dd7433fdcd2cf12bf",
@@ -2081,6 +2090,15 @@
       "minengine": "0.6.7"
     },
     {
+      "reference": "layoutkit@1.3.0",
+      "sha256": "a927765801af8f954cb872bf941a3d577e74c0eda4260d36278ad614d14245c4",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Responsive pixel grid placement with row and column spans, sparse/dense options, exact remainder pixels, narrow viewport warning."
+    },
+    {
       "reference": "configaudit@1.7.0",
       "sha256": "7f176ab94cfd66cdca5458da5f0c738e7e9e173fd5ba7810d6d8f3209b169c6d",
       "default": false,
@@ -2159,6 +2177,15 @@
       "requires": "",
       "license": "MIT",
       "minengine": "0.6.7"
+    },
+    {
+      "reference": "vulnerabilitykit@1.1.0",
+      "sha256": "99b768ceaeccd96e0a1945213eb037b0282ee50f2e7b92e93ccb31aeb8f9124d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Defensive remediation priority queue from supplied advisory/asset observations; explicit accepted-risk expiry and count-only summary."
     },
     {
       "reference": "webaudit@1.1.0",
@@ -2247,6 +2274,859 @@
       "requires": "",
       "license": "MIT",
       "minengine": "0.6.7"
+    },
+    {
+      "reference": "securityautomation@1.1.0",
+      "sha256": "05d421a327a58046da988b81c6ab02382e9f0863cc73296514481566bdfaefa9",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Defensive audit dispatch planning with explicit authorization, target exclusion, stale lease review and private count-only summary."
+    },
+    {
+      "reference": "routekit@1.1.0",
+      "sha256": "6440ab5f596304a0479637ef59ccfb40cd094bb424175a635ecdac3d61d3d4e0",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.8",
+      "notes": "Query schema validation, safe route parameters, matching, method review and conflicts."
+    },
+    {
+      "reference": "loglens@1.2.0",
+      "sha256": "7c642999789b92bf780bb63d67812e43705a81fdf47b2e38450590c9712a7811",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.8",
+      "notes": "Bounded local log paging, time buckets, alerts, ranking and summary merging."
+    },
+    {
+      "reference": "surveykit@1.1.0",
+      "sha256": "fc8985e88cf074ff189288bd9e5e1d53b6952ed2876f61f83248bfd3eac24acf",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.8",
+      "notes": "Anonymous choice, completion, Likert, NPS and cohort aggregates."
+    },
+    {
+      "reference": "releaseguard@1.2.0",
+      "sha256": "da254d61e356c4796b3bf52fc00302ae017d062e8e697ce6188188176f378922",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.8",
+      "notes": "Local version, artifact evidence, test gates and rollback planning."
+    },
+    {
+      "reference": "editlistkit@1.2.0",
+      "sha256": "d1b1873024cb6127e6510fc9fd53deddada8a12d131f7f3211d00494c9a7e606",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.8",
+      "notes": "Non-destructive timeline review, split, move, ripple and transition planning."
+    },
+    {
+      "reference": "editlistkit@1.3.0",
+      "sha256": "39b62ae3ead8114b967731af4308c6f0a12d2eb5d652d9471722a1555324a26c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Non-destructive multitrack range extraction and ripple deletion, retaining original cut/source provenance."
+    },
+    {
+      "reference": "botkit@1.15.0",
+      "sha256": "67c38d12e4d2db8235afbc3b30b6320ba245c97b8f045d9ee5bd313223dd9699",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "All bot features, embedded modules and no package dependencies."
+    },
+    {
+      "reference": "botops@1.3.0",
+      "sha256": "aa5c9bfc4671a333a6dec1345dc8c071af56cf1eeebefa4bff827b713cd2f5a5",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Self-contained bot operations, economy and community systems."
+    },
+    {
+      "reference": "botkit@1.16.0",
+      "sha256": "ccebf651fb2142b90d06888e36f420418a473646599da3e1818319cda379cf35",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Expanded internal Discord, guild, support, automation and virtual community systems."
+    },
+    {
+      "reference": "botops@1.4.0",
+      "sha256": "c30b40a4f3affa5f95971464b0f515da05c315cdc5512f2413058d3943e3529e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Expanded internal guild operations, support, scheduling and virtual community systems."
+    },
+    {
+      "reference": "botkit@1.17.0",
+      "sha256": "4c600a8be1cdf49be57f54838c754c08e2f379328e8f4c11e3db10634f6ccb59",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Telegram keyboards, polls, files and commands; Twitch subscriptions; Discord forum, thread, voice and context payloads; community safeguards."
+    },
+    {
+      "reference": "botops@1.5.0",
+      "sha256": "7c89da95897a957dc56ff6cbe6ef9eefb34cbfeceb2fb7201f153d58b4ef965a",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Additional raid, mentions, clan, crafting, FAQ, usage, retention, tournament, backoff and lease policies."
+    },
+    {
+      "reference": "botkit@1.18.0",
+      "sha256": "88d925507ffe6a6caf009e163d9595c1515126d777d4c56ee82f3e84929ac2c2",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Namespace v2; defensive moderation, attendance, virtual ledger, FAQ relevance, provider health, worker leases, backups and notification policy."
+    },
+    {
+      "reference": "botops@1.6.0",
+      "sha256": "391739f6abf8fc86b7c59179420dc846d4612f408f5fc30720a5fc30036e0ba4",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Namespace v2; defensive moderation, attendance, virtual ledger, FAQ relevance, provider health, worker leases, backups and notification policy."
+    },
+    {
+      "reference": "botkit@1.19.0",
+      "sha256": "ddf26cdcfb6e4fddfcb0e83973a7eede37bce2b4c6bb3c36f75ff29d392fbd29",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Additive interactionflow namespace: versioned component routes, scoped action decisions, modal field review, receipt deduplication, outbox leases and shard health."
+    },
+    {
+      "reference": "botops@1.7.0",
+      "sha256": "f9afbd1fc266d04a0879e7f3805dca8a6d2616a44955f2a69dfa013afb14851d",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Additive interactionflow namespace: versioned component routes, scoped action decisions, modal field review, receipt deduplication, outbox leases and shard health."
+    },
+    {
+      "requires": "",
+      "reference": "modelmetrics@1.8.0",
+      "sha256": "fec9d7fddf110782035946a0d05c40fea2268892c5df10875f392f38b3d8b90c",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.7",
+      "notes": "Independent calibration, selective classification, ranked retrieval, top-k and threshold cost metrics; bounded integer rounding."
+    },
+    {
+      "requires": "",
+      "reference": "accessreview@1.4.0",
+      "sha256": "11b2195f0861107035efc72a8522b26cce15c14fb7e81757c4ef1fdda3896bc1",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Compare effective principal grants and detect explicit separation-of-duties conflicts; bounded offline policy review."
+    },
+    {
+      "reference": "securitysuite@1.2.0",
+      "sha256": "39e9f5e0241e76d20dd52209d796e7c7c8d9e9a28770cf2f664b7debbec0595e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Explicit evidence coverage, critical/warning gate and bounded evidence freshness; no network or access changes."
+    },
+    {
+      "reference": "cutkit@1.4.0",
+      "sha256": "6d0de72cafe038c9c339c144a2f152bc722fc7046f0af2bd99fe64b98b3a7dd4",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Shared exact rational frame boundaries and source-frame lookup."
+    },
+    {
+      "reference": "scenekit@1.13.0",
+      "sha256": "5e5fcfda1be026370e588a1c71007b4e6a224423a0c7648097b2c6fa5fe758be",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Rational camera-cut, coverage and marker frames, no destructive edits."
+    },
+    {
+      "reference": "schemakit@1.2.0",
+      "sha256": "8eb9f1defaed37b0580cb21420cc9cae695151f7ab8d94c51b007acd232d15b9",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Private typed JSON integer/text field and matrix policy reviews; no raw values."
+    },
+    {
+      "reference": "windowkit@1.2.0",
+      "sha256": "b5669e60904c0855f312cb5f716938d044486407a970cf0eb67bee917ef5be39",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact range overlap, uncovered ranges and bounded integer window summaries."
+    },
+    {
+      "reference": "statskit@1.8.0",
+      "sha256": "bdb16e5b855628866c95e46194c2e86814d6b843e97fc8e4a48acae7efa5e964",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Native one-pass summaries, single-sort quartiles, exact mean fraction and repeated extrema positions."
+    },
+    {
+      "reference": "soundkit@1.3.0",
+      "sha256": "b880b5543b341cef7a12e61c3bbd6d85aa58c6174b8583af7adf7bb978c8957d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact rational sample/frame spans, gain envelopes and local speech ducking intervals."
+    },
+    {
+      "reference": "botkit@1.20.0",
+      "sha256": "58c766bfc21096d5b48d7c8f4b95e2633c7a61dc10ca40ccf3a1b731dfcd9382",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Internal approvalflow module: intent binding, independent quorum and exact receipt review."
+    },
+    {
+      "reference": "botops@1.8.0",
+      "sha256": "53946c54e395f165897b2f5467c6b8541734b804d01c9bd10433f83e392557a4",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Internal approvalflow module: intent binding, independent quorum and exact receipt review."
+    },
+    {
+      "reference": "secretguard@1.1.0",
+      "sha256": "cfff2258f8829a32acfdbba7fa8e8955d10eb507b7bca82d46a1de1b7039cd81",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Defensive rotation evidence, SLA portfolio and managed storage review; metadata only."
+    },
+    {
+      "reference": "uikit@1.4.0",
+      "sha256": "47a64adb662f469dfb229772ead7958b09375d6d77e09f0a2e780451d3ef9bd8",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Accessible workspace detail, table and empty-state pages with escaped local content."
+    },
+    {
+      "reference": "uikit@1.5.0",
+      "sha256": "8d7dd4faf501258eff5b1fc8c7786bb3d5db3587b8dd6164413f908fde566515",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Responsive paginated semantic project cards with local links, accessible headings and bilingual empty state."
+    },
+    {
+      "reference": "animationkit@1.6.0",
+      "sha256": "7b3bcf09bcef285f54a2c47463853dcaaadd01d74a667357a8e90608f248f606",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Sample-space contact locking, slip audits and exact max-axis velocity review."
+    },
+    {
+      "reference": "animationkit@1.7.0",
+      "sha256": "76bf2c6b3b4774774f8b7840fc129383b9814234bbba0a6428c6e9c4137e9f12",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact smootherstep easing in motion blending, keyframe sampling, baking/crossfade and three-axis sample curves."
+    },
+    {
+      "reference": "windowkit@1.3.0",
+      "sha256": "03bbd0f97b029d85ae11dc06b331d52293f2205a033eeb5c5fddff47e0991dcd",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Native aggregate speedup plus lazy exact single-window and paged full-Int summaries."
+    },
+    {
+      "reference": "mcgrid@1.10.0",
+      "sha256": "109ca5fd9772be6a194f31ff3391fa13587fb716a052112b8330768fc9b278a3",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Lazy clipped chunk pages and bounded pointwise region expectation audits."
+    },
+    {
+      "reference": "timecodekit@1.3.0",
+      "sha256": "37b75a9ca2242fddc2beed5a86ce1f189c9b9a2c6388c865b71b688b7f7d7c06",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact cross-rate integer/fractional timecode labels and shared-span conversion, including drop-frame."
+    },
+    {
+      "reference": "logguard@1.2.0",
+      "sha256": "1d59a73903ac7271e35e65e8d758f6b1e7d348a9d5e8c7b8bc16af16b7d5dff7",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Boundary-independent sliding rejected-auth review and conservative recovery aggregates; no actor labels."
+    },
+    {
+      "reference": "modelmetrics@1.9.0",
+      "sha256": "c8167649df7cd248aaca4c5516f3898e8ea94345b82c5ea6093f95c3011d4f51",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact tied-pair ROC AUC, explicit minimum-cost threshold choice and one-pass retrieval cutoff curves."
+    },
+    {
+      "reference": "botkit@1.21.0",
+      "sha256": "fe796bbd0872b8b046fc684a562ff28cf47ede815ef1bbb65e7ed0e6a74e25ec",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Support workflow: paused SLA, deadline-priority queue and revision-safe ticket handoff plans."
+    },
+    {
+      "reference": "botops@1.9.0",
+      "sha256": "2d730f15f7152b55e99b52e3304b12d49f324e0b78e2bbaddc505a01486528be",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Support workflow: paused SLA, deadline-priority queue and revision-safe ticket handoff plans."
+    },
+    {
+      "reference": "containerguard@1.1.0",
+      "sha256": "a1ed21095fae38a0355ec9a696f9edf49f17728436f9c2a5005bb17672f17082",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Offline aggregate evidence on mounts/images/resources."
+    },
+    {
+      "reference": "cloudguard@1.1.0",
+      "sha256": "77f9d27949f4a877317b1c2c366a13be7a1b77d7653893f68e67ac169f6ac23c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Offline aggregate exception expiry, backup/restore freshness and identity governance."
+    },
+    {
+      "reference": "securitysuite@1.3.0",
+      "sha256": "246a7c9e6b67832f2ca7d1bd2f6908f94fd8732cc2f547ae0282b322b7f089e6",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Scope-bound evidence policy, canonical receipt digest and conservative comparable-history review."
+    },
+    {
+      "reference": "statskit@1.9.0",
+      "sha256": "52d528462518cb0f81aa7281eba1b2754c8c2a41a12be23c86ce75e8258d67e6",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Full Int64 multi-percentile tables, empirical CDF and actual central-interval coverage via native ordering/ranks."
+    },
+    {
+      "reference": "scenekit@1.14.0",
+      "sha256": "0315953a3e55943d53ec4f7163d52aaa9b98775910a26bf234929f2808554ea9",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Sampled 3D framing coverage, comparable report deltas and observed finding ranges."
+    },
+    {
+      "reference": "dependencyaudit@1.1.0",
+      "sha256": "b530381daccbeb3d36838979ce3dc49edd5414efaef8f382352eaf3831a945f6",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Explicit freshness and scan inventory coverage, exact inventory delta and deterministic remediation queue."
+    },
+    {
+      "reference": "routekit@1.2.0",
+      "sha256": "5e8079f0e65248190eac00695a81f5f52ed970a25e9294101d5cfd8ae947c40c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Local path construction, session-backed authorization policy planning and route-probe evidence coverage."
+    },
+    {
+      "reference": "statskit@1.10.0",
+      "sha256": "2da9289ff016c5aa794f1d2474a037f8a9148bd99205874934bf45447f71f837",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Accelerated batched exact percentile table, histogram bins, comparable distribution shares and overflow-free percentile movement."
+    },
+    {
+      "reference": "mcpack@1.7.0",
+      "sha256": "e8a7c91d4cf1f5b42dadec1249f5a35af5ab35c2d8ffe0d08355ef8dc70d901b",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Java plugin YAML dependency metadata, deterministic required dependency planning and conservative portable resource-pack file paths."
+    },
+    {
+      "reference": "botkit@1.22.0",
+      "sha256": "fe2ffb6b495791e9d4ebbed4e959eb3ce313a0945d3a954486859ae0201a5635",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Internal workflowplan module: deterministic task dependencies, readiness from trusted observations, revision-safe transition plans."
+    },
+    {
+      "reference": "botops@1.10.0",
+      "sha256": "b99f80287b6581691ba572a2aaa7d3adf494fc71037f6af38260bedbc28fa42a",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Internal workflowplan module: deterministic task dependencies, readiness from trusted observations, revision-safe transition plans."
+    },
+    {
+      "reference": "agentkit@1.3.0",
+      "sha256": "f98b1fa31c2bce5cd51ba70e45345f28479ae39bd8afccbd0435fd8b3c4ced45",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Native dependency-ready waves, private context selection audit and cost-aware tool planning."
+    },
+    {
+      "reference": "fileguard@1.2.0",
+      "sha256": "000a8ffbbf85dd5a5b613d73e834cabe8ff1aedd344d7b2fe1a82c2989f20d21",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Canonical manifest evidence fingerprint, rollout status and observed file inventory coverage; faster digest validation."
+    },
+    {
+      "reference": "dataquality@1.9.0",
+      "sha256": "f59450f0a28f724c81f1313266b37a569869fc5395fd11e6c75160c942f49348",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact referential integrity diagnostics, schema drift and private composite-key row audit."
+    },
+    {
+      "reference": "audiometerkit@1.3.0",
+      "sha256": "cd0ec51ab88c98f159f2335ffc597f6820f6d87057aeb9f0bf5f9bd090b9a925",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "PCM16 DC, full-scale run and zero-crossing diagnostics, exact uncentered stereo similarity and bounded DC correction for existing samples."
+    },
+    {
+      "reference": "captionkit@1.7.0",
+      "sha256": "78c9e3277328d4c84d9f8b0ddb496c752c22cd1130a34fb9be0273e3c9bddf66",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9"
+    },
+    {
+      "reference": "colorlab@1.4.0",
+      "sha256": "d27cb98f816de62030ad2488513c6bd4b9be761f51b516c4a1c30558c2b5ca8f",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9"
+    },
+    {
+      "reference": "configaudit@1.9.0",
+      "sha256": "aaefbeff03edcd4bb45853645c7417fa22e6b1e789cfcfd6c1a9657862f21615",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9"
+    },
+    {
+      "requires": "",
+      "reference": "inventorykit@1.8.0",
+      "sha256": "597af8613f0c17ca50078072a0f592100d3c35a609073d55cd0437b8ff98689d",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.9"
+    },
+    {
+      "reference": "windowkit@1.4.0",
+      "sha256": "b081ff4feb8d250c1e914d8882b0e26c9bd758809eec19b09fde0718d181fdbf",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Native aggregate speedup plus lazy exact single-window and paged full-Int summaries."
+    },
+    {
+      "reference": "privacykit@1.3.0",
+      "sha256": "2001079322de0af8c993c7340d4c5c22c706f8d529ff30e867380bd9c7c903a9",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9"
+    },
+    {
+      "reference": "modelmetrics@1.10.0",
+      "sha256": "765984713bf2d3f2d3ea21ba61ca7e891598ce89b9144600b637f95f727c7cc3",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact tied-pair ROC AUC, explicit minimum-cost threshold choice and one-pass retrieval cutoff curves."
+    },
+    {
+      "reference": "spawnkit@1.3.0",
+      "sha256": "e7529eec6337b5180f4c14e2ca303e1414d33151e3c98702bcca7d6f15b5eee1",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9"
+    },
+    {
+      "reference": "questkit@1.3.0",
+      "sha256": "8904a6809f348a8b8ee885b7665a8e6d9ddba7419dd8e4d1f6e7719acf190ec2",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9"
+    },
+    {
+      "reference": "botkit@1.23.0",
+      "sha256": "48e238eaa22e81aa8aab47723a0266e0028de2cb13b19b84452beededc65993d",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Internal eventroster: seat capacity, registration transitions and consent-aware reminder plans."
+    },
+    {
+      "reference": "botkit@1.24.0",
+      "sha256": "08957ea0e4f47ebca6f908a784519cd7a6b2dcb2c945d7d561d2388d33d53130",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Internal admin: raw role/member overwrite precedence trace and proposed-change differences; no provider access."
+    },
+    {
+      "reference": "botops@1.11.0",
+      "sha256": "fd8ba883b193bc2420dfd71951046379e1694d9d92c9d19ef815af0c7c4ddc5e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Internal eventroster: seat capacity, registration transitions and consent-aware reminder plans."
+    },
+    {
+      "reference": "botops@1.12.0",
+      "sha256": "478f0e9612412f5dd2cffde80d64c7d3fa872562d225adb2f8e631b6e0044550",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Internal admin: raw role/member overwrite precedence trace and proposed-change differences; no provider access."
+    },
+    {
+      "reference": "releaseguard@1.3.0",
+      "sha256": "7925b5c041bd22cd7f5896b378f4e08a45a37c3ae7c4f19fdccee1db3845359e",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bound source/artifact evidence with explicit optional results and nonempty reproducibility comparison."
+    },
+    {
+      "reference": "schedulekit@1.5.0",
+      "sha256": "1363b706682835251035d2c20478a88c91dfd94ae4964a988c63597177ce5b1c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Group slot planner with whole-slot quorum, required participants and bounded ranking."
+    },
+    {
+      "reference": "modelmetrics@1.11.0",
+      "sha256": "fd54d60f762b967a2387bd1703bedf1ec955d8a2a8587ff09bd753aa85f41e40",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact quantized cosine ranking and bounded caller-supplied memory retrieval."
+    },
+    {
+      "reference": "agentkit@1.4.0",
+      "sha256": "b2988e67434a147b2306ade776ba8622164ac6250f7ae38d4210c263732feb13",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact quantized cosine ranking and bounded caller-supplied memory retrieval."
+    },
+    {
+      "reference": "tilekit@1.4.0",
+      "sha256": "f000906ed13e3c81f9ab0e3878aa3a0ce84a88d6139d846fa7d669c96e280ce4",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bounded four-neighbour shortest paths with paging and connected component review."
+    },
+    {
+      "reference": "incidentkit@1.1.0",
+      "sha256": "371ba93d8c71e979bf173d76d1ad7308f9e7a4c808dd9274e467b2700cb369fa",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Staged incident SLA evidence, deterministic review queue and revision-safe proposals."
+    },
+    {
+      "reference": "budgetkit@1.2.0",
+      "sha256": "3ba12498061644c360f28d6a4d4d417aa47deb9bc25fb4e24f5dd623822fd873",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact capped proportional quota planning with mandatory minima, stable residuals and private summary."
+    },
+    {
+      "reference": "serieskit@1.4.0",
+      "sha256": "187212313707e6d41bf3d86e6e2498ec3948035adf0e4b21493ebb9ab9ee2767",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact bounded time grid resampling with source provenance, explicit gaps and coverage."
+    },
+    {
+      "reference": "modelmetrics@1.12.0",
+      "sha256": "9b6d139e4636f5935277ce206f16c74b4d6cd1939c57b26358990b5c40162361",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Native calibration and selective confidence curves up to 1024 samples; compatibility with prior estimates."
+    },
+    {
+      "reference": "votekit@1.3.0",
+      "sha256": "dcbfdbdc356259dd6a6de50cad25b57712cb7dbc6c86d22317ca0d49285d26e0",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bounded ranked community preference poll, explicit quorum/tie-break and privacy-safe result summary."
+    },
+    {
+      "reference": "botkit@1.25.0",
+      "sha256": "2bd06e62f9c1ab4227fb2e1b16eaba648040744124e953279eddfd01c85c4df8",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bounded ranked community preference poll, explicit quorum/tie-break and privacy-safe result summary."
+    },
+    {
+      "reference": "botops@1.13.0",
+      "sha256": "5348c04b31def52ca037f5947444306ea75c6dcaeba6069a2be4048f17e4ba1b",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bounded ranked community preference poll, explicit quorum/tie-break and privacy-safe result summary."
+    },
+    {
+      "reference": "webaudit@1.2.0",
+      "sha256": "3ec862d59d8228d0c94ba57de804f36a6cb37014844d58aad09eaae6d80f026b",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Authorized certificate inventory with evidence freshness, incomplete checks, expiry and private counts."
+    },
+    {
+      "reference": "schedulekit@1.6.0",
+      "sha256": "44113c6b19c187aeaacb3f59b3066297edb3af1bd4b5629b8670daa60f710b6e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Explicit working-week and holiday calendar arithmetic, signed count and bounded date shifts."
+    },
+    {
+      "reference": "reviewcalendar@1.3.0",
+      "sha256": "3b0f8ee9e15abb68f2a91424887a3c984e1b2abb60a02a64c0aac7991299bd11",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Explicit working-week and holiday calendar arithmetic, signed count and bounded date shifts."
+    },
+    {
+      "reference": "mcgrid@1.11.0",
+      "sha256": "01211dd5454e8a757d8662a27807032a9379738455d2ce75eb3c41f6b117631c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Voxel coordinate, region and cardinal facing transformation plans with bounded exact arithmetic."
+    },
+    {
+      "reference": "uikit@1.6.0",
+      "sha256": "62dcfa176df5e552bb21ab67cf5a8bde362a71790b701fa30abcf3c497d82917",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Accessible chronological milestone timeline with date validation, progress counts and safe local actions."
+    },
+    {
+      "reference": "testkit@1.2.0",
+      "sha256": "cd48d8d362a011b88d318c5f2e46bf5eb0e5d66b87d1113e4dd58485683e211d",
+      "default": false,
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bounded integer fixture comparisons and generic numeric regression suites with absolute tolerance."
+    },
+    {
+      "reference": "policycheck@1.2.0",
+      "sha256": "c8a6dfca07b2042f5389bd24d5bf135b7a69a55afc5e60aa253311fefe9f0390",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Compare offline policy evidence snapshots, distinguish missing data, new violations, resolved findings and count changes."
+    },
+    {
+      "reference": "soundkit@1.4.0",
+      "sha256": "ff0f1691688fb7b914a886e3c1e9c2b3b5f86a4dc99a4c014e41f3628e8332ef",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Dialogue ducking envelope with merged adjacent voice groups, bounded linear gain keys and exact sample-time interpolation."
+    },
+    {
+      "reference": "batchkit@1.3.0",
+      "sha256": "60fd83a91e4e235acc878c093af0453d0ca0b1287d96b9ef7a02c51e135cd6d9",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bounded cursor pagination for up to one billion work items, without materializing the full workload."
+    },
+    {
+      "reference": "botkit@1.26.0",
+      "sha256": "1d3653061efae2ea76943831031eb8600fe3a4eb033c9849b925851a22a6e27b",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Ticket retention review with explicit authorization, holds, closure evidence, confirmed export and revision-bound ready candidates; no deletion."
+    },
+    {
+      "reference": "botops@1.14.0",
+      "sha256": "fe51dbdf21bed33a2b6eb54dcda1785bb9220f09deb80676881eb8b86190857c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Ticket retention review with explicit authorization, holds, closure evidence, confirmed export and revision-bound ready candidates; no deletion."
+    },
+    {
+      "reference": "progresskit@1.2.0",
+      "sha256": "96e1661abb69a53ff12b23c70022730c4ec5b32cd24bf553852698422cd7220c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Observed progress trend with stale, insufficient, stalled and complete states and an exact recent-rate ETA."
+    },
+    {
+      "reference": "reportkit@1.2.0",
+      "sha256": "76dabddacc8b1850618158218bec31ca676b0a1710154a0fd7dabbd01a0ced83",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Canonical structured JSON reports and formula-safe CSV/TSV table exports with shared shape limits."
+    },
+    {
+      "reference": "mcpack@1.8.0",
+      "sha256": "6ba0e8861e5269871f22770693adc13672e7aee90264b3a565cd9e7c4873afec",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Ordered resource-pack overlay review with portable path validation, explicit approved overrides and effective file owners."
+    },
+    {
+      "reference": "signkit@1.0.0",
+      "sha256": "5c988c4989fc03768ce6a37ecf9c42b07189195943e5eb3abe4966f0a9835c61",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Pure Ed25519 detached signature review with explicit signer pin, certificate expiry and provided platform trust evidence; CLI handles actual signing."
+    },
+    {
+      "reference": "signkit@1.1.0",
+      "sha256": "fd7f8d55efbfd8dea76f41701e0558ccf566e9008df171a9b4ba18964ecf7197",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Adds exact signer pin-set review, certificate validity windows, distinct multi-signature quorum and artifact identity comparison. Retains the 1.0 API."
     }
   ]
 }

@@ -1,0 +1,46 @@
+# Provider-neutral review of explicitly exported cloud security metadata.
+type CloudEvidence=Record{id:String,publicAccess:Bool,encrypted:Bool,auditLogs:Bool,mfa:Bool,leastPrivilege:Bool,backup:Bool}
+export fn reviewCloudResources(rows:List[CloudEvidence])->Record{resources:Int,checks:Int,critical:Int,warnings:Int,affected:Int} {
+ require(len(rows)<129 && all(rows,fn(x){x.id!="" && textLength(x.id)<129 && trim(x.id)==x.id && isPrintable(x.id)}) && len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid cloud inventory")
+ let critical=fold(for x in rows{(if x.publicAccess{1}else{0})+(if !x.encrypted{1}else{0})},0,fn(a:Int,b:Int){a+b})
+ let warnings=fold(for x in rows{(if !x.auditLogs{1}else{0})+(if !x.mfa{1}else{0})+(if !x.leastPrivilege{1}else{0})+(if !x.backup{1}else{0})},0,fn(a:Int,b:Int){a+b})
+ record{resources:len(rows),checks:len(rows)*6,critical:critical,warnings:warnings,affected:countWhere(rows,fn(x){x.publicAccess || !x.encrypted || !x.auditLogs || !x.mfa || !x.leastPrivilege || !x.backup})}
+}
+
+
+# Review caller-supplied offline metadata only. No live access or identifiers
+# in the result; approval/verification fields are observations, not proof.
+fn guardID(s:String)->Bool{s!=""&&textLength(s)<129&&trim(s)==s&&isPrintable(s)}
+fn guardTime(n:Int)->Bool{!(n<0)&&n<253402300800}
+fn guardObserved(t:Option[Int],now:Int)->Bool{!isSome(t)||(guardTime(unwrapOr(t,0))&&unwrapOr(t,0)<=now)}
+fn guardStale(t:Option[Int],now:Int,age:Int)->Bool{isSome(t)&&age<now-unwrapOr(t,now)}
+fn guardAge(n:Int)->Bool{0<n&&n<315360001}
+
+type ExposureFact=Record{id:String,public:Bool,approvedUntil:Option[Int]}
+export fn cloudPublicExposureReview(rows:List[ExposureFact],now:Int)->Record{resources:Int,public:Int,activeExceptions:Int,expiredExceptions:Int,unapprovedPublic:Int,ok:Bool}{
+ require(len(rows)<49&&guardTime(now)&&all(rows,fn(x){guardID(x.id)&&(!isSome(x.approvedUntil)||guardTime(unwrapOr(x.approvedUntil,0)))})&&len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid exposure observations")
+ let exposed=filter(rows,fn(x){x.public})
+ let active=countWhere(exposed,fn(x){isSome(x.approvedUntil)&&now<unwrapOr(x.approvedUntil,0)})
+ let expired=countWhere(exposed,fn(x){isSome(x.approvedUntil)&&unwrapOr(x.approvedUntil,0)<=now})
+ let missing=len(exposed)-active-expired
+ record{resources:len(rows),public:len(exposed),activeExceptions:active,expiredExceptions:expired,unapprovedPublic:missing,ok:expired+missing==0}
+}
+type BackupFact=Record{id:String,required:Bool,lastBackup:Option[Int],lastRestore:Option[Int]}
+export fn cloudBackupReview(rows:List[BackupFact],now:Int,backupAge:Int,restoreAge:Int)->Record{resources:Int,required:Int,backupMissing:Int,backupStale:Int,restoreMissing:Int,restoreStale:Int,affected:Int,ok:Bool}{
+ require(len(rows)<49&&guardTime(now)&&guardAge(backupAge)&&guardAge(restoreAge)&&all(rows,fn(x){guardID(x.id)&&guardObserved(x.lastBackup,now)&&guardObserved(x.lastRestore,now)})&&len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid backup evidence")
+ let required=filter(rows,fn(x){x.required})
+ let bm=countWhere(required,fn(x){!isSome(x.lastBackup)});let bs=countWhere(required,fn(x){guardStale(x.lastBackup,now,backupAge)})
+ let rm=countWhere(required,fn(x){!isSome(x.lastRestore)});let rs=countWhere(required,fn(x){guardStale(x.lastRestore,now,restoreAge)})
+ let affected=countWhere(required,fn(x){!isSome(x.lastBackup)||guardStale(x.lastBackup,now,backupAge)||!isSome(x.lastRestore)||guardStale(x.lastRestore,now,restoreAge)})
+ record{resources:len(rows),required:len(required),backupMissing:bm,backupStale:bs,restoreMissing:rm,restoreStale:rs,affected:affected,ok:affected==0}
+}
+type IdentityFact=Record{id:String,kind:String,privileged:Bool,mfa:Bool,active:Bool,created:Int,lastUsed:Option[Int]}
+fn identityValid(x:IdentityFact,now:Int)->Bool{guardID(x.id)&&(x.kind=="human"||x.kind=="workload")&&guardTime(x.created)&&x.created<=now&&guardObserved(x.lastUsed,now)&&x.created<=unwrapOr(x.lastUsed,x.created)}
+export fn cloudIdentityReview(rows:List[IdentityFact],now:Int,maximumIdleAge:Int)->Record{identities:Int,active:Int,privilegedHumanWithoutMfa:Int,dormant:Int,affected:Int,ok:Bool}{
+ require(len(rows)<49&&guardTime(now)&&guardAge(maximumIdleAge)&&all(rows,fn(x){identityValid(x,now)})&&len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid identity evidence")
+ let active=filter(rows,fn(x){x.active})
+ fn noMfa(x:IdentityFact)->Bool{x.kind=="human"&&x.privileged&&!x.mfa}
+ fn dormant(x:IdentityFact)->Bool{maximumIdleAge<now-unwrapOr(x.lastUsed,x.created)}
+ let affected=countWhere(active,fn(x){noMfa(x)||dormant(x)})
+ record{identities:len(rows),active:len(active),privilegedHumanWithoutMfa:countWhere(active,noMfa),dormant:countWhere(active,dormant),affected:affected,ok:affected==0}
+}

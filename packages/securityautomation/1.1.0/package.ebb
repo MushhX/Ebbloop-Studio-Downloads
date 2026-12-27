@@ -1,0 +1,29 @@
+# Deterministic due-date calculation and CI policy decisions; never modifies systems.
+type AuditJob=Record{id:String,lastRun:Int,intervalSeconds:Int}
+type GateEvidence=Record{checks:Int,warnings:Int,critical:Int,complete:Bool}
+export fn reviewSchedule(jobs:List[AuditJob],now:Int)->Record{jobs:Int,due:Int,waiting:Int,nextDue:Option[Int]} {
+ fn valid(x:AuditJob)->Bool {x.id!="" && textLength(x.id)<129 && trim(x.id)==x.id && isPrintable(x.id) && !(x.lastRun<0) && !(now<x.lastRun) && 0<x.intervalSeconds && x.intervalSeconds<31536001}
+ require(len(jobs)<129 && !(now<0) && now<253402300800 && all(jobs,valid) && len(distinctBy(jobs,fn(x){x.id}))==len(jobs),"invalid audit schedule")
+ let waiting=filter(jobs,fn(x){now<x.lastRun+x.intervalSeconds})
+ let ordered=sortBy(waiting,fn(x){x.lastRun+x.intervalSeconds})
+ record{jobs:len(jobs),due:len(jobs)-len(waiting),waiting:len(waiting),nextDue:if len(ordered)==0{none(Int)}else{some(ordered[0].lastRun+ordered[0].intervalSeconds)}}
+}
+export fn securityPolicyGate(e:GateEvidence,maxWarnings:Int,maxCritical:Int)->Record{pass:Bool,reason:String} {
+ require(!(e.checks<0) && e.checks<11000001 && !(e.warnings<0) && !(e.critical<0) && !(e.checks<e.warnings+e.critical) && !(maxWarnings<0) && !(maxCritical<0) && maxWarnings<11000001 && maxCritical<11000001,"invalid policy counters")
+ let reason=if !e.complete || e.checks==0{"incomplete-evidence"}else{if maxWarnings<e.warnings || maxCritical<e.critical{"threshold-exceeded"}else{"passed"}}
+ record{pass:reason=="passed",reason:reason}
+}
+
+# Read-only scheduling of explicitly authorized defensive audit jobs.
+# Expired leases require host reconciliation; actual workers must atomically
+# claim a lease and revalidate authorization/target before any audit.
+type AuditDispatchJob=Record{id:String,target:String,lastRun:Option[Int],intervalSeconds:Int,leaseUntil:Option[Int],retryAt:Option[Int],failures:Int,priority:Int,enabled:Bool,authorized:Bool}
+type AuditDispatchOptions=Record{now:Int,maxConcurrent:Int,limit:Int,maxFailures:Int}
+type AuditDispatchPlan=Record{total:Int,running:Int,staleLease:Int,disabled:Int,unauthorized:Int,waiting:Int,retryWaiting:Int,failureLimit:Int,blockedTarget:Int,deferred:Int,ready:List[String],nextDue:Option[Int]}
+export fn reviewAuditDispatch(jobs:List[AuditDispatchJob],options:AuditDispatchOptions)->AuditDispatchPlan {
+ securityAuditDispatchPlan(jobs,options)
+}
+export fn auditDispatchSummary(jobs:List[AuditDispatchJob],options:AuditDispatchOptions)->Record{total:Int,running:Int,staleLease:Int,disabled:Int,unauthorized:Int,waiting:Int,retryWaiting:Int,failureLimit:Int,blockedTarget:Int,deferred:Int,ready:Int,nextDue:Option[Int]}{
+ let plan=securityAuditDispatchPlan(jobs,options)
+ record{total:plan.total,running:plan.running,staleLease:plan.staleLease,disabled:plan.disabled,unauthorized:plan.unauthorized,waiting:plan.waiting,retryWaiting:plan.retryWaiting,failureLimit:plan.failureLimit,blockedTarget:plan.blockedTarget,deferred:plan.deferred,ready:len(plan.ready),nextDue:plan.nextDue}
+}

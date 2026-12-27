@@ -1,0 +1,93 @@
+fn localPatternMatches(value:String,pattern:String)->Bool {matchResult(regexFindAll(value,pattern,1),fn(xs:List[String])->Bool{len(xs)==1},fn(message:String)->Bool{false})}
+type Component = Record{name: String,version: String,license: String}
+type ReleaseReview = Record{missingDependencies: List[String],extraDependencies: List[String],changedDependencies: List[String],missingLicenses: List[String],unapprovedLicenses: List[String],missingFiles: List[String],unexpectedFiles: List[String],ok: Bool}
+
+export fn reviewRelease(expected: List[Component],observed: List[Component],allowedLicenses: List[String],
+  expectedFiles: List[String],observedFiles: List[String])->ReleaseReview {
+  fn label(value: String)->Bool {value!="" && trim(value)==value && isPrintable(value) && textLength(value)<81}
+  fn component(c: Component)->Bool {label(c.name) && label(c.version) && (c.license=="" || label(c.license))}
+  fn name(c: Component)->String {c.name}
+  fn legalPath(p: String)->Bool {
+    if !label(p) || contains(p,"\\") || contains(p,":") {false}
+    else {
+      fn validPiece(s: String)->Bool {s!="" && s!="." && s!=".."}
+      all(split(p,"/"),validPiece)
+    }
+  }
+  require(len(expected)<33 && len(observed)<33 && len(allowedLicenses)<33 &&
+    0<len(expectedFiles) && len(expectedFiles)<65 && len(observedFiles)<65 &&
+    all(expected,component) && all(observed,component) && all(allowedLicenses,label) &&
+    all(expectedFiles,legalPath) && all(observedFiles,legalPath),"invalid release inventory")
+  require(len(uniqueList(allowedLicenses))==len(allowedLicenses) && len(uniqueList(expectedFiles))==len(expectedFiles) &&
+    len(uniqueList(observedFiles))==len(observedFiles),"duplicate release inventory entry")
+  let delta=reconcileBy(expected,observed,name)
+  fn unknown(c: Component)->Bool {c.license==""}
+  fn unapproved(c: Component)->Bool {c.license!="" && len(intersectList(allowedLicenses,[c.license]))==0}
+  let missingLicenses=for c in filter(observed,unknown) {c.name}
+  let deniedLicenses=for c in filter(observed,unapproved) {c.name}
+  let missing=diffList(expectedFiles,observedFiles)
+  let extra=diffList(observedFiles,expectedFiles)
+  let total=len(delta.removed)+len(delta.added)+len(delta.changed)+len(missingLicenses)+len(deniedLicenses)+len(missing)+len(extra)
+  record{missingDependencies:delta.removed,extraDependencies:delta.added,changedDependencies:delta.changed,
+    missingLicenses:missingLicenses,unapprovedLicenses:deniedLicenses,missingFiles:missing,unexpectedFiles:extra,ok:total==0}
+}
+
+export fn releaseReviewCounts(report:ReleaseReview)->Record{dependencyIssues:Int,licenseIssues:Int,fileIssues:Int,totalFindings:Int,ok:Bool} {
+  let dep=len(report.missingDependencies)+len(report.extraDependencies)+len(report.changedDependencies)
+  let license=len(report.missingLicenses)+len(report.unapprovedLicenses)
+  let files=len(report.missingFiles)+len(report.unexpectedFiles)
+  let n=dep+license+files
+  require(report.ok==(n==0),"inconsistent release report")
+  record{dependencyIssues:dep,licenseIssues:license,fileIssues:files,totalFindings:n,ok:report.ok}
+}
+
+# Stable semantic version changes and explicit evidence gates. No publication or file I/O.
+type ReleaseArtifact=Record{path:String,digest:String,bytes:Int}
+type ReleaseTest=Record{name:String,status:String}
+type PriorRelease=Record{id:String,verified:Bool,available:Bool}
+fn releaseVersionOK(v:List[Int])->Bool {len(v)==3 && all(v,fn(n:Int)->Bool{!(n<0) && n<1000001})}
+fn releaseLabel(s:String)->Bool {s!="" && trim(s)==s && isPrintable(s) && textLength(s)<129}
+fn validReleaseArtifact(a:ReleaseArtifact)->Bool {releaseLabel(a.path) && textLength(a.digest)==64 && localPatternMatches(lower(a.digest),"^[0-9a-f]+$") && !(a.bytes<0) && a.bytes<1000000000001 && all(split(a.path,"/"),fn(s:String)->Bool{s!="" && s!="." && s!=".." && !contains(s,"\\") && !contains(s,":")})}
+fn artifactPath(a:ReleaseArtifact)->String {a.path}
+export fn releaseVersionPlan(previous:List[Int],current:List[Int],breaking:Bool,added:Bool)->Record{allowed:Bool,required:String,actual:String} {
+ require(releaseVersionOK(previous) && releaseVersionOK(current),"invalid stable semantic version")
+ let required=if breaking{"major"}else{if added{"minor"}else{"patch"}}
+ let indices=filter([0,1,2],fn(i:Int)->Bool{previous[i]!=current[i]})
+ let actual=if len(indices)==0{"none"}else{let i=indices[0];if current[i]<previous[i]{"downgrade"}else{["major","minor","patch"][i]}}
+ let allowed=actual=="major" || (actual=="minor" && !breaking) || (actual=="patch" && !breaking && !added)
+ record{allowed:allowed,required:required,actual:actual}
+}
+export fn artifactManifestReview(expected:List[ReleaseArtifact],observed:List[ReleaseArtifact])->Record{ok:Bool,missing:List[String],unexpected:List[String],changed:List[String],expectedBytes:Int,observedBytes:Int} {
+ let r=releaseArtifactCompare(expected,observed)
+ record{ok:len(r.missing)==0&&len(r.unexpected)==0&&len(r.changed)==0,missing:r.missing,unexpected:r.unexpected,changed:r.changed,expectedBytes:r.firstBytes,observedBytes:r.secondBytes}
+}
+export fn releaseTestGate(required:List[String],observed:List[ReleaseTest])->Record{allowed:Bool,missing:List[String],failed:List[String],skipped:List[String]} {
+ require(len(required)<129 && len(observed)<129 && 0<len(required) && all(required,releaseLabel) && len(uniqueList(required))==len(required) && len(distinctBy(observed,fn(t:ReleaseTest)->String{t.name}))==len(observed) && all(observed,fn(t:ReleaseTest)->Bool{releaseLabel(t.name) && len(intersectList([t.status],["pass","fail","skip"]))==1}),"invalid test evidence")
+ let missing=diffList(required,for t in observed{t.name});let failed=for t in filter(observed,fn(t:ReleaseTest)->Bool{t.status=="fail"}){t.name};let skipped=for t in filter(observed,fn(t:ReleaseTest)->Bool{t.status=="skip"}){t.name}
+ record{allowed:len(missing)==0 && len(failed)==0 && len(skipped)==0,missing:missing,failed:failed,skipped:skipped}
+}
+# Prior releases are in ascending publication order; the caller must independently verify artifact signatures before applying a rollback.
+export fn releaseRollbackPlan(current:String,history:List[PriorRelease])->Record{allowed:Bool,target:Option[String],reason:String} {
+ require(releaseLabel(current) && len(history)<129 && all(history,fn(r:PriorRelease)->Bool{releaseLabel(r.id)}) && len(distinctBy(history,fn(r:PriorRelease)->String{r.id}))==len(history),"invalid release history")
+ let ids=for r in history{r.id};let at=findIndex(ids,fn(s:String)->Bool{s==current},0,len(ids))
+ require(isSome(at),"current release missing from history")
+ let eligible=filter(slice(history,0,unwrapOr(at,0)),fn(r:PriorRelease)->Bool{r.verified && r.available})
+ if len(eligible)==0{record{allowed:false,target:none(String),reason:"no-verified-prior"}}else{record{allowed:true,target:some(eligible[len(eligible)-1].id),reason:"verified-prior"}}
+}
+
+
+# Evidence is supplied by the caller, not authenticated by this pure package.
+# Each check is bound to the exact source revision and artifact digest. Optional
+# checks never become passes through omission, and unexpected rows block the gate.
+type ReleaseExpectedEvidence=Record{artifact:String,check:String,commit:String,digest:String,required:Bool}
+type ReleaseObservedEvidence=Record{artifact:String,check:String,commit:String,digest:String,observedAt:Int,status:String}
+type ReleaseEvidenceResult=Record{artifact:String,check:String,required:Bool,status:String}
+export fn releaseEvidenceGate(policy:List[ReleaseExpectedEvidence],observed:List[ReleaseObservedEvidence],now:Int,maxAge:Int)->Record{allowed:Bool,required:Int,requiredPassed:Int,optionalNotPassed:Int,results:List[ReleaseEvidenceResult],unexpected:List[Record{artifact:String,check:String}]}{
+ releaseEvidenceMatrix(policy,observed,now,maxAge)
+}
+# An empty manifest is not evidence of a reproducible build. Order of entries
+# is irrelevant; digest and byte size must agree for every matching path.
+export fn releaseReproducibilityReview(first:List[ReleaseArtifact],second:List[ReleaseArtifact])->Record{identical:Bool,missing:List[String],unexpected:List[String],changed:List[String],compared:Int,firstBytes:Int,secondBytes:Int}{
+ require(len(first)<65&&len(second)<65,"release reproducibility inventory limit")
+ releaseArtifactCompare(first,second)
+}

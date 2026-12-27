@@ -1,0 +1,252 @@
+type Counts = Record{tp: Int, tn: Int, fp: Int, fnCount: Int}
+type Report = Record{counts: Counts, accuracyMilli: Option[Int], precisionMilli: Option[Int], recallMilli: Option[Int]}
+
+fn outcome(expected: Bool, predicted: Bool) -> String {
+  if expected { if predicted { "tp" } else { "fn" } }
+  else { if predicted { "fp" } else { "tn" } }
+}
+
+fn fractionMilli(n: Int, d: Int) -> Option[Int] {
+  if d == 0 { none(Int) } else { some((n * 1000 + d / 2) / d) }
+}
+
+export fn binaryMetrics(expected: List[Bool], predicted: List[Bool]) -> Report {
+  require(len(expected) == len(predicted), "expected and predicted must have the same length")
+  let results = zipWith(expected, predicted, outcome)
+  fn identity(value: String) -> String { value }
+  let tally = countBy(results, identity)
+  let tp = unwrapOr(lookup(tally, "tp"), 0)
+  let tn = unwrapOr(lookup(tally, "tn"), 0)
+  let fp = unwrapOr(lookup(tally, "fp"), 0)
+  let missed = unwrapOr(lookup(tally, "fn"), 0)
+  record{
+    counts: record{tp: tp, tn: tn, fp: fp, fnCount: missed},
+    accuracyMilli: fractionMilli(tp + tn, len(results)),
+    precisionMilli: fractionMilli(tp, tp + fp),
+    recallMilli: fractionMilli(tp, tp + missed)
+  }
+}
+
+export fn f1Milli(expected: List[Bool], predicted: List[Bool]) -> Option[Int] {
+  let counts = binaryMetrics(expected, predicted).counts
+  let hits = 2 * counts.tp
+  fractionMilli(hits, hits + counts.fp + counts.fnCount)
+}
+
+export fn errorRates(expected: List[Bool], predicted: List[Bool]) -> Record{falsePositiveMilli: Option[Int], falseNegativeMilli: Option[Int]} {
+  let counts = binaryMetrics(expected, predicted).counts
+  record{falsePositiveMilli: fractionMilli(counts.fp, counts.fp + counts.tn),
+    falseNegativeMilli: fractionMilli(counts.fnCount, counts.fnCount + counts.tp)}
+}
+
+export fn thresholdMetrics(expected: List[Bool], scoresMilli: List[Int], thresholdMilli: Int) -> Report {
+ let c=binaryScoreThresholdsMilli(expected,scoresMilli,[thresholdMilli])[0]
+ record{counts:record{tp:c.tp,tn:c.tn,fp:c.fp,fnCount:c.fnCount},accuracyMilli:fractionMilli(c.tp+c.tn,len(expected)),precisionMilli:fractionMilli(c.tp,c.tp+c.fp),recallMilli:fractionMilli(c.tp,c.tp+c.fnCount)}
+}
+
+export fn errorIndices(expected: List[Bool], predicted: List[Bool]) -> Record{falsePositives: List[Int], falseNegatives: List[Int]} {
+  require(len(expected) == len(predicted), "expected and predicted must have the same length")
+  let indices = range(0, len(expected))
+  fn fp(i: Int) -> Bool { !expected[i] && predicted[i] }
+  fn fnCase(i: Int) -> Bool { expected[i] && !predicted[i] }
+  record{falsePositives: filter(indices, fp), falseNegatives: filter(indices, fnCase)}
+}
+
+type ThresholdRow = Record{thresholdMilli: Int, precisionMilli: Option[Int], recallMilli: Option[Int], f1Milli: Option[Int]}
+
+export fn thresholdSweep(expected: List[Bool], scoresMilli: List[Int], thresholds: List[Int]) -> List[ThresholdRow] {
+ require(0<len(thresholds)&&len(thresholds)<65&&len(uniqueList(thresholds))==len(thresholds),"sweep requires 1..64 distinct thresholds")
+ binaryScoreSweepMilli(expected,scoresMilli,thresholds)
+}
+
+export fn specificityMilli(expected: List[Bool],predicted: List[Bool]) -> Option[Int] {
+  let c=binaryMetrics(expected,predicted).counts
+  fractionMilli(c.tn,c.tn+c.fp)
+}
+export fn negativePredictiveMilli(expected: List[Bool],predicted: List[Bool]) -> Option[Int] {
+  let c=binaryMetrics(expected,predicted).counts
+  fractionMilli(c.tn,c.tn+c.fnCount)
+}
+export fn balancedAccuracyMilli(expected: List[Bool],predicted: List[Bool]) -> Option[Int] {
+  let report=binaryMetrics(expected,predicted)
+  let c=report.counts
+  let positives=c.tp+c.fnCount
+  let negatives=c.tn+c.fp
+  if positives==0 || negatives==0 { none(Int) }
+  else {
+    let denominator=2*positives*negatives
+    some(((c.tp*negatives+c.tn*positives)*1000+denominator/2)/denominator)
+  }
+}
+export fn prevalenceMilli(expected: List[Bool]) -> Option[Int] {
+  require(len(expected)<4097,"prevalence supports at most 4096 labels")
+  fn positive(v: Bool) -> Bool { v }
+  fractionMilli(len(filter(expected,positive)),len(expected))
+}
+export fn predictionAgreementMilli(first: List[Bool],second: List[Bool]) -> Option[Int] {
+  binaryMetrics(first,second).accuracyMilli
+}
+export fn jaccardMilli(expected: List[Bool],predicted: List[Bool]) -> Option[Int] {
+  let c=binaryMetrics(expected,predicted).counts
+  fractionMilli(c.tp,c.tp+c.fp+c.fnCount)
+}
+fn errorsFor(expected: List[Int],predicted: List[Int]) -> List[Int] {
+  fn bounded(n: Int) -> Bool { !(n< -1000000) && n<1000001 }
+  require(len(expected)==len(predicted) && len(expected)<1025 && all(expected,bounded) && all(predicted,bounded),"invalid regression series")
+  fn difference(a: Int,b: Int) -> Int { b-a }
+  zipWith(expected,predicted,difference)
+}
+export fn meanAbsoluteError(expected: List[Int],predicted: List[Int]) -> Option[Int] {
+  let errors=errorsFor(expected,predicted)
+  fn magnitude(n: Int) -> Int { if n<0 { 0-n } else { n } }
+  let n=len(errors)
+  if n==0 { none(Int) } else { some((sum(for e in errors { magnitude(e) })+n/2)/n) }
+}
+export fn meanSquaredError(expected: List[Int],predicted: List[Int]) -> Option[Int] {
+  let errors=errorsFor(expected,predicted)
+  let n=len(errors)
+  if n==0 { none(Int) } else { some((sum(for e in errors { e*e })+n/2)/n) }
+}
+export fn predictionBias(expected: List[Int],predicted: List[Int]) -> Option[Int] {
+  let errors=errorsFor(expected,predicted)
+  let n=len(errors); let total=sum(errors)
+  if n==0 { none(Int) } else {
+    if total<0 { some(0-((0-total+n/2)/n)) } else { some((total+n/2)/n) }
+  }
+}
+export fn brierMilli(expected: List[Bool],probabilitiesMilli: List[Int]) -> Option[Int] {
+  fn probability(n: Int) -> Bool { !(n<0) && n<1001 }
+  require(len(expected)==len(probabilitiesMilli) && len(expected)<1025 && all(probabilitiesMilli,probability),"invalid probability series")
+  fn squared(label: Bool,p: Int) -> Int { let error=p-(if label { 1000 } else { 0 }); error*error }
+  let n=len(expected)
+  if n==0 { none(Int) } else { some((sum(zipWith(expected,probabilitiesMilli,squared))+n*500)/(n*1000)) }
+}
+
+type MultiReport = Record{classes: List[String], matrix: List[List[Int]], accuracyMilli: Option[Int]}
+type ModelComparison = Record{baseline: MultiReport,candidate: MultiReport,deltaMilli: Option[Int],improved: Int,regressed: Int}
+fn classPair(a: String,b: String)->String {jsonEncode([a,b])}
+
+export fn multiclassMetrics(classes: List[String],expected: List[String],predicted: List[String])->MultiReport {
+  fn label(s: String)->Bool {s!="" && trim(s)==s && textLength(s)<65 && isPrintable(s)}
+  require(0 < len(classes) && len(classes)<9 && all(classes,label) && len(uniqueList(classes))==len(classes),"invalid class vocabulary")
+  require(len(expected)==len(predicted) && len(expected)<65,"invalid evaluation length")
+  require(len(diffList(expected,classes))==0 && len(diffList(predicted,classes))==0,"unknown class")
+  fn pairKey(s: String)->String {s}
+  let counts=countBy(zipWith(expected,predicted,classPair),pairKey)
+  fn row(a: String)->List[Int] {
+    for b in classes {unwrapOr(lookup(counts,classPair(a,b)),0)}
+  }
+  let diagonal=for c in classes {unwrapOr(lookup(counts,classPair(c,c)),0)}
+  record{classes:classes,matrix:for c in classes {row(c)},accuracyMilli:fractionMilli(sum(diagonal),len(expected))}
+}
+
+export fn compareMulticlass(classes: List[String],expected: List[String],baseline: List[String],candidate: List[String])->ModelComparison {
+  let a=multiclassMetrics(classes,expected,baseline)
+  let b=multiclassMetrics(classes,expected,candidate)
+  let delta=if len(expected)==0 {none(Int)} else {some(unwrapOr(b.accuracyMilli,0)-unwrapOr(a.accuracyMilli,0))}
+  fn improved(i: Int)->Bool {baseline[i]!=expected[i] && candidate[i]==expected[i]}
+  fn regressed(i: Int)->Bool {baseline[i]==expected[i] && candidate[i]!=expected[i]}
+  let indices=range(0,len(expected))
+  record{baseline:a,candidate:b,deltaMilli:delta,improved:len(filter(indices,improved)),regressed:len(filter(indices,regressed))}
+}
+
+# Compare predictions on identical truth labels; no retraining or data leakage.
+export fn pairedModelComparison(expected:List[Bool],before:List[Bool],after:List[Bool])->Record{improved:List[Int],regressed:List[Int],unchanged:Int,accuracyDeltaMilli:Option[Int]} {
+  require(len(expected)==len(before) && len(before)==len(after) && len(expected)<513,"invalid paired predictions")
+  let indices=range(0,len(expected))
+  let improved=filter(indices,fn(i:Int){before[i]!=expected[i] && after[i]==expected[i]})
+  let regressed=filter(indices,fn(i:Int){before[i]==expected[i] && after[i]!=expected[i]})
+  let a=binaryMetrics(expected,before).accuracyMilli
+  let b=binaryMetrics(expected,after).accuracyMilli
+  record{improved:improved,regressed:regressed,unchanged:len(expected)-len(improved)-len(regressed),accuracyDeltaMilli:if isSome(a) && isSome(b){some(unwrapOr(b,0)-unwrapOr(a,0))}else{none(Int)}}
+}
+
+# Independent model evaluation helpers. Probabilities are integer thousandths;
+# these metrics report observed evaluation behavior, not model guarantees.
+fn evaluationMilli(n:Int)->Bool{!(n<0)&&n<1001}
+fn evaluationAbs(n:Int)->Int{if n<0{0-n}else{n}}
+type CalibrationBin=Record{lowerMilli:Int,upperExclusiveMilli:Int,count:Int,predictedMilli:Option[Int],observedMilli:Option[Int]}
+export fn modelCalibration(expected:List[Bool],probabilitiesMilli:List[Int],bins:Int)->Record{samples:Int,bins:List[CalibrationBin],eceMilli:Option[Int],brierMilli:Option[Int]}{
+ binaryCalibrationMilli(expected,probabilitiesMilli,bins)
+}
+type SelectivePoint=Record{thresholdMilli:Int,accepted:Int,abstained:Int,acceptedErrors:Int,coverageMilli:Option[Int],accuracyMilli:Option[Int],riskMilli:Option[Int]}
+export fn selectiveBinaryCurve(expected:List[Bool],predicted:List[Bool],confidenceMilli:List[Int],thresholds:List[Int])->List[SelectivePoint] {
+ binarySelectiveCurveMilli(expected,predicted,confidenceMilli,thresholds)
+}
+export fn selectiveBinaryMetrics(expected:List[Bool],predicted:List[Bool],confidenceMilli:List[Int],thresholdMilli:Int)->Record{accepted:Int,abstained:Int,acceptedErrors:Int,coverageMilli:Option[Int],accuracyMilli:Option[Int],riskMilli:Option[Int]}{
+ let row=selectiveBinaryCurve(expected,predicted,confidenceMilli,[thresholdMilli])[0]
+ record{accepted:row.accepted,abstained:row.abstained,acceptedErrors:row.acceptedErrors,coverageMilli:row.coverageMilli,accuracyMilli:row.accuracyMilli,riskMilli:row.riskMilli}
+}
+export fn rankedRetrievalMetrics(relevant:List[Bool],k:Int)->Record{precisionMilli:Option[Int],recallMilli:Option[Int],reciprocalRankMilli:Int,retrievedRelevant:Int}{
+ require(0<k&&!(len(relevant)<k)&&len(relevant)<513,"invalid retrieval evaluation")
+ let hits=filter(range(0,k),fn(i:Int)->Bool{relevant[i]})
+ let n=len(hits)
+ let relevantTotal=len(filter(relevant,fn(v:Bool)->Bool{v}))
+ record{precisionMilli:fractionMilli(n,k),recallMilli:fractionMilli(n,relevantTotal),reciprocalRankMilli:if n==0{0}else{unwrapOr(fractionMilli(1,hits[0]+1),0)},retrievedRelevant:n}
+}
+fn evaluationClass(s:String)->Bool {s!=""&&trim(s)==s&&textLength(s)<65&&isPrintable(s)}
+export fn topKAccuracyMilli(classes:List[String],expected:List[String],rankings:List[List[String]],k:Int)->Option[Int]{
+ require(0<len(classes)&&len(classes)<17&&all(classes,evaluationClass)&&len(uniqueList(classes))==len(classes)&&0<k&&!(len(classes)<k)&&len(expected)==len(rankings)&&len(expected)<65&&len(diffList(expected,classes))==0,"invalid ranked vocabulary or sample")
+ fn rowOK(row:List[String])->Bool{!(len(row)<k)&&!(len(classes)<len(row))&&len(uniqueList(row))==len(row)&&len(diffList(row,classes))==0}
+ require(all(rankings,rowOK),"invalid ranked predictions")
+ let found=len(filter(range(0,len(expected)),fn(i:Int)->Bool{len(intersectList([expected[i]],slice(rankings[i],0,k)))==1}))
+ fractionMilli(found,len(expected))
+}
+export fn thresholdCost(expected:List[Bool],scoresMilli:List[Int],thresholdMilli:Int,falsePositiveCost:Int,falseNegativeCost:Int)->Record{falsePositives:Int,falseNegatives:Int,totalCost:Int,meanCost:Option[Int]}{
+ require(len(expected)==len(scoresMilli)&&len(expected)<129&&all(scoresMilli,evaluationMilli)&&evaluationMilli(thresholdMilli)&&!(falsePositiveCost<0)&&falsePositiveCost<1000001&&!(falseNegativeCost<0)&&falseNegativeCost<1000001,"invalid threshold cost parameters")
+ let c=thresholdMetrics(expected,scoresMilli,thresholdMilli).counts
+ let total=c.fp*falsePositiveCost+c.fnCount*falseNegativeCost
+ record{falsePositives:c.fp,falseNegatives:c.fnCount,totalCost:total,meanCost:if len(expected)==0{none(Int)}else{some((total+len(expected)/2)/len(expected))}}
+}
+
+
+# ROC AUC uses exact pair counts, assigning half credit to equal scores.
+# An empty positive or negative class produces an absent AUC, not zero.
+export fn binaryScoreAuc(expected:List[Bool],scoresMilli:List[Int])->Record{positives:Int,negatives:Int,winningPairs:Int,tiedPairs:Int,aucMilli:Option[Int]}{
+ recordOmit(binaryScoreRankingMilli(expected,scoresMilli),["averagePrecisionMilli"])
+}
+
+# Candidate threshold choice on supplied evaluation labels only. Higher
+# threshold breaks equal costs; this does not authorize an automated action.
+type ThresholdChoice=Record{thresholdMilli:Int,totalCost:Int,falsePositives:Int,falseNegatives:Int}
+export fn modelCostThresholdChoice(expected:List[Bool],scoresMilli:List[Int],thresholds:List[Int],falsePositiveCost:Int,falseNegativeCost:Int)->ThresholdChoice{
+ require(0<len(thresholds)&&len(thresholds)<65&&len(uniqueList(thresholds))==len(thresholds)&&0<=falsePositiveCost&&falsePositiveCost<=1000000&&0<=falseNegativeCost&&falseNegativeCost<=1000000,"invalid cost threshold candidates")
+ let counts=binaryScoreThresholdsMilli(expected,scoresMilli,thresholds)
+ let rows=for c in counts{record{thresholdMilli:c.thresholdMilli,totalCost:c.fp*falsePositiveCost+c.fnCount*falseNegativeCost,falsePositives:c.fp,falseNegatives:c.fnCount}}
+ fn better(a:ThresholdChoice,b:ThresholdChoice)->ThresholdChoice{
+  if b.totalCost<a.totalCost||(b.totalCost==a.totalCost&&a.thresholdMilli<b.thresholdMilli){b}else{a}
+ }
+ fold(slice(rows,1,len(rows)),rows[0],better)
+}
+
+# One prefix pass for all requested retrieval cutoffs; preserve caller order.
+type RetrievalCutoff=Record{k:Int,retrievedRelevant:Int,precisionMilli:Option[Int],recallMilli:Option[Int],reciprocalRankMilli:Int}
+export fn retrievalCutoffCurve(relevant:List[Bool],cutoffs:List[Int])->List[RetrievalCutoff]{
+ require(len(relevant)<257&&0<len(cutoffs)&&len(cutoffs)<9&&len(uniqueList(cutoffs))==len(cutoffs)&&all(cutoffs,fn(k:Int)->Bool{0<k&&k<=len(relevant)}),"invalid retrieval cutoffs")
+ let prefix=scan(relevant,0,fn(acc:Int,v:Bool)->Int{acc+if v{1}else{0}})
+ let total=prefix[len(prefix)-1]
+ let first=unwrapOr(findIndex(relevant,fn(v:Bool)->Bool{v}),len(relevant))
+ for k in cutoffs{
+  let hits=prefix[k-1]
+  record{k:k,retrievedRelevant:hits,precisionMilli:fractionMilli(hits,k),recallMilli:fractionMilli(hits,total),reciprocalRankMilli:if first<k{unwrapOr(fractionMilli(1,first+1),0)}else{0}}
+ }
+}
+
+# Score ties are grouped; AP is non-interpolated step average precision,
+# not trapezoidal area. Empty required classes yield absent metrics.
+export fn binaryRankingMetrics(expected:List[Bool],scoresMilli:List[Int])->Record{positives:Int,negatives:Int,winningPairs:Int,tiedPairs:Int,aucMilli:Option[Int],averagePrecisionMilli:Option[Int]}{
+ binaryScoreRankingMilli(expected,scoresMilli)
+}
+type OperatingPoint=Record{thresholdMilli:Int,counts:Counts,precisionMilli:Option[Int],truePositiveRateMilli:Option[Int],falsePositiveRateMilli:Option[Int]}
+export fn thresholdOperatingCurve(expected:List[Bool],scoresMilli:List[Int],thresholds:List[Int])->List[OperatingPoint]{
+ require(0<len(thresholds)&&len(thresholds)<65&&len(uniqueList(thresholds))==len(thresholds),"operating curve needs 1..64 distinct thresholds")
+ binaryScoreOperatingCurveMilli(expected,scoresMilli,thresholds)
+}
+
+
+# Quantized caller-provided embeddings; no model, vector database or provider
+# is contacted. Similarity is exact signed cosine, truncated for display.
+export fn embeddingCosineBps(first:List[Int],second:List[Int])->Option[Int]{vectorSimilarityBps(first,second)}
+export fn nearestEmbeddingRows(query:List[Int],rows:List[List[Int]],minimumBps:Int,limit:Int)->Record{dimensions:Int,candidates:Int,scored:Int,zeroVectors:Int,belowThreshold:Int,queryZero:Bool,results:List[Record{row:Int,similarityBps:Int}]}{
+ vectorTopK(query,rows,record{minimumBps:minimumBps,limit:limit})
+}

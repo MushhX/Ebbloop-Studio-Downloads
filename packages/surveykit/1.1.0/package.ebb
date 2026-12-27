@@ -1,0 +1,67 @@
+# Privacy-preserving survey summaries. 0 = unanswered in Likert; -1 in NPS.
+type Likert = Record{received: Int,answered: Int,missing: Int,counts: List[Int],averageBps: Option[Int]}
+export fn likertSummary(values: List[Int])->Likert {
+  fn valid(n:Int)->Bool {!(n<0) && n<6}
+  require(len(values)<513 && all(values,valid),"Likert responses must be 0..5")
+  fn answered(n:Int)->Bool {0<n}
+  let answers=filter(values,answered)
+  fn countScore(n:Int)->Int {fn matchScore(v:Int)->Bool{v==n};countWhere(answers,matchScore)}
+  let n=len(answers)
+  record{received:len(values),answered:n,missing:len(values)-n,counts:for s in range(1,6){countScore(s)},averageBps:if n==0{none(Int)}else{some(sum(answers)*10000/n)}}
+}
+
+type NPS = Record{answered: Int,missing: Int,promoters: Int,passives: Int,detractors: Int,netScoreBps: Option[Int]}
+export fn netPromoterSummary(values: List[Int])->NPS {
+  fn valid(n:Int)->Bool {!(n<0-1) && n<11}
+  require(len(values)<513 && all(values,valid),"NPS responses must be -1..10")
+  fn active(n:Int)->Bool {!(n<0)}
+  fn promoter(n:Int)->Bool {8<n}
+  fn passive(n:Int)->Bool {6<n && n<9}
+  fn detractor(n:Int)->Bool {n<7}
+  let answers=filter(values,active)
+  let n=len(answers)
+  let pro=countWhere(answers,promoter)
+  let det=countWhere(answers,detractor)
+  record{answered:n,missing:len(values)-n,promoters:pro,passives:countWhere(answers,passive),detractors:det,netScoreBps:if n==0{none(Int)}else{some((pro-det)*10000/n)}}
+}
+
+# Aggregate survey analytics; never return per-person records or undeclared answers.
+type ChoiceRow=Record{option:String,count:Int,shareBps:Int}
+type ChoiceSummary=Record{answered:Int,missing:Int,counts:List[ChoiceRow]}
+type SurveyCohortAnswer=Record{group:String,answer:String}
+type SurveyCohort=Record{group:String,suppressed:Bool,answered:Option[Int],counts:List[ChoiceRow]}
+fn surveyOption(s:String)->Bool {s!="" && trim(s)==s && textLength(s)<81 && isPrintable(s)}
+fn surveyOptionsOK(options:List[String])->Bool {0<len(options) && len(options)<33 && all(options,surveyOption) && len(uniqueList(options))==len(options)}
+fn surveyShare(count:Int,n:Int)->Int {if n==0{0}else{count*10000/n}}
+export fn choiceSummary(options:List[String],responses:List[String])->ChoiceSummary {
+ require(surveyOptionsOK(options) && len(responses)<513 && all(responses,fn(s:String)->Bool{s=="" || len(intersectList([s],options))==1}),"invalid survey choices")
+ let valid=filter(responses,fn(s:String)->Bool{s!=""});let n=len(valid);let counts=countBy(valid,fn(s:String)->String{s})
+ record{answered:n,missing:len(responses)-n,counts:for s in options{let c=unwrapOr(lookup(counts,s),0);record{option:s,count:c,shareBps:surveyShare(c,n)}}}
+}
+export fn multiChoiceSummary(options:List[String],responses:List[List[String]])->ChoiceSummary {
+ require(surveyOptionsOK(options) && len(responses)<513,"invalid multi-choice survey")
+ fn rowOK(row:List[String])->Bool {len(row)<33 && len(uniqueList(row))==len(row) && len(diffList(row,options))==0}
+ require(all(responses,rowOK),"duplicate or unknown multiple choice")
+ let valid=filter(responses,fn(row:List[String])->Bool{0<len(row)});let n=len(valid)
+ record{answered:n,missing:len(responses)-n,counts:for s in options{let c=countWhere(valid,fn(row:List[String])->Bool{len(intersectList(row,[s]))==1});record{option:s,count:c,shareBps:surveyShare(c,n)}}}
+}
+export fn surveyCompletion(rows:List[List[Bool]],questionCount:Int)->Record{complete:Int,partial:Int,empty:Int,perQuestion:List[Int],completionBps:Int} {
+ require(0<questionCount && questionCount<65 && len(rows)<513 && all(rows,fn(row:List[Bool])->Bool{len(row)==questionCount}),"invalid survey completion matrix")
+ fn answered(row:List[Bool])->Int {countWhere(row,fn(b:Bool)->Bool{b})}
+ let complete=countWhere(rows,fn(row:List[Bool])->Bool{answered(row)==questionCount});let missing=countWhere(rows,fn(row:List[Bool])->Bool{answered(row)==0})
+ record{complete:complete,partial:len(rows)-complete-missing,empty:missing,perQuestion:for i in range(0,questionCount){countWhere(rows,fn(row:List[Bool])->Bool{row[i]})},completionBps:surveyShare(complete,len(rows))}
+}
+export fn likertDetail(values:List[Int])->Record{answered:Int,missing:Int,medianBps:Option[Int],positiveBps:Option[Int],negativeBps:Option[Int]} {
+ let summary=likertSummary(values);let sorted=sortBy(filter(values,fn(n:Int)->Bool{0<n}),fn(n:Int)->Int{n});let n=len(sorted)
+ record{answered:n,missing:summary.missing,medianBps:if n==0{none(Int)}else{some((sorted[(n-1)/2]+sorted[n/2])*5000)},positiveBps:if n==0{none(Int)}else{some(surveyShare(summary.counts[3]+summary.counts[4],n))},negativeBps:if n==0{none(Int)}else{some(surveyShare(summary.counts[0]+summary.counts[1],n))}}
+}
+export fn compareNPS(previous:List[Int],current:List[Int])->Record{previousBps:Option[Int],currentBps:Option[Int],deltaBps:Option[Int]} {
+ let a=netPromoterSummary(previous);let b=netPromoterSummary(current)
+ record{previousBps:a.netScoreBps,currentBps:b.netScoreBps,deltaBps:if isSome(a.netScoreBps) && isSome(b.netScoreBps){some(unwrapOr(b.netScoreBps,0)-unwrapOr(a.netScoreBps,0))}else{none(Int)}}
+}
+export fn choiceCohorts(groups:List[String],options:List[String],responses:List[SurveyCohortAnswer],minimumAnswered:Int)->List[SurveyCohort] {
+ require(surveyOptionsOK(groups) && surveyOptionsOK(options) && 1<minimumAnswered && minimumAnswered<513 && len(responses)<513,"invalid cohort policy")
+ require(all(responses,fn(r:SurveyCohortAnswer)->Bool{len(intersectList(groups,[r.group]))==1 && (r.answer=="" || len(intersectList(options,[r.answer]))==1)}),"invalid cohort response")
+ let grouped=groupBy(responses,fn(r:SurveyCohortAnswer)->String{r.group})
+ for g in groups{let rows=unwrapOr(lookup(grouped,g),empty(SurveyCohortAnswer));let summary=choiceSummary(options,for r in rows{r.answer});if summary.answered<minimumAnswered{record{group:g,suppressed:true,answered:none(Int),counts:empty(ChoiceRow)}}else{record{group:g,suppressed:false,answered:some(summary.answered),counts:summary.counts}}}
+}

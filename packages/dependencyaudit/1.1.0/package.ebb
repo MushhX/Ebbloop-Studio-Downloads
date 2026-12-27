@@ -1,0 +1,54 @@
+# Exact package-URL match against explicit offline advisory snapshots.
+type ComponentEvidence=Record{purl:String,name:String,version:String}
+type AdvisoryEvidence=Record{purl:String,id:String,severity:String}
+type DependencyReview=Record{components:Int,advisories:Int,affectedComponents:Int,critical:Int,high:Int,medium:Int,low:Int,coverage:String,ok:Bool}
+fn safeLabel(s:String)->Bool {s!="" && textLength(s)<257 && trim(s)==s && isPrintable(s)}
+fn validPurl(s:String)->Bool {safeLabel(s) && startsWith(s,"pkg:") && contains(s,"@") && !contains(s," ")}
+fn cmpKey(c:ComponentEvidence)->String {c.purl}
+fn advKey(a:AdvisoryEvidence)->String {jsonEncodeCanonical([a.purl,a.id])}
+fn validComponent(c:ComponentEvidence)->Bool {validPurl(c.purl) && safeLabel(c.name) && safeLabel(c.version)}
+fn validAdvice(a:AdvisoryEvidence)->Bool {validPurl(a.purl) && safeLabel(a.id) && (a.severity=="critical" || a.severity=="high" || a.severity=="medium" || a.severity=="low")}
+fn checkComponents(cs:List[ComponentEvidence])->Bool {len(cs)<129 && all(cs,validComponent) && len(distinctBy(cs,cmpKey))==len(cs)}
+export fn reviewDependencies(cs:List[ComponentEvidence],advisories:List[AdvisoryEvidence],snapshotProvided:Bool)->DependencyReview {
+ require(checkComponents(cs) && len(advisories)<257 && all(advisories,validAdvice) && len(distinctBy(advisories,advKey))==len(advisories),"invalid dependency inventory")
+ require(snapshotProvided || len(advisories)==0,"advisory snapshot not declared")
+ let byPackage=groupBy(cs,cmpKey)
+ let matched=filter(advisories,fn(a){has(byPackage,a.purl)})
+ record{components:len(cs),advisories:len(advisories),affectedComponents:len(uniqueList(for a in matched{a.purl})),critical:countWhere(matched,fn(a){a.severity=="critical"}),high:countWhere(matched,fn(a){a.severity=="high"}),medium:countWhere(matched,fn(a){a.severity=="medium"}),low:countWhere(matched,fn(a){a.severity=="low"}),coverage:if snapshotProvided{"supplied-snapshot"}else{"unavailable"},ok:snapshotProvided && len(matched)==0}
+}
+export fn dependencySBOM(cs:List[ComponentEvidence])->String {
+ require(checkComponents(cs),"invalid SBOM inventory")
+ let components=for c in sortBy(cs,cmpKey){dict{"type":"library","name":c.name,"version":c.version,"purl":c.purl}}
+ jsonEncodeCanonical(record{bomFormat:"CycloneDX",specVersion:"1.5",version:1,components:components})
+}
+
+# Explicit observations only: coverage is not proof of vulnerability absence.
+fn depClock(x:Int)->Bool{0<=x&&x<=4102444800}
+export fn dependencyCoverage(required:List[String],scanned:List[String],snapshotAt:Option[Int],now:Int,maxAge:Int)->Record{required:Int,scanned:Int,missing:Int,unexpected:Int,coverageBps:Int,status:String,ok:Bool}{
+ require(0<len(required)&&len(required)<33&&len(scanned)<33&&all(required,validPurl)&&all(scanned,validPurl)&&len(uniqueList(required))==len(required)&&len(uniqueList(scanned))==len(scanned)&&depClock(now)&&0<=maxAge&&maxAge<=31536000,"invalid dependency coverage observation")
+ let date=unwrapOr(snapshotAt,now)
+ require(depClock(date)&&date<=now&&(isSome(snapshotAt)||len(scanned)==0),"missing or future evidence timestamp")
+ let count=len(intersectList(required,scanned))
+ let missing=len(required)-count
+ let status=if !isSome(snapshotAt){"unavailable"}else{if maxAge<now-date{"stale"}else{if 0<missing{"incomplete"}else{"covered"}}}
+ record{required:len(required),scanned:count,missing:missing,unexpected:len(scanned)-count,coverageBps:(count*10000+len(required)/2)/len(required),status:status,ok:status=="covered"}
+}
+export fn dependencyInventoryDelta(before:List[ComponentEvidence],after:List[ComponentEvidence])->Record{before:Int,after:Int,added:Int,removed:Int,retained:Int,metadataChanged:Int}{
+ require(len(before)<17&&len(after)<17&&checkComponents(before)&&checkComponents(after),"invalid inventory comparison page")
+ let a=dictFromPairs(for x in before{x.purl},before)
+ let b=dictFromPairs(for x in after{x.purl},after)
+ let common=intersectList(keys(a),keys(b))
+ let fallback=record{purl:"",name:"",version:""}
+ let changed=countWhere(common,fn(k:String)->Bool{unwrapOr(lookup(a,k),fallback)!=unwrapOr(lookup(b,k),fallback)})
+ record{before:len(before),after:len(after),added:len(after)-len(common),removed:len(before)-len(common),retained:len(common),metadataChanged:changed}
+}
+fn depSeverityRank(a:AdvisoryEvidence)->Int{if a.severity=="critical"{0}else{if a.severity=="high"{1}else{if a.severity=="medium"{2}else{3}}}}
+export fn dependencyRemediationQueue(cs:List[ComponentEvidence],advisories:List[AdvisoryEvidence],limit:Int)->Record{matched:Int,unmatched:Int,deferred:Int,items:List[AdvisoryEvidence]}{
+ require(len(cs)<17&&len(advisories)<49&&0<limit&&limit<17&&checkComponents(cs)&&all(advisories,validAdvice)&&len(distinctBy(advisories,advKey))==len(advisories),"invalid remediation queue evidence")
+ let known=for x in cs{x.purl}
+ let byPackage=dictFromPairs(known,for k in known{true})
+ let matched=filter(advisories,fn(x:AdvisoryEvidence)->Bool{has(byPackage,x.purl)})
+ let ordered=sortBy(sortBy(sortBy(matched,fn(x:AdvisoryEvidence)->String{x.id}),fn(x:AdvisoryEvidence)->String{x.purl}),depSeverityRank)
+ let count=if len(ordered)<limit{len(ordered)}else{limit}
+ record{matched:len(matched),unmatched:len(advisories)-len(matched),deferred:len(matched)-count,items:slice(ordered,0,count)}
+}

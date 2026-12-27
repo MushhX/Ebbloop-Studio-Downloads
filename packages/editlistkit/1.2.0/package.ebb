@@ -1,0 +1,100 @@
+# Validate a frame-based edit decision list without opening or rendering media.
+type EditSource = Record{id: String,kind: String,frames: Int}
+type EditTrack = Record{id: String,kind: String}
+type EditCut = Record{id: String,track: String,source: String,inFrame: Int,outFrame: Int,atFrame: Int}
+type TimelineCut = Record{id: String,track: String,source: String,inFrame: Int,outFrame: Int,atFrame: Int,endFrame: Int}
+
+fn validEditId(id: String)->Bool {trim(id)==id && id!="" && textLength(id)<65 && isPrintable(id)}
+fn validKind(kind: String)->Bool {kind=="video" || kind=="audio"}
+fn validFrame(position: Int)->Bool {!(position<0) && position<1000000000}
+
+export fn planCuts(sources: List[EditSource],tracks: List[EditTrack],cuts: List[EditCut])->List[TimelineCut] {
+  require(len(sources)<17 && len(tracks)<17 && len(cuts)<33,"edit list exceeds limits")
+  require(all(sources,fn(s: EditSource){validEditId(s.id) && validKind(s.kind) && 0<s.frames && validFrame(s.frames)}),"invalid edit source")
+  require(all(tracks,fn(t: EditTrack){validEditId(t.id) && validKind(t.kind)}),"invalid edit track")
+  require(len(uniqueList(for s in sources {s.id}))==len(sources),"duplicate edit source")
+  require(len(uniqueList(for t in tracks {t.id}))==len(tracks),"duplicate edit track")
+  require(all(cuts,fn(c: EditCut){validEditId(c.id) && validFrame(c.inFrame) && validFrame(c.outFrame) && validFrame(c.atFrame) && c.inFrame<c.outFrame}),"invalid cut or source interval")
+  require(len(uniqueList(for c in cuts {c.id}))==len(cuts),"duplicate edit cut")
+  let tracksByID=groupBy(tracks,fn(t: EditTrack){t.id})
+  let sourcesByID=groupBy(sources,fn(s: EditSource){s.id})
+  let rows=for c in cuts {
+    let track=lookup(tracksByID,c.track)
+    let source=lookup(sourcesByID,c.source)
+    require(isSome(track),"unknown edit track: "+c.track)
+    require(isSome(source),"unknown edit source: "+c.source)
+    let t=tracksByID[c.track][0]
+    let s=sourcesByID[c.source][0]
+    require(t.kind==s.kind,"source kind does not match track: "+c.id)
+    require(!(s.frames<c.outFrame),"cut exceeds source duration: "+c.id)
+    let end=c.atFrame+c.outFrame-c.inFrame
+    require(validFrame(end),"timeline interval exceeds limits: "+c.id)
+    record{id:c.id,track:c.track,source:c.source,inFrame:c.inFrame,outFrame:c.outFrame,atFrame:c.atFrame,endFrame:end}
+  }
+  let byTrackRows=groupBy(rows,fn(c: TimelineCut){c.track})
+  let byTrack=for t in tracks {
+    let items=sortBy(unwrapOr(lookup(byTrackRows,t.id),empty(TimelineCut)),fn(c: TimelineCut){c.atFrame})
+    require(all(range(0,len(items)),fn(i: Int){i==0 || !(items[i].atFrame<items[i-1].endFrame)}),"overlapping cuts on track: "+t.id)
+    len(items)
+  }
+  require(len(byTrack)==len(tracks),"incomplete edit list")
+  sortBy(rows,fn(c: TimelineCut){c.atFrame})
+}
+
+type TrackCoverage=Record{track:String,cuts:Int,occupiedFrames:Int,gapFrames:Int}
+export fn editTrackCoverage(sources:List[EditSource],tracks:List[EditTrack],cuts:List[EditCut])->List[TrackCoverage] {
+  let rows=planCuts(sources,tracks,cuts)
+  fn endpoint(c:TimelineCut)->Int {c.endFrame}
+  let last=unwrapOr(maxBy(rows,endpoint),record{id:"",track:"",source:"",inFrame:0,outFrame:0,atFrame:0,endFrame:0}).endFrame
+  let grouped=groupBy(rows,fn(c:TimelineCut){c.track})
+  fn summarize(track:EditTrack)->TrackCoverage {
+    let selected=unwrapOr(lookup(grouped,track.id),empty(TimelineCut))
+    let used=sum(selected,fn(c:TimelineCut){c.endFrame-c.atFrame})
+    record{track:track.id,cuts:len(selected),occupiedFrames:used,gapFrames:last-used}
+  }
+  for track in tracks{summarize(track)}
+}
+
+# Non-destructive frame-based editing plans. They never render or change media.
+type EditGap=Record{fromFrame:Int,toFrame:Int}
+fn timelineLast(rows:List[TimelineCut])->Int {unwrapOr(maxBy(rows,fn(c:TimelineCut)->Int{c.endFrame}),record{id:"",track:"",source:"",inFrame:0,outFrame:0,atFrame:0,endFrame:0}).endFrame}
+fn findEditCut(cuts:List[EditCut],id:String)->EditCut {let matches=filter(cuts,fn(c:EditCut)->Bool{c.id==id});require(len(matches)==1,"unknown edit cut");matches[0]}
+fn editTrackExists(tracks:List[EditTrack],id:String)->Bool {isSome(find(tracks,fn(t:EditTrack)->Bool{t.id==id}))}
+export fn editTimelineSummary(sources:List[EditSource],tracks:List[EditTrack],cuts:List[EditCut])->Record{durationFrames:Int,cuts:Int,tracks:Int,usedFrames:Int,emptyTracks:Int} {
+ let rows=planCuts(sources,tracks,cuts);let occupied=uniqueList(for c in rows{c.track})
+ record{durationFrames:timelineLast(rows),cuts:len(rows),tracks:len(tracks),usedFrames:sum(rows,fn(c:TimelineCut)->Int{c.endFrame-c.atFrame}),emptyTracks:len(tracks)-len(occupied)}
+}
+export fn editTrackGaps(sources:List[EditSource],tracks:List[EditTrack],cuts:List[EditCut],track:String)->List[EditGap] {
+ let rows=planCuts(sources,tracks,cuts);require(editTrackExists(tracks,track),"unknown edit track")
+ let selected=filter(rows,fn(c:TimelineCut)->Bool{c.track==track});let last=timelineLast(rows)
+ let gaps=for i in range(0,len(selected)+1){record{fromFrame:if i==0{0}else{selected[i-1].endFrame},toFrame:if i==len(selected){last}else{selected[i].atFrame}}}
+ filter(gaps,fn(g:EditGap)->Bool{g.fromFrame<g.toFrame})
+}
+export fn editCutAt(sources:List[EditSource],tracks:List[EditTrack],cuts:List[EditCut],track:String,at:Int)->Option[TimelineCut] {
+ let rows=planCuts(sources,tracks,cuts);require(validFrame(at) && editTrackExists(tracks,track),"invalid frame or track")
+ find(rows,fn(c:TimelineCut)->Bool{c.track==track && !(at<c.atFrame) && at<c.endFrame})
+}
+export fn editRippleTrim(sources:List[EditSource],tracks:List[EditTrack],cuts:List[EditCut],id:String,newOut:Int)->List[TimelineCut] {
+ let checked=planCuts(sources,tracks,cuts);let target=findEditCut(cuts,id)
+ require(validFrame(newOut) && target.inFrame<newOut && len(checked)==len(cuts),"invalid trim")
+ let delta=newOut-target.outFrame;let end=target.atFrame+target.outFrame-target.inFrame
+ let updated=for c in cuts{record{id:c.id,track:c.track,source:c.source,inFrame:c.inFrame,outFrame:if c.id==id{newOut}else{c.outFrame},atFrame:if c.track==target.track && c.id!=id && !(c.atFrame<end){c.atFrame+delta}else{c.atFrame}}}
+ planCuts(sources,tracks,updated)
+}
+export fn editSplitCut(sources:List[EditSource],tracks:List[EditTrack],cuts:List[EditCut],id:String,at:Int,newID:String)->List[TimelineCut] {
+ let checked=planCuts(sources,tracks,cuts);let target=findEditCut(cuts,id);let end=target.atFrame+target.outFrame-target.inFrame
+ require(len(checked)==len(cuts) && target.atFrame<at && at<end && validEditId(newID) && !isSome(find(cuts,fn(c:EditCut)->Bool{c.id==newID})),"invalid edit split")
+ let sourceAt=target.inFrame+at-target.atFrame
+ let first=for c in cuts{record{id:c.id,track:c.track,source:c.source,inFrame:c.inFrame,outFrame:if c.id==id{sourceAt}else{c.outFrame},atFrame:c.atFrame}}
+ let expanded=for i in range(0,len(first)+1){if i==len(first){record{id:newID,track:target.track,source:target.source,inFrame:sourceAt,outFrame:target.outFrame,atFrame:at}}else{first[i]}}
+ planCuts(sources,tracks,expanded)
+}
+export fn editMoveCut(sources:List[EditSource],tracks:List[EditTrack],cuts:List[EditCut],id:String,newAt:Int)->List[TimelineCut] {
+ let checked=planCuts(sources,tracks,cuts);let target=findEditCut(cuts,id);require(validFrame(newAt) && len(checked)==len(cuts),"invalid cut move")
+ planCuts(sources,tracks,for c in cuts{record{id:c.id,track:c.track,source:c.source,inFrame:c.inFrame,outFrame:c.outFrame,atFrame:if c.id==target.id{newAt}else{c.atFrame}}})
+}
+export fn editTransitionPlan(sources:List[EditSource],tracks:List[EditTrack],cuts:List[EditCut],fromID:String,toID:String,frames:Int)->Record{fromId:String,toId:String,frames:Int,atFrame:Int} {
+ let checked=planCuts(sources,tracks,cuts);let a=findEditCut(cuts,fromID);let b=findEditCut(cuts,toID);let end=a.atFrame+a.outFrame-a.inFrame
+ require(len(checked)==len(cuts) && a.id!=b.id && a.track==b.track && end==b.atFrame && 0<frames && !(a.outFrame-a.inFrame<frames) && !(b.outFrame-b.inFrame<frames),"invalid adjacent transition")
+ record{fromId:fromID,toId:toID,frames:frames,atFrame:end}
+}

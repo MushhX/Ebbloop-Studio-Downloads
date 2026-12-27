@@ -1,0 +1,71 @@
+# Aggregate authentication outcomes from supplied local events, including no actor labels.
+type AuthEvent=Record{actor:String,time:Int,kind:String}
+type AuthReview=Record{events:Int,failures:Int,denied:Int,successes:Int,alertWindows:Int,affectedActors:Int,ok:Bool}
+export fn reviewAuthEvents(events:List[AuthEvent],windowSeconds:Int,minimum:Int)->AuthReview {
+ fn valid(e:AuthEvent)->Bool {e.actor!="" && textLength(e.actor)<129 && trim(e.actor)==e.actor && isPrintable(e.actor) && !(e.time<0) && e.time<253402300800 && (e.kind=="failure" || e.kind=="denied" || e.kind=="success")}
+ require(len(events)<129 && 0<windowSeconds && windowSeconds<86401 && 1<minimum && minimum<129 && all(events,valid),"invalid authentication evidence")
+ let failures=countWhere(events,fn(e){e.kind=="failure"})
+ let denied=countWhere(events,fn(e){e.kind=="denied"})
+ let rejected=filter(events,fn(e){e.kind!="success"})
+ let groups=groupBy(rejected,fn(e){jsonEncodeCanonical(record{actor:e.actor,bucket:e.time/windowSeconds})})
+ let alertKeys=filter(keys(groups),fn(k){!(len(groups[k])<minimum)})
+ let actors=uniqueList(for k in alertKeys {groups[k][0].actor})
+ record{events:len(events),failures:failures,denied:denied,successes:len(events)-failures-denied,alertWindows:len(alertKeys),affectedActors:len(actors),ok:len(alertKeys)==0}
+}
+
+# Correlate defensive signals within fixed UTC buckets and opaque actor identifiers.
+type DefenseEvent=Record{actor:String,time:Int,category:String}
+export fn correlateDefensiveEvents(events:List[DefenseEvent],windowSeconds:Int)->Record{events:Int,correlatedWindows:Int,affectedActors:Int,largestCategoryCount:Int} {
+ fn valid(e:DefenseEvent)->Bool {e.actor!="" && textLength(e.actor)<129 && trim(e.actor)==e.actor && isPrintable(e.actor) && !(e.time<0) && e.time<253402300800 && (e.category=="auth" || e.category=="integrity" || e.category=="network" || e.category=="configuration" || e.category=="dependency")}
+ require(len(events)<129 && 0<windowSeconds && windowSeconds<86401 && all(events,valid),"invalid defensive event")
+ let groups=groupBy(events,fn(e){jsonEncodeCanonical(record{actor:e.actor,bucket:e.time/windowSeconds})})
+ fn categoryCount(k:String)->Int {len(uniqueList(for e in groups[k]{e.category}))}
+ let correlated=filter(keys(groups),fn(k){1<categoryCount(k)})
+ let largest=fold(for k in keys(groups){categoryCount(k)},0,fn(a:Int,b:Int){if a<b{b}else{a}})
+ record{events:len(events),correlatedWindows:len(correlated),affectedActors:len(uniqueList(for k in correlated{groups[k][0].actor})),largestCategoryCount:largest}
+}
+
+
+# Sliding review across fixed-clock bucket boundaries. Input is supplied local
+# metadata; opaque actor labels are used for grouping but never emitted.
+fn slidingAuthValid(e:AuthEvent)->Bool {
+ e.actor!=""&&textLength(e.actor)<129&&trim(e.actor)==e.actor&&isPrintable(e.actor)&&!(e.time<0)&&e.time<253402300800&&(e.kind=="failure"||e.kind=="denied"||e.kind=="success")
+}
+fn authActor(e:AuthEvent)->String{e.actor}
+fn authTime(e:AuthEvent)->Int{e.time}
+type ActorSliding=Record{qualifying:Int,peak:Int}
+export fn reviewAuthSliding(events:List[AuthEvent],windowSeconds:Int,minimum:Int)->Record{events:Int,failures:Int,denied:Int,successes:Int,qualifyingEnds:Int,affectedActors:Int,peak:Int,ok:Bool}{
+ require(len(events)<49&&0<windowSeconds&&windowSeconds<86401&&1<minimum&&minimum<49&&all(events,slidingAuthValid),"invalid sliding authentication evidence")
+ let failures=countWhere(events,fn(e){e.kind=="failure"})
+ let denied=countWhere(events,fn(e){e.kind=="denied"})
+ let groups=groupBy(filter(events,fn(e){e.kind!="success"}),authActor)
+ fn review(actor:String)->ActorSliding {
+  let times=for event in sortBy(groups[actor],authTime){event.time}
+  let counts=integerWindowCounts(times,windowSeconds)
+  record{qualifying:countWhere(counts,fn(n:Int)->Bool{minimum<=n}),peak:unwrapOr(integerSummary(counts).maximum,0)}
+ }
+ let rows=for actor in keys(groups){review(actor)}
+ let affected=countWhere(rows,fn(r){0<r.qualifying})
+ record{events:len(events),failures:failures,denied:denied,successes:len(events)-failures-denied,qualifyingEnds:sum(rows,fn(r){r.qualifying}),affectedActors:affected,peak:unwrapOr(integerSummary(for r in rows{r.peak}).maximum,0),ok:affected==0}
+}
+
+# A successful authentication strictly AFTER the last rejection is evidence
+# of recovery, not proof of account security. Same-time events are ambiguous.
+type RecoveryAge=Record{recovered:Bool,age:Int}
+export fn reviewAuthRecovery(events:List[AuthEvent],asOf:Int)->Record{actorsWithRejection:Int,recoveredActors:Int,pendingActors:Int,longestRecoverySeconds:Int,oldestPendingSeconds:Int}{
+ require(len(events)<49&&!(asOf<0)&&asOf<253402300800&&all(events,fn(e){slidingAuthValid(e)&&e.time<=asOf}),"invalid recovery evidence or event after observation time")
+ let groups=groupBy(events,authActor)
+ fn review(actor:String)->Option[RecoveryAge] {
+  let rows=groups[actor]
+  let rejected=filter(rows,fn(e){e.kind!="success"})
+  if len(rejected)==0{none(RecoveryAge)}else{
+   let last=unwrapOr(integerSummary(for e in rejected{e.time}).maximum,0)
+   let successes=filter(rows,fn(e){e.kind=="success"&&last<e.time})
+   if len(successes)==0{some(record{recovered:false,age:asOf-last})}else{some(record{recovered:true,age:unwrapOr(integerSummary(for e in successes{e.time}).minimum,last)-last})}
+  }
+ }
+ let items=filterMap(keys(groups),review)
+ let recovered=filter(items,fn(r){r.recovered})
+ let pending=filter(items,fn(r){!r.recovered})
+ record{actorsWithRejection:len(items),recoveredActors:len(recovered),pendingActors:len(pending),longestRecoverySeconds:unwrapOr(integerSummary(for r in recovered{r.age}).maximum,0),oldestPendingSeconds:unwrapOr(integerSummary(for r in pending{r.age}).maximum,0)}
+}

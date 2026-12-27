@@ -18,3 +18,7 @@ El índice histórico registry.json permanece intacto para 0.6.6 y anteriores. E
 ## Ebbloop 0.6.8-alpha
 
 69 paquetes y 292 versiones. El nuevo indice firmado registry-v3.json usa registry-v3.ed25519. Se conservan sin cambios los indices anteriores y sus paquetes.
+
+## Ebbloop 0.6.9-alpha
+
+71 familias y 391 versiones; se conserva el contenido de las 292 versiones anteriores. SignKit 1.1.0 y el nuevo índice v3 requieren un motor compatible. Los índices antiguos se mantienen.

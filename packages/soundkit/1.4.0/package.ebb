@@ -1,0 +1,127 @@
+export fn beatGrid(startMs: Int, bpmMilli: Int, beats: Int) -> List[Int] {
+  require(!(startMs < 0) && startMs < 86400001 && !(bpmMilli < 20000) && bpmMilli < 400001 &&
+    !(beats < 0) && beats < 513, "invalid metronome settings")
+  fn atBeat(i: Int) -> Int { startMs + (i*60000000 + bpmMilli/2)/bpmMilli }
+  for i in range(0,beats) { atBeat(i) }
+}
+
+export fn samplesToMillis(sampleCount: Int, rate: Int) -> Int {
+  require(!(sampleCount < 0) && sampleCount < 1000000000001 && 0 < rate && rate < 384001, "invalid audio sample count or rate")
+  (sampleCount*1000 + rate/2)/rate
+}
+
+fn tempoOk(v: Int) -> Bool { !(v < 20000) && v < 400001 }
+fn sampleRateOk(v: Int) -> Bool { 0 < v && v < 384001 }
+fn millisOk(v: Int) -> Bool { !(v < 0) && v < 86400001 }
+
+export fn beatDurationMicros(bpmMilli: Int) -> Int {
+  require(tempoOk(bpmMilli),"invalid tempo")
+  (60000000000+bpmMilli/2)/bpmMilli
+}
+export fn barDurationMillis(bpmMilli: Int,beatsPerBar: Int) -> Int {
+  require(tempoOk(bpmMilli) && 0 < beatsPerBar && beatsPerBar < 33,"invalid bar settings")
+  (60000000*beatsPerBar+bpmMilli/2)/bpmMilli
+}
+export fn subdivisionGrid(startMs: Int,bpmMilli: Int,divisions: Int,ticks: Int) -> List[Int] {
+  require(millisOk(startMs) && tempoOk(bpmMilli) && 0 < divisions && divisions < 33 && !(ticks < 0) && ticks < 513,"invalid beat subdivision")
+  let factor=bpmMilli*divisions
+  for i in range(0,ticks) { startMs+(60000000*i+factor/2)/factor }
+}
+export fn delayTapMillis(bpmMilli: Int,numerator: Int,denominator: Int) -> Int {
+  require(tempoOk(bpmMilli) && 0 < numerator && numerator < 65 && 0 < denominator && denominator < 65,"invalid delay fraction")
+  let divisor=bpmMilli*denominator
+  (60000000*numerator+divisor/2)/divisor
+}
+export fn millisToSamples(ms: Int,rate: Int) -> Int {
+  require(millisOk(ms) && sampleRateOk(rate),"invalid time or sample rate")
+  (ms*rate+500)/1000
+}
+export fn resampleCount(n: Int,sourceRate: Int,targetRate: Int) -> Int {
+  require(!(n < 0) && n < 1000000000001 && sampleRateOk(sourceRate) && sampleRateOk(targetRate),"invalid resampling input")
+  (n*targetRate+sourceRate/2)/sourceRate
+}
+export fn sampleWindow(fromMs: Int,toMs: Int,rate: Int) -> Record{first: Int,count: Int} {
+  require(millisOk(fromMs) && millisOk(toMs) && !(toMs < fromMs) && sampleRateOk(rate),"invalid sample window")
+  let first=(fromMs*rate)/1000
+  record{first:first,count:if fromMs==toMs { 0 } else { (toMs*rate+999)/1000-first }}
+}
+export fn bpmFromInterval(ms: Int) -> Int {
+  require(0 < ms && ms < 3001 && !(ms < 150),"beat interval must be 150..3000 ms")
+  (60000000+ms/2)/ms
+}
+export fn crossfadeBounds(startMs: Int,lengthMs: Int,fadeMs: Int) -> Record{fromMs: Int,toMs: Int} {
+  require(millisOk(startMs) && millisOk(lengthMs) && millisOk(fadeMs) && !(lengthMs < fadeMs),"invalid crossfade")
+  record{fromMs:startMs+lengthMs-fadeMs,toMs:startMs+lengthMs}
+}
+export fn tempoAdjustedMillis(ms: Int,fromBpmMilli: Int,toBpmMilli: Int) -> Int {
+  require(millisOk(ms) && tempoOk(fromBpmMilli) && tempoOk(toBpmMilli),"invalid tempo conversion")
+  (ms*fromBpmMilli+toBpmMilli/2)/toBpmMilli
+}
+
+export fn tempoQuantization(ms:Int,startMs:Int,bpmMilli:Int,divisions:Int)->Record{tick:Int,atMs:Int,offsetMs:Int} {
+  require(millisOk(ms) && millisOk(startMs) && !(ms<startMs) && tempoOk(bpmMilli) && 0<divisions && divisions<33,"invalid tempo quantization")
+  let factor=bpmMilli*divisions
+  let tick=((ms-startMs)*factor+30000000)/60000000
+  let snapped=startMs+(tick*60000000+factor/2)/factor
+  record{tick:tick,atMs:snapped,offsetMs:snapped-ms}
+}
+
+
+# Exact sample/frame boundaries. Nearest ties round upward; span conversion
+# rounds shared endpoints once, so adjacent spans never accumulate drift.
+type AudioSampleSpan=Record{begin:Int,end:Int,count:Int}
+type VoiceSpan=Record{begin:Int,end:Int}
+fn audioRoundMode(mode:String)->Bool{mode=="floor"||mode=="ceil"||mode=="nearest"}
+fn samplePositionOK(n:Int)->Bool{!(n<0)&&n<1000000000001}
+fn roundedAudio(n:Int,d:Int,mode:String)->Int{
+ let q=n/d
+ let r=n-q*d
+ if mode=="floor"{q}else{if mode=="ceil"{q+if r==0{0}else{1}}else{q+if d<2*r||d==2*r{1}else{0}}}
+}
+export fn sampleBoundaryConvert(sample:Int,sourceRate:Int,targetRate:Int,mode:String)->Int{
+ require(samplePositionOK(sample)&&sampleRateOk(sourceRate)&&sampleRateOk(targetRate)&&audioRoundMode(mode),"invalid sample boundary")
+ roundedAudio(sample*targetRate,sourceRate,mode)
+}
+export fn sampleSpanConvert(first:Int,count:Int,sourceRate:Int,targetRate:Int)->AudioSampleSpan{
+ require(samplePositionOK(first)&&samplePositionOK(count)&&samplePositionOK(first+count),"invalid sample span")
+ let a=sampleBoundaryConvert(first,sourceRate,targetRate,"nearest")
+ let b=sampleBoundaryConvert(first+count,sourceRate,targetRate,"nearest")
+ record{begin:a,end:b,count:b-a}
+}
+fn audioFrameOK(frame:Int)->Bool{!(frame<0)&&frame<2160001}
+fn audioFPS(n:Int,d:Int)->Bool{0<d&&d<1002&&0<n&&n<240241&&!(n<d)&&!(240*d<n)}
+export fn frameAudioBoundary(frame:Int,fpsNumerator:Int,fpsDenominator:Int,rate:Int,mode:String)->Int{
+ require(audioFrameOK(frame)&&audioFPS(fpsNumerator,fpsDenominator)&&sampleRateOk(rate)&&audioRoundMode(mode),"invalid audio frame boundary")
+ roundedAudio(frame*fpsDenominator*rate,fpsNumerator,mode)
+}
+export fn frameAudioSpan(first:Int,end:Int,fpsNumerator:Int,fpsDenominator:Int,rate:Int)->AudioSampleSpan{
+ require(audioFrameOK(first)&&audioFrameOK(end)&&!(end<first),"invalid audio frame span")
+ let a=frameAudioBoundary(first,fpsNumerator,fpsDenominator,rate,"nearest")
+ let b=frameAudioBoundary(end,fpsNumerator,fpsDenominator,rate,"nearest")
+ record{begin:a,end:b,count:b-a}
+}
+# Linear gain at integer sample boundaries: 0 before/at the exclusive end,
+# full gain between the fades; gain is permille, not dB.
+export fn sampleGainPermille(index:Int,length:Int,fadeIn:Int,fadeOut:Int,gain:Int)->Int{
+ require(samplePositionOK(index)&&samplePositionOK(length)&&0<length&&samplePositionOK(fadeIn)&&samplePositionOK(fadeOut)&&!(length<fadeIn+fadeOut)&&!(gain<0)&&gain<2001,"invalid audio gain envelope")
+ if !(index<length){0}else{if index<fadeIn{roundedAudio(gain*index,fadeIn,"nearest")}else{if length-index<fadeOut{roundedAudio(gain*(length-index),fadeOut,"nearest")}else{gain}}}
+}
+# Local plan only: pad voice-active spans, clip to timeline and merge overlap
+# and adjacency. No detection, recording, mixing, or external access occurs.
+export fn voiceDuckingIntervals(voice:List[VoiceSpan],total:Int,lead:Int,tail:Int)->List[VoiceSpan]{
+ require(samplePositionOK(total)&&!(lead<0)&&lead<1000000001&&!(tail<0)&&tail<1000000001&&len(voice)<65&&all(voice,fn(v:VoiceSpan)->Bool{samplePositionOK(v.begin)&&samplePositionOK(v.end)&&v.begin<v.end&&!(total<v.end)}),"invalid voice intervals")
+ let padded=for v in voice{record{begin:if v.begin<lead{0}else{v.begin-lead},end:if total<v.end+tail{total}else{v.end+tail}}}
+ mergeIntervals(padded)
+}
+
+# Create a non-destructive linear dialogue ducking envelope from explicit spans.
+# Units can be milliseconds or samples, consistently. Gain is linear permille.
+type DuckingOptions=Record{total:Int,attack:Int,release:Int,gain:Int}
+type DuckingKey=Record{at:Int,gainPermille:Int}
+type DuckingPlan=Record{groups:List[VoiceSpan],keys:List[DuckingKey],duckedDuration:Int}
+export fn dialogueDuckingPlan(voice:List[VoiceSpan],options:DuckingOptions)->DuckingPlan{
+ audioDuckingPlan(voice,options)
+}
+export fn dialogueGainAt(points:List[DuckingKey],at:Int)->Int{
+ audioDuckingGainAt(points,at)
+}

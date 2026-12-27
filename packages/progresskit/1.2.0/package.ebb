@@ -1,0 +1,60 @@
+type Stage = Record{weight: Int,done: Int,total: Int}
+fn goalCount(n: Int) -> Bool { !(n<0) && n<1000001 }
+fn stageOK(s: Stage) -> Bool {0<s.weight && goalCount(s.weight) && goalCount(s.done) && goalCount(s.total) && 0<s.total && !(s.total<s.done)}
+fn checkStages(rows: List[Stage]) -> Bool {
+  require(len(rows)<129 && all(rows,stageOK),"invalid progress stages")
+  true
+}
+export fn goalProgressBps(done: Int,total: Int) -> Int {
+  require(goalCount(done) && goalCount(total) && 0<total && !(total<done),"invalid progress goal")
+  done*10000/total
+}
+export fn weightedProgressBps(rows: List[Stage]) -> Option[Int] {
+  require(checkStages(rows),"invalid progress stages")
+  let weight=sum(for row in rows {row.weight})
+  let value=sum(for row in rows {goalProgressBps(row.done,row.total)*row.weight})
+  if weight==0 {none(Int)}else{some(value/weight)}
+}
+export fn progressMilestone(done: Int,total: Int,milestones: List[Int]) -> Option[Int] {
+  let progress=goalProgressBps(done,total)
+  fn validMark(n: Int)->Bool {!(n<0) && n<10001}
+  require(len(milestones)<129 && all(milestones,validMark),"invalid milestone")
+  fn reached(n: Int)->Bool {!(progress<n)}
+  fn own(n: Int)->Int {n}
+  maxBy(filter(milestones,reached),own)
+}
+export fn remainingWork(rows: List[Stage]) -> Int {
+  require(checkStages(rows),"invalid progress stages")
+  sum(for row in rows {row.total-row.done})
+}
+
+export fn nextProgressMilestone(done:Int,total:Int,milestones:List[Int])->Option[Int] {
+  let progress=goalProgressBps(done,total)
+  fn validMark(n:Int)->Bool {!(n<0) && n<10001}
+  require(len(milestones)<129 && all(milestones,validMark),"invalid milestone")
+  fn future(n:Int)->Bool {progress<n}
+  fn own(n:Int)->Int {n}
+  minBy(filter(milestones,future),own)
+}
+export fn estimatedRemainingSeconds(done:Int,total:Int,elapsed:Int)->Option[Int] {
+  require(goalCount(done) && goalCount(total) && 0<total && !(total<done) && !(elapsed<0) && elapsed<1000000001,"invalid progress estimation")
+  if done==total {some(0)}else{if done==0 || elapsed==0 {none(Int)}else{some(((total-done)*elapsed+done-1)/done)}}
+}
+
+# Transparent estimate from observed progress only, with stale/stalled states.
+# Time unit is seconds; rate is thousandths of completed units per hour.
+type ProgressObservation=Record{at:Int,done:Int}
+type ProgressTrend=Record{status:String,done:Int,remaining:Int,recentSamples:Int,observedSeconds:Int,ratePerHourMilli:Option[Int],remainingSeconds:Option[Int]}
+fn progressObservationOK(x:ProgressObservation,total:Int,now:Int)->Bool{0<=x.at&&x.at<=now&&0<=x.done&&x.done<=total}
+export fn observedProgressTrend(samples:List[ProgressObservation],total:Int,now:Int,lookbackSeconds:Int,staleAfterSeconds:Int)->ProgressTrend{
+ require(0<total&&total<=1000000000&&0<=now&&now<=1000000000000&&0<lookbackSeconds&&lookbackSeconds<=1000000000&&0<staleAfterSeconds&&staleAfterSeconds<=1000000000&&0<len(samples)&&len(samples)<=64&&all(samples,fn(s:ProgressObservation)->Bool{progressObservationOK(s,total,now)}),"invalid progress observations")
+ require(all(range(1,len(samples)),fn(i:Int)->Bool{samples[i-1].at<samples[i].at&&samples[i-1].done<=samples[i].done}),"progress observations must increase in time and not decrease")
+ let latest=samples[len(samples)-1]
+ let recent=filter(samples,fn(s:ProgressObservation)->Bool{latest.at-lookbackSeconds<=s.at})
+ let anchor=recent[0];let elapsed=latest.at-anchor.at;let change=latest.done-anchor.done
+ let status=if latest.done==total{"complete"}else{if staleAfterSeconds<now-latest.at{"stale"}else{if len(recent)<2{"insufficient"}else{if change==0{"stalled"}else{"estimated"}}}}
+ let rate=if status=="estimated"||status=="stalled"{some(change*3600000/elapsed)}else{none(Int)}
+ let remaining=total-latest.done
+ let eta=if status=="complete"{some(0)}else{if status=="estimated"{some((remaining*elapsed+change-1)/change)}else{none(Int)}}
+ record{status:status,done:latest.done,remaining:remaining,recentSamples:len(recent),observedSeconds:elapsed,ratePerHourMilli:rate,remainingSeconds:eta}
+}

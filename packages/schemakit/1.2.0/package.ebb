@@ -1,0 +1,75 @@
+# Offline typed data validation; diagnostics never include source values.
+type Column=Record{name: String,kind: String,required: Bool}
+type CSVResult=Record{valid: Bool,code: String,row: Int,column: Int,line: Int,character: Int}
+type JSONResult=Record{valid: Bool,code: String,path: String,nearByte: Int}
+
+export fn csvSchema(text: String,separator: String,columns: List[Column])->CSVResult {
+  csvSchemaCheck(text,separator,columns)
+}
+export fn jsonIntegers(text: String)->JSONResult {jsonValidate(Dict[Int],text)}
+export fn jsonTexts(text: String)->JSONResult {jsonValidate(Dict[String],text)}
+export fn jsonIntRows(text: String)->JSONResult {jsonValidate(List[List[Int]],text)}
+
+export fn jsonNullableTextFields(text:String)->JSONResult {jsonValidate(Dict[Option[String]],text)}
+export fn jsonBooleanRows(text:String)->JSONResult {jsonValidate(List[List[Bool]],text)}
+
+
+# Private field and matrix policy reviews. Return schema labels, row indices
+# and counts; never echo source values or names of unknown input fields.
+type SchemaIntField=Record{name:String,required:Bool,min:Int,max:Int}
+type SchemaTextField=Record{name:String,required:Bool,min:Int,max:Int}
+type SchemaFieldReview=Record{valid:Bool,code:String,missing:List[String],invalid:List[String],unknown:Int}
+type SchemaMatrixReview=Record{valid:Bool,code:String,rows:Int,columns:Int,invalidRows:List[Int]}
+fn schemaName(s:String)->Bool {matchResult(regexFindAll(s,"^[A-Za-z_][A-Za-z0-9_]{0,63}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn schemaBody(raw:String)->Bool{textLength(raw)<8193}
+fn schemaIssue(code:String)->SchemaFieldReview{record{valid:false,code:code,missing:empty(String),invalid:empty(String),unknown:0}}
+fn schemaFieldReport(missing:List[String],bad:List[String],unknown:Int)->SchemaFieldReview{
+ let valid=len(missing)==0&&len(bad)==0&&unknown==0
+ record{valid:valid,code:if valid{"ok"}else{"field-policy"},missing:missing,invalid:bad,unknown:unknown}
+}
+export fn schemaIntegerFields(raw:String,specs:List[SchemaIntField])->SchemaFieldReview{
+ require(0<len(specs)&&len(specs)<33&&all(specs,fn(s:SchemaIntField)->Bool{schemaName(s.name)&&!(s.max<s.min)})&&len(distinctBy(specs,fn(s:SchemaIntField)->String{s.name}))==len(specs),"invalid integer field schema")
+ require(schemaBody(raw),"schema input too large")
+ if !jsonValidate(Dict[Int],raw).valid {schemaIssue("invalid-int-object")}else{
+  let data=jsonDecode(Dict[Int],raw)
+  let present=keys(data)
+  if 64<len(present){schemaIssue("too-many-fields")}else{
+   let names=for s in specs{s.name}
+   fn exists(s:SchemaIntField)->Bool{isSome(lookup(data,s.name))}
+   fn invalid(s:SchemaIntField)->Bool{if exists(s){data[s.name]<s.min||s.max<data[s.name]}else{false}}
+   let missing=for s in filter(specs,fn(s:SchemaIntField)->Bool{s.required&&!exists(s)}){s.name}
+   let bad=for s in filter(specs,invalid){s.name}
+   schemaFieldReport(missing,bad,len(diffList(present,names)))
+  }
+ }
+}
+export fn schemaTextFields(raw:String,specs:List[SchemaTextField])->SchemaFieldReview{
+ require(0<len(specs)&&len(specs)<33&&all(specs,fn(s:SchemaTextField)->Bool{schemaName(s.name)&&!(s.min<0)&&!(s.max<s.min)&&s.max<513})&&len(distinctBy(specs,fn(s:SchemaTextField)->String{s.name}))==len(specs),"invalid text field schema")
+ require(schemaBody(raw),"schema input too large")
+ if !jsonValidate(Dict[String],raw).valid {schemaIssue("invalid-text-object")}else{
+  let data=jsonDecode(Dict[String],raw)
+  let present=keys(data)
+  if 64<len(present){schemaIssue("too-many-fields")}else{
+   let names=for s in specs{s.name}
+   fn exists(s:SchemaTextField)->Bool{isSome(lookup(data,s.name))}
+   fn invalid(s:SchemaTextField)->Bool{if exists(s){let value=data[s.name];let n=textLength(value);n<s.min||s.max<n||(s.required&&trim(value)=="")||!isPrintable(value)}else{false}}
+   let missing=for s in filter(specs,fn(s:SchemaTextField)->Bool{s.required&&!exists(s)}){s.name}
+   let bad=for s in filter(specs,invalid){s.name}
+   schemaFieldReport(missing,bad,len(diffList(present,names)))
+  }
+ }
+}
+export fn schemaIntegerMatrix(raw:String,minRows:Int,maxRows:Int,minColumns:Int,maxColumns:Int,rectangular:Bool)->SchemaMatrixReview{
+ require(!(minRows<0)&&!(maxRows<minRows)&&maxRows<65&&!(minColumns<0)&&!(maxColumns<minColumns)&&maxColumns<65,"invalid matrix schema")
+ require(schemaBody(raw),"schema input too large")
+ if !jsonValidate(List[List[Int]],raw).valid{record{valid:false,code:"invalid-int-matrix",rows:0,columns:0,invalidRows:empty(Int)}}else{
+  let rows=jsonDecode(List[List[Int]],raw)
+  let count=len(rows)
+  let cols=if count==0{0}else{len(rows[0])}
+  if 128<count{record{valid:false,code:"too-many-rows",rows:count,columns:cols,invalidRows:empty(Int)}}else{
+   let bad=for i in filter(range(0,count),fn(i:Int)->Bool{let n=len(rows[i]);n<minColumns||maxColumns<n||(rectangular&&n!=cols)}){i+1}
+   let valid=!(count<minRows)&&!(maxRows<count)&&len(bad)==0
+   record{valid:valid,code:if valid{"ok"}else{"shape-policy"},rows:count,columns:cols,invalidRows:bad}
+  }
+ }
+}

@@ -1,0 +1,70 @@
+type TextDifference = Record{equal: Bool, firstLine: Option[Int], expectedLines: Int, actualLines: Int}
+type CaseOutcome = Record{name: String,difference: TextDifference}
+type TestReport = Record{ok: Bool, passed: Int, failed: Int, cases: List[CaseOutcome]}
+
+export fn fixtureLines(text: String, lineEnding: String)->List[String] {
+  require(textLength(text)<4097 && (lineEnding=="exact" || lineEnding=="lf"),"invalid fixture or line ending mode")
+  let normalized=if lineEnding=="lf" {replaceText(replaceText(text,"\r\n","\n"),"\r","\n")} else {text}
+  let lines=split(normalized,"\n")
+  require(len(lines)<129,"fixture has too many lines")
+  lines
+}
+
+export fn compareFixture(expected: String,actual: String,lineEnding: String)->TextDifference {
+  let left=fixtureLines(expected,lineEnding)
+  let right=fixtureLines(actual,lineEnding)
+  let shared=if len(left)<len(right) {len(left)} else {len(right)}
+  fn mismatch(i: Int)->Bool {left[i]!=right[i]}
+  let first=findIndex(range(0,shared),mismatch,0,shared)
+  let firstLine=if isSome(first) {some(unwrapOr(first,0)+1)}
+    else {if len(left)!=len(right) {some(shared+1)} else {none(Int)}}
+  record{equal:!isSome(firstLine),firstLine:firstLine,expectedLines:len(left),actualLines:len(right)}
+}
+
+
+export fn checkTextCases<T>(names: List[String],inputs: List[T],expected: List[String],run: fn(T) -> String,lineEnding: String)->TestReport {
+  require(len(names)<17 && len(names)==len(inputs) && len(names)==len(expected) &&
+    (lineEnding=="exact" || lineEnding=="lf"),"invalid case batch")
+  fn valid(name: String)->Bool {name!="" && trim(name)==name && isPrintable(name) && textLength(name)<81}
+  require(all(names,valid) && len(uniqueList(names))==len(names),"invalid or duplicate case name")
+  let outcomes=for i in range(0,len(names)) {record{name:names[i],difference:compareFixture(expected[i],run(inputs[i]),lineEnding)}}
+  fn succeeded(x: CaseOutcome)->Bool {x.difference.equal}
+  let count=countWhere(outcomes,succeeded)
+  record{ok:count==len(names),passed:count,failed:len(names)-count,cases:outcomes}
+}
+
+export fn failedFixtureNames(report:TestReport)->List[String] {
+  require(report.passed+report.failed==len(report.cases) && report.ok==(report.failed==0),"inconsistent fixture report")
+  let failed=filter(report.cases,fn(c:CaseOutcome){!c.difference.equal})
+  require(len(failed)==report.failed,"inconsistent fixture failures")
+  for c in failed {c.name}
+}
+
+# Compare scaled integer fixtures with explicit absolute tolerance.
+type NumericDifference=Record{equal:Bool,expectedCount:Int,actualCount:Int,compared:Int,mismatches:Int,firstMismatch:Option[Int],maximumError:Int,totalError:Int}
+type NumericCaseOutcome=Record{name:String,difference:NumericDifference}
+type NumericTestReport=Record{ok:Bool,passed:Int,failed:Int,cases:List[NumericCaseOutcome]}
+fn validFixtureValue(n:Int)->Bool{0-1000000000<=n && n<=1000000000}
+fn fixtureAbs(n:Int)->Int{if n<0{0-n}else{n}}
+export fn compareNumericFixture(expected:List[Int],actual:List[Int],tolerance:Int)->NumericDifference{
+ require(len(expected)<=128 && len(actual)<=128 && 0<=tolerance && tolerance<=2000000000 && all(expected,validFixtureValue) && all(actual,validFixtureValue),"invalid numeric fixture or tolerance")
+ let shared=if len(expected)<len(actual){len(expected)}else{len(actual)}
+ let errors=for i in range(0,shared){fixtureAbs(expected[i]-actual[i])}
+ let bad=filter(range(0,shared),fn(i:Int)->Bool{tolerance<errors[i]})
+ let excess=fixtureAbs(len(expected)-len(actual))
+ let mismatches=len(bad)+excess
+ let first=if len(bad)>0{some(bad[0])}else{if excess>0{some(shared)}else{none(Int)}}
+ let largest=if len(errors)==0{0}else{unwrapOr(maxBy(errors,fn(n:Int)->Int{n}),0)}
+ record{equal:mismatches==0,expectedCount:len(expected),actualCount:len(actual),compared:shared,mismatches:mismatches,firstMismatch:first,maximumError:largest,totalError:sum(errors)}
+}
+export fn checkNumericCases<T>(names:List[String],inputs:List[T],expected:List[List[Int]],run:fn(T)->List[Int],tolerance:Int)->NumericTestReport{
+ require(len(names)<=16 && len(names)==len(inputs) && len(names)==len(expected) && 0<=tolerance && tolerance<=2000000000,"invalid numeric case batch")
+ fn validName(name:String)->Bool{name!="" && trim(name)==name && isPrintable(name) && textLength(name)<=80}
+ require(all(names,validName) && len(uniqueList(names))==len(names),"invalid or duplicate case name")
+ require(all(expected,fn(values:List[Int])->Bool{len(values)<=128 && all(values,validFixtureValue)}) && sum(for values in expected{len(values)})<=1024,"numeric case batch exceeds 1024 expected values")
+ let actual=for value in inputs{run(value)}
+ require(sum(for values in actual{len(values)})<=1024,"numeric case batch exceeds 1024 actual values")
+ let cases=for i in range(0,len(names)){record{name:names[i],difference:compareNumericFixture(expected[i],actual[i],tolerance)}}
+ let passed=countWhere(cases,fn(c:NumericCaseOutcome)->Bool{c.difference.equal})
+ record{ok:passed==len(cases),passed:passed,failed:len(cases)-passed,cases:cases}
+}

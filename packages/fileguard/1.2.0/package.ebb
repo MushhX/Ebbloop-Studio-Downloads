@@ -1,0 +1,42 @@
+# Compare trusted and observed SHA-256 metadata; no paths or file contents returned.
+type FileEvidence=Record{id:String,digest:String,size:Int}
+type FileReview=Record{expected:Int,observed:Int,missing:Int,changed:Int,unexpected:Int,matched:Int,ok:Bool}
+fn fileId(x:FileEvidence)->String{x.id}
+fn validDigest(v:String)->Bool {textLength(v)==64&&matchResult(regexFindAll(v,"^[0-9A-Fa-f]{64}$",1),fn(xs:List[String])->Bool{len(xs)==1},fn(e:String)->Bool{false})}
+fn validFileID(id:String)->Bool{id!=""&&textLength(id)<129&&trim(id)==id&&isPrintable(id)}
+fn validFile(x:FileEvidence)->Bool {validFileID(x.id) && validDigest(x.digest) && !(x.size<0) && x.size<9007199254740992}
+export fn reviewFileManifest(expected:List[FileEvidence],observed:List[FileEvidence])->FileReview {
+ digestManifestReview(expected,observed)
+}
+export fn textFileEvidence(id:String,content:String)->FileEvidence {
+ require(id!="" && textLength(id)<129 && trim(id)==id && isPrintable(id) && textLength(content)<100001,"invalid text evidence")
+ record{id:id,digest:sha256Text(content),size:textLength(content,"bytes")}
+}
+
+# Summarize multiple explicit manifest snapshots, relative to one trusted baseline.
+export fn fileDriftHistory(baseline:List[FileEvidence],snapshots:List[List[FileEvidence]])->Record{samples:Int,clean:Int,withChanges:Int,missing:Int,changed:Int,unexpected:Int} {
+ require(0<len(baseline) && 0<len(snapshots) && len(snapshots)<17,"invalid manifest history")
+ let reports=for sample in snapshots {reviewFileManifest(baseline,sample)}
+ let clean=countWhere(reports,fn(x){x.ok})
+ record{samples:len(reports),clean:clean,withChanges:len(reports)-clean,missing:fold(for x in reports{x.missing},0,fn(a:Int,b:Int){a+b}),changed:fold(for x in reports{x.changed},0,fn(a:Int,b:Int){a+b}),unexpected:fold(for x in reports{x.unexpected},0,fn(a:Int,b:Int){a+b})}
+}
+
+
+# Content-addressed canonical metadata. This is not a signature, a trusted
+# measurement, or an instruction to apply observed changes.
+export fn fileManifestDigest(rows:List[FileEvidence])->Record{files:Int,digest:String}{
+ require(0<len(rows)&&len(rows)<33&&all(rows,validFile)&&len(distinctBy(rows,fileId))==len(rows),"invalid manifest evidence")
+ let normalized=for x in sortBy(rows,fileId){record{id:x.id,digest:lower(x.digest),size:x.size}}
+ record{files:len(rows),digest:sha256Text(jsonEncodeCanonical(record{format:"ebb-file-manifest-evidence-v1",files:normalized}))}
+}
+export fn fileManifestRolloutStatus(previous:List[FileEvidence],target:List[FileEvidence],observed:List[FileEvidence])->Record{status:String,ok:Bool,previous:FileReview,target:FileReview}{
+ require(len(previous)<17&&len(target)<17&&len(observed)<17,"manifest rollout comparison page too large")
+ let a=reviewFileManifest(previous,observed);let b=reviewFileManifest(target,observed)
+ record{status:if a.ok&&b.ok{"both"}else{if b.ok{"target"}else{if a.ok{"previous"}else{"mixed-or-other"}}},ok:b.ok,previous:a,target:b}
+}
+export fn fileManifestCoverage(required:List[String],observed:List[FileEvidence])->Record{required:Int,observed:Int,covered:Int,missing:Int,unexpected:Int,coverageBps:Int,ok:Bool}{
+ require(0<len(required)&&len(required)<33&&len(observed)<33&&all(required,validFileID)&&all(observed,validFile)&&len(uniqueList(required))==len(required)&&len(distinctBy(observed,fileId))==len(observed),"invalid file coverage observation")
+ let ids=for x in observed{x.id}
+ let covered=len(intersectList(required,ids))
+ record{required:len(required),observed:len(observed),covered:covered,missing:len(required)-covered,unexpected:len(observed)-covered,coverageBps:(covered*10000+len(required)/2)/len(required),ok:covered==len(required)&&covered==len(observed)}
+}

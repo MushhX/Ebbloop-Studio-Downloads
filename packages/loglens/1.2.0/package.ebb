@@ -1,0 +1,109 @@
+type LogEntry = Record{time: Int,line: Int,level: String,source: String,message: String}
+type LogQuery = Record{fromTime: Int,toTime: Int,levels: List[String],source: String,containsText: String}
+type LogSummary = Record{matches: Int,lines: List[Int],byLevel: Dict[Int],firstTime: Option[Int],lastTime: Option[Int]}
+fn validLevel(value: String)->Bool {
+  value=="debug" || value=="info" || value=="warning" || value=="error" || value=="critical"
+}
+
+export fn queryLocalLog(entries: List[LogEntry],query: LogQuery)->LogSummary {
+  require(len(entries)<33 && len(query.levels)<6 && all(query.levels,validLevel) &&
+    len(uniqueList(query.levels))==len(query.levels) && !(query.fromTime<0) &&
+    query.fromTime<query.toTime && query.toTime<253402300800 &&
+    textLength(query.source)<65 && textLength(query.containsText)<97,"invalid local log query")
+  fn valid(entry: LogEntry)->Bool {
+    !(entry.time<0) && entry.time<253402300800 && 0<entry.line && validLevel(entry.level) &&
+    entry.source!="" && textLength(entry.source)<65 && isPrintable(entry.source) && textLength(entry.message)<501
+  }
+  require(all(entries,valid),"invalid local log entry")
+  let phrase=foldCase(query.containsText)
+  fn included(entry: LogEntry)->Bool {
+    !(entry.time<query.fromTime) && entry.time<query.toTime &&
+    (len(query.levels)==0 || len(intersectList(query.levels,[entry.level]))==1) &&
+    (query.source=="" || entry.source==query.source) &&
+    (phrase=="" || contains(foldCase(entry.message),phrase))
+  }
+  let found=filter(entries,included)
+  fn level(e: LogEntry)->String {e.level}
+  fn time(e: LogEntry)->Int {e.time}
+  let ordered=sortBy(found,time)
+  record{matches:len(found),lines:for e in found {e.line},byLevel:countBy(found,level),
+    firstTime:if len(ordered)==0 {none(Int)} else {some(ordered[0].time)},
+    lastTime:if len(ordered)==0 {none(Int)} else {some(ordered[len(ordered)-1].time)}}
+}
+
+type SourceSummary=Record{source:String,matches:Int,firstTime:Option[Int],lastTime:Option[Int]}
+export fn localLogSources(entries:List[LogEntry],query:LogQuery)->List[SourceSummary] {
+  let review=queryLocalLog(entries,query)
+  let phrase=foldCase(query.containsText)
+  fn included(e:LogEntry)->Bool {
+    !(e.time<query.fromTime) && e.time<query.toTime &&
+    (len(query.levels)==0 || len(intersectList(query.levels,[e.level]))==1) &&
+    (query.source=="" || e.source==query.source) &&
+    (phrase=="" || contains(foldCase(e.message),phrase))
+  }
+  let hits=filter(entries,included)
+  require(len(hits)==review.matches,"log summary inconsistency")
+  let grouped=groupBy(hits,fn(e:LogEntry){e.source})
+  fn summarize(source:String)->SourceSummary {
+    let rows=sortBy(grouped[source],fn(e:LogEntry){e.time})
+    record{source:source,matches:len(rows),firstTime:some(rows[0].time),lastTime:some(rows[len(rows)-1].time)}
+  }
+  for source in keys(grouped){summarize(source)}
+}
+
+# Larger local evidence queries. Return aggregated metadata, never log messages.
+type LargeLogSummary=Record{matches:Int,byLevel:Dict[Int],firstTime:Option[Int],lastTime:Option[Int],errors:Int}
+type LogPage=Record{total:Int,lines:List[Int],nextOffset:Option[Int]}
+type LogBucket=Record{start:Int,end:Int,matches:Int,errors:Int}
+type LogRank=Record{source:String,matches:Int,errors:Int}
+fn largeLogHits(entries:List[LogEntry],q:LogQuery)->List[LogEntry] {
+ require(len(entries)<65 && len(q.levels)<6 && all(q.levels,validLevel) && len(uniqueList(q.levels))==len(q.levels) && !(q.fromTime<0) && q.fromTime<q.toTime && q.toTime<253402300800 && textLength(q.source)<65 && textLength(q.containsText)<97,"invalid large log query")
+ fn valid(e:LogEntry)->Bool {!(e.time<0) && e.time<253402300800 && 0<e.line && validLevel(e.level) && e.source!="" && textLength(e.source)<65 && isPrintable(e.source) && textLength(e.message)<501}
+ require(all(entries,valid),"invalid large log entry")
+ let phrase=foldCase(q.containsText)
+ filter(entries,fn(e:LogEntry)->Bool{!(e.time<q.fromTime) && e.time<q.toTime && (len(q.levels)==0 || len(intersectList(q.levels,[e.level]))==1) && (q.source=="" || q.source==e.source) && (phrase=="" || contains(foldCase(e.message),phrase))})
+}
+fn logError(e:LogEntry)->Bool {e.level=="error" || e.level=="critical"}
+fn logTime(e:LogEntry)->Int {e.time}
+fn logRankSource(e:LogEntry)->String {e.source}
+export fn logWindowSummary(entries:List[LogEntry],query:LogQuery)->LargeLogSummary {
+ let hits=largeLogHits(entries,query)
+ record{matches:len(hits),byLevel:countBy(hits,fn(e:LogEntry)->String{e.level}),firstTime:if len(hits)==0{none(Int)}else{some(unwrapOr(minBy(hits,logTime),hits[0]).time)},lastTime:if len(hits)==0{none(Int)}else{some(unwrapOr(maxBy(hits,logTime),hits[0]).time)},errors:countWhere(hits,logError)}
+}
+export fn logPage(entries:List[LogEntry],query:LogQuery,offset:Int,limit:Int)->LogPage {
+ require(!(offset<0) && offset<4097 && 0<limit && limit<201,"invalid log page")
+ let hits=sortBy(largeLogHits(entries,query),logTime);let begin=if len(hits)<offset{len(hits)}else{offset};let end=if len(hits)<begin+limit{len(hits)}else{begin+limit}
+ record{total:len(hits),lines:for e in slice(hits,begin,end){e.line},nextOffset:if end<len(hits){some(end)}else{none(Int)}}
+}
+export fn logTimeBuckets(entries:List[LogEntry],query:LogQuery,seconds:Int)->List[LogBucket] {
+ require(0<seconds && seconds<86401,"invalid bucket width")
+ let hits=largeLogHits(entries,query);let count=(query.toTime-query.fromTime+seconds-1)/seconds
+ require(count<129,"too many time buckets")
+ let groups=groupBy(hits,fn(e:LogEntry)->String{toText((e.time-query.fromTime)/seconds)})
+ for i in range(0,count){let rows=unwrapOr(lookup(groups,toText(i)),empty(LogEntry));let start=query.fromTime+i*seconds;record{start:start,end:if query.toTime<start+seconds{query.toTime}else{start+seconds},matches:len(rows),errors:countWhere(rows,logError)}}
+}
+export fn logSourceRank(entries:List[LogEntry],query:LogQuery,limit:Int)->List[LogRank] {
+ require(0<limit && limit<129,"invalid source limit")
+ let groups=groupBy(largeLogHits(entries,query),logRankSource)
+ let ranks=for s in keys(groups){record{source:s,matches:len(groups[s]),errors:countWhere(groups[s],logError)}}
+ let ordered=sortBy(ranks,fn(r:LogRank)->Int{0-r.matches});slice(ordered,0,if len(ordered)<limit{len(ordered)}else{limit})
+}
+export fn logAlertBursts(entries:List[LogEntry],query:LogQuery,seconds:Int,minimumErrors:Int)->List[LogBucket] {
+ require(0<minimumErrors && minimumErrors<4097,"invalid alert threshold")
+ filter(logTimeBuckets(entries,query,seconds),fn(b:LogBucket)->Bool{!(b.errors<minimumErrors)})
+}
+
+# Merge disjoint log batches; preserves the interpreter's per-execution budget.
+# Callers must partition entries without overlap and use the same query.
+export fn mergeLogSummaries(summaries:List[LargeLogSummary])->LargeLogSummary {
+ require(len(summaries)<65,"too many log summary batches")
+ let levels=["debug","info","warning","error","critical"]
+ fn valid(s:LargeLogSummary)->Bool {
+  !(s.matches<0) && s.matches<65 && all(keys(s.byLevel),validLevel) && all(keys(s.byLevel),fn(k:String)->Bool{0<s.byLevel[k]}) && sum(keys(s.byLevel),fn(k:String)->Int{s.byLevel[k]})==s.matches && s.errors==unwrapOr(lookup(s.byLevel,"error"),0)+unwrapOr(lookup(s.byLevel,"critical"),0) && (if s.matches==0{!isSome(s.firstTime) && !isSome(s.lastTime)}else{isSome(s.firstTime) && isSome(s.lastTime) && !(unwrapOr(s.firstTime,0)<0) && !(unwrapOr(s.lastTime,0)<unwrapOr(s.firstTime,0)) && unwrapOr(s.lastTime,0)<253402300800})
+ }
+ require(all(summaries,valid),"invalid log batch summary")
+ let filled=filter(summaries,fn(s:LargeLogSummary)->Bool{0<s.matches})
+ let counts=for level in levels {sum(summaries,fn(s:LargeLogSummary)->Int{unwrapOr(lookup(s.byLevel,level),0)})}
+ let active=filter(range(0,len(levels)),fn(i:Int)->Bool{0<counts[i]})
+ record{matches:sum(summaries,fn(s:LargeLogSummary)->Int{s.matches}),byLevel:dictFromPairs(for i in active{levels[i]},for i in active{counts[i]}),firstTime:if len(filled)==0{none(Int)}else{unwrapOr(minBy(filled,fn(s:LargeLogSummary)->Int{unwrapOr(s.firstTime,0)}),filled[0]).firstTime},lastTime:if len(filled)==0{none(Int)}else{unwrapOr(maxBy(filled,fn(s:LargeLogSummary)->Int{unwrapOr(s.lastTime,0)}),filled[0]).lastTime},errors:sum(summaries,fn(s:LargeLogSummary)->Int{s.errors})}
+}
