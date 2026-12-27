@@ -1,119 +1,84 @@
-# Paquetes oficiales de Ebbloop 0.6.8-alpha
-
-69 paquetes y 292 versiones. El índice firmado v3 se usa con 0.6.8-alpha. Los índices anteriores y versiones instaladas permanecen intactos. Instala una versión exacta con `ebb i nombre@versión`; `ebb packages --catalog` consulta el catálogo. Las versiones de la tabla son las últimas disponibles, no necesariamente la versión predeterminada.
-
-| Paquete | Última versión | Versiones disponibles |
-| --- | --- | ---: |
-| accessreview | 1.3.0 | 4 |
-| agentkit | 1.2.0 | 3 |
-| animationkit | 1.5.0 | 6 |
-| audiometerkit | 1.2.0 | 3 |
-| audittrail | 1.4.0 | 5 |
-| batchkit | 1.2.0 | 3 |
-| botkit | 1.11.0 | 12 |
-| bracketkit | 1.3.0 | 4 |
-| budgetkit | 1.1.0 | 2 |
-| captionkit | 1.6.0 | 7 |
-| chapterkit | 1.2.0 | 3 |
-| cloudguard | 1.0.0 | 1 |
-| colorlab | 1.3.0 | 4 |
-| configaudit | 1.8.0 | 9 |
-| containerguard | 1.0.0 | 1 |
-| cutkit | 1.3.0 | 4 |
-| dataquality | 1.8.0 | 9 |
-| dependencyaudit | 1.0.0 | 1 |
-| editlistkit | 1.1.0 | 2 |
-| fees | 1.6.0 | 7 |
-| fileguard | 1.1.0 | 2 |
-| incidentkit | 1.0.0 | 1 |
-| integritykit | 1.3.0 | 4 |
-| inventorykit | 1.7.0 | 8 |
-| layoutkit | 1.2.0 | 3 |
-| logguard | 1.1.0 | 2 |
-| loglens | 1.1.0 | 2 |
-| mcgrid | 1.9.0 | 10 |
-| mcpack | 1.6.0 | 7 |
-| modelmetrics | 1.7.0 | 8 |
-| netwatch | 1.7.0 | 8 |
-| policycheck | 1.1.0 | 2 |
-| privacykit | 1.2.0 | 3 |
-| progresskit | 1.1.0 | 2 |
-| questkit | 1.2.0 | 3 |
-| releaseguard | 1.1.0 | 2 |
-| replaykit | 1.1.0 | 2 |
-| reportkit | 1.1.0 | 2 |
-| reviewcalendar | 1.2.0 | 3 |
-| roster | 1.6.0 | 7 |
-| roundkit | 1.7.0 | 8 |
-| routekit | 1.0.0 | 1 |
-| ruletestkit | 1.2.0 | 3 |
-| scenekit | 1.12.0 | 13 |
-| schedulekit | 1.4.0 | 5 |
-| schemakit | 1.1.0 | 2 |
-| scorekit | 1.4.0 | 5 |
-| secretguard | 1.0.0 | 1 |
-| securityautomation | 1.0.0 | 1 |
-| securitylab | 1.1.0 | 2 |
-| securitysuite | 1.1.0 | 2 |
-| serieskit | 1.3.0 | 4 |
-| soundkit | 1.2.0 | 3 |
-| spawnkit | 1.2.0 | 3 |
-| splitkit | 1.2.0 | 3 |
-| statskit | 1.7.0 | 8 |
-| surveykit | 1.0.0 | 1 |
-| tablekit | 1.13.0 | 14 |
-| testkit | 1.1.0 | 2 |
-| textkit | 1.6.0 | 7 |
-| tilekit | 1.3.0 | 4 |
-| timecodekit | 1.2.0 | 3 |
-| timekit | 1.5.0 | 6 |
-| totals | 2.6.0 | 8 |
-| uikit | 1.3.0 | 4 |
-| votekit | 1.2.0 | 3 |
-| vulnerabilitykit | 1.0.0 | 1 |
-| webaudit | 1.1.0 | 2 |
-| windowkit | 1.1.0 | 2 |
-
-## Guía histórica del catálogo
-
+# Paquetes oficiales de Ebbloop
 
 El catálogo es externo a Ebbloop Studio. Las versiones nuevas de paquetes
 existentes se instalan de forma explícita con `ebb i nombre@versión`;
 no se han cambiado los valores por defecto anteriores ni los locks de proyectos.
 
-| Paquete | Versión | Qué puedes hacer |
-| --- | --- | --- |
-| textkit | 1.5.0 | Etiquetas Unicode, búsqueda, conteo, agrupación y truncado por grafemas. |
-| roster | 1.5.0 | Gestionar plazas, ausencias, entradas y bajas; formar grupos y revisar la asistencia. |
-| fees | 1.5.0 | Tarifas por lote, puntos base, topes y comparativas. |
-| totals | 2.5.0 | Calcular lineas, abonos limitados, pagos pendientes y promedios. |
-| mcgrid | 1.6.0 | Calcular distancias, intersecciones, dimensiones, traslados y límites de regiones. |
-| modelmetrics | 1.5.0 | Evaluar especificidad, prevalencia, medias equilibradas, errores de regresión y calibración. |
-| mcpack | 1.4.0 | Comparar versiones, validar manifiestos, detectar UUID repetidos y preparar referencias de mundos. |
-| roundkit | 1.5.0 | Gestionar incorporaciones, estados en lote, eliminaciones y consultas de asistencia. |
-| scenekit | 1.5.0 | Consultar marcadores, medir pistas, mover escenas y detectar solapes o huecos. |
-| scorekit | 1.3.0 | Gestionar puntuaciones, clasificaciones densas, cortes, empates y evolución. |
-| timekit | 1.4.0 | Fotogramas, alineacion y ajuste de intervalos con margenes y origen relativo. |
-| inventorykit | 1.3.0 | Disponibilidad, reservas, faltantes, caducidad y conciliacion por SKU. |
-| statskit | 1.3.0 | Resumen, promedios, desviación absoluta y comparación de pares. |
-| dataquality | 1.4.0 | Auditar columnas con cabeceras repetidas, espacios y diferencias entre listas. |
-| bracketkit | 1.2.0 | Avanzar cuadros de torneo, comprobar resultados y mostrar cruces o pases automáticos. |
-| tilekit | 1.2.0 | Analizar mapas de casillas, medir rutas y transformar tableros transitables. |
-| splitkit | 1.1.0 | Repartos iguales, cuotas, porcentajes y comprobaciones de conciliacion. |
-| tablekit | 1.5.0 | Seleccionar filas por intervalos numéricos y calcular totales de una columna. |
-| botkit | 1.6.0 | Comandos, moderación local y filtrado explícito de campos antes de registrar eventos. |
-| schedulekit | 1.2.0 | Disponibilidad, huecos con margen, reservas consecutivas y mayor hueco libre. |
-| votekit | 1.1.0 | Calcular participación, mayorías, desempates, segunda vuelta y resultados por opción. |
-| colorlab | 1.1.0 | Mezcla, paletas, composión alfa, empaquetado RGB e indicadores de luminosidad. |
-| questkit | 1.1.0 | Editar progreso, localizar objetivos, calcular pendientes y desbloquear objetivos por requisitos. |
-| soundkit | 1.1.0 | Tempo, compases, subdivisiones, retardos, frecuencias de muestreo y ventanas de audio. |
-| spawnkit | 1.1.0 | Validar pesos, consultar probabilidades, excluir entradas y preparar tablas de aparición. |
-| budgetkit | 1.0.0 | Comparar consumo y cupos, detectar excesos y repartir unidades sin sobrantes ocultos. |
-| windowkit | 1.0.0 | Preparar ventanas de datos completas o parciales para informes y series. |
-| configaudit | 1.0.0 | Revisar controles declarados: cifrado, MFA, copias, registros y privilegios. |
-| integritykit | 1.0.0 | Comparar huellas SHA-256 publicadas y comprobar contenido de texto sin ejecutar archivos. |
-| progresskit | 1.0.0 | Medir avance ponderado, cuotas cumplidas, hitos y trabajo pendiente. |
-| batchkit | 1.0.0 | Planificar rangos, lotes y progreso de procesamiento sin ejecutar tareas. |
+Esta tabla describe el catálogo local candidato (71 familias, 391 versiones). No acredita publicación ni capacidades de red. Las descripciones son por familia; usa `ebb packages --catalog --search "función" --latest --offline --registry registry` y comprueba la API de la versión que importas.
+
+| Paquete | Última versión local | Predeterminada | Qué puedes hacer |
+| --- | --- | --- | --- |
+| accessreview | 1.4.0 | 1.0.0 | Comparar permisos observados con accesos aprobados |
+| agentkit | 1.4.0 | 1.0.0 | Memoria local de agentes, caducidad, políticas explícitas y planificación, dependencias y presupuesto de herramientas, recuperacion vectorial cuantizada |
+| animationkit | 1.7.0 | — | Animación por claves, ciclos, transiciones y contacto plantado Interpolación quíntica suave y curvas de tres ejes. |
+| audiometerkit | 1.3.0 | 1.0.0 | Medir picos, RMS y silencios en muestras PCM16, sesgo DC y compatibilidad estéreo/mono |
+| audittrail | 1.4.0 | 1.0.0 | Resumir eventos defensivos de auditoría sin conectarse a servidores |
+| batchkit | 1.3.0 | 1.0.0 | Rangos, lotes y progreso de procesamiento Paginación de lotes pendientes a gran escala. |
+| botkit | 1.26.0 | 1.19.0 | Bots: embeds, menús, tickets, comunidad, economía y revisión de aprobaciones, planificación de flujos dependientes, aforo y recordatorios consentidos Auditoría de precedencia de permisos de canal y cambios propuestos. Revisión de retención de tickets. |
+| botops | 1.14.0 | 1.7.0 | Operaciones, fiabilidad, moderación, comunidad y revisión de aprobaciones de bots, planificación de flujos dependientes, aforo y recordatorios consentidos Auditoría de precedencia de permisos de canal y cambios propuestos. Revisión de retención de tickets. |
+| bracketkit | 1.3.0 | 1.0.0 | Cruces y pases automáticos de torneos |
+| budgetkit | 1.2.0 | 1.0.0 | Consumo, cupos y reparto de unidades con pesos, mínimos y límites |
+| captionkit | 1.7.0 | 1.1.0 | Repartir subtítulos y medir su velocidad de lectura |
+| chapterkit | 1.2.0 | 1.1.0 | Crear capítulos de vídeo y consultar intervalos |
+| cloudguard | 1.1.0 | — | Revisar evidencia de recursos de nube exportados, sin acceso en vivo |
+| colorlab | 1.4.0 | 1.0.0 | Paletas, mezclas, color RGB y contraste |
+| configaudit | 1.9.0 | 1.0.0 | Comprobar controles declarados de configuración |
+| containerguard | 1.1.0 | — | Revisar metadatos de contenedores y configuración exportada |
+| cutkit | 1.4.0 | 1.1.0 | Edición y montaje: proyectos Cut, cortes y posiciones temporales |
+| dataquality | 1.9.0 | 1.0.0 | Validar encabezados y diferencias entre datos, relaciones, deriva de esquema y claves compuestas |
+| dependencyaudit | 1.1.0 | — | Revisar dependencias declaradas y construir inventarios SBOM, cobertura y antigüedad de evidencia |
+| editlistkit | 1.3.0 | 1.0.0 | Validar cortes, pistas y ventanas de edición Extracción y borrado en cadena sincronizado de varios carriles. |
+| fees | 1.6.0 | 1.0.0 | Tarifas, topes y comparativas |
+| fileguard | 1.2.0 | — | Revisar evidencia e historial de integridad de archivos, huellas canónicas y cobertura de migración |
+| incidentkit | 1.1.0 | — | Organizar incidentes, transiciones y planes de respuesta, plazos SLA y cola de revision |
+| integritykit | 1.3.0 | 1.0.0 | Verificar huellas SHA-256 de texto |
+| inventorykit | 1.8.0 | 1.0.0 | Existencias, reservas y conciliación por SKU |
+| layoutkit | 1.3.0 | 1.0.0 | Calcular encuadre, zonas seguras y distribución adaptable Cuadrículas adaptables con tarjetas de varias filas y columnas. |
+| logguard | 1.2.0 | — | Revisar autenticación deslizante, recuperación y señales defensivas locales |
+| loglens | 1.2.0 | 1.0.0 | Consultas y resúmenes de registros locales. |
+| mcgrid | 1.11.0 | 1.0.0 | Coordenadas, regiones, chunks recortados y revisión de reglas de Minecraft |
+| mcpack | 1.8.0 | 1.0.0 | Manifiestos de plugins y addons de Minecraft, dependencias de plugins Java y rutas portables Auditoría de superposición de packs y archivos reemplazados. |
+| modelmetrics | 1.12.0 | 1.0.0 | Evaluación de modelos: calibración, AUC, ranking, umbrales y recuperación, recuperacion vectorial cuantizada |
+| netwatch | 1.7.0 | 1.0.0 | Detectar patrones en registros del firewall sin conectarse a la red |
+| policycheck | 1.2.0 | 1.0.0 | Validar que un informe cumple una política de auditoría Comparación de evidencias y regresiones entre auditorías. |
+| privacykit | 1.3.0 | 1.0.0 | Privacidad de campos y destinos |
+| progresskit | 1.2.0 | 1.0.0 | Hitos, progreso ponderado y cuotas Estimación de avance basada en observaciones reales y detección de datos obsoletos. |
+| questkit | 1.3.0 | 1.0.0 | Progreso y requisitos de misiones |
+| releaseguard | 1.3.0 | 1.0.0 | Comprobar manifiestos, dependencias y licencias, evidencia por artefacto y reproducibilidad |
+| replaykit | 1.2.0 | 1.0.0 | Programar una reproducción local con reloj virtual Paginación de eventos con cursor y detección de datos cambiados. |
+| reportkit | 1.2.0 | 1.0.0 | Generar informes HTML autónomos de tablas e indicadores Informes JSON y tablas CSV/TSV con protección de fórmulas. |
+| reviewcalendar | 1.3.0 | 1.0.0 | Vencimientos y calendario de revisiones defensivas |
+| roster | 1.6.0 | 1.0.0 | Asistencia, cupos, grupos y listas de espera |
+| roundkit | 1.7.0 | 1.0.0 | Rondas, eliminaciones y asistencia a eventos |
+| routekit | 1.2.0 | 1.0.0 | Validar campos y parámetros de consultas HTTP, rutas seguras y revisión de acceso |
+| ruletestkit | 1.2.0 | 1.0.0 | Contrastar reglas defensivas con ejemplos etiquetados |
+| scenekit | 1.14.0 | 1.0.0 | Marcadores, líneas de tiempo y planificación audiovisual racional, revisión de encuadre 3D |
+| schedulekit | 1.6.0 | 1.0.0 | Horario, reservas y huecos con margen, disponibilidad de grupos y quorum |
+| schemakit | 1.2.0 | 1.0.0 | Validar esquemas CSV/JSON y formas de matrices sin exponer los datos |
+| scorekit | 1.4.0 | 1.0.0 | Puntuaciones, clasificaciones y empates |
+| secretguard | 1.1.0 | — | Revisar metadatos de exposición, rotación y almacenamiento de secretos |
+| securityautomation | 1.1.0 | — | Evaluar políticas defensivas y calendarios de revisión Planificación de auditorías autorizadas con exclusión por objetivo y revisión de bloqueos caducados. |
+| securitylab | 1.1.0 | — | Practicar controles defensivos con datos ficticios |
+| securitysuite | 1.3.0 | — | Combinar informes defensivos, evidencia y controles de aprobación |
+| serieskit | 1.4.0 | 1.0.0 | Series temporales, umbrales, huecos y remuestreo con procedencia |
+| signkit | 1.1.0 | 1.1.0 | Firma y verificación de aplicaciones, huellas, vigencia de certificados, consenso y lotes |
+| soundkit | 1.4.0 | 1.0.0 | Tempo, compases, muestras, fundidos y sincronía de audio Envolventes de reducción de volumen para diálogos. |
+| spawnkit | 1.3.0 | 1.0.0 | Probabilidades y tablas de aparición |
+| splitkit | 1.2.0 | 1.0.0 | Repartos, cuotas y porcentajes |
+| statskit | 1.10.0 | 1.0.0 | Promedios, resúmenes exactos, cuartiles y comparación de pares, histogramas y cambios de distribución |
+| surveykit | 1.1.0 | 1.0.0 | Resumir encuestas anónimas, distribución Likert y NPS |
+| tablekit | 1.13.0 | 1.0.0 | Filtrar y transformar tablas de datos |
+| testkit | 1.2.0 | 1.0.0 | Fixtures de texto, comparación y pruebas parametrizadas. Pruebas numéricas con tolerancia absoluta. |
+| textkit | 1.6.0 | 1.0.0 | Normalización Unicode y etiquetas |
+| tilekit | 1.4.0 | 1.0.0 | Rutas y transformación de mapas de casillas, rutas minimas y conectividad |
+| timecodekit | 1.3.0 | 1.0.0 | Conversión exacta de fotogramas y códigos de tiempo, incluido drop-frame |
+| timekit | 1.5.0 | 1.0.0 | Fotogramas e intervalos temporales |
+| totals | 2.6.0 | 2.0.0 | Totales, abonos y pagos pendientes |
+| uikit | 1.6.0 | 1.0.0 | Componentes web accesibles, formularios, paneles locales y páginas de trabajo Catálogo de tarjetas adaptable, paginado y accesible. Cronología accesible de hitos. |
+| votekit | 1.3.0 | 1.0.0 | Participación, mayorías y desempates |
+| vulnerabilitykit | 1.1.0 | — | Priorizar vulnerabilidades según metadatos de evidencia Cola de remediación y revisión de riesgos aceptados con fecha de caducidad. |
+| webaudit | 1.2.0 | — | Revisar evidencia de seguridad web y observaciones proporcionadas |
+| windowkit | 1.4.0 | 1.0.0 | Ventanas paginadas, huecos, solapamientos y resúmenes de series |
 
 Por ejemplo:
 
@@ -138,48 +103,6 @@ Las herramientas de inventario devuelven planes, no modifican existencias.
 
 ¿Quieres publicar el tuyo? Sigue la [guía de autoría](crear-paquetes.md).
 
-## Ejemplos
-
-Consulta también las demos de [utilidades principales](../examples/paquetes/demo.ebb) y [eventos y herramientas](../examples/paquetes/events.ebb).
-Ejemplo de este lote: [estadística, datos y eventos](../examples/paquetes/datos-y-metricas.ebb).
-Ejemplo de Minecraft y torneos: [mapas y eventos](../examples/paquetes/mapas-y-eventos.ebb).
-Ejemplo de repartos y tablas: [tablas y facturas](../examples/paquetes/tablas-y-facturas.ebb).
-- [Horarios, votos y mapas](../examples/paquetes/horarios-votos-y-mapas.ebb).
-- [Colores, progreso y recursos](../examples/paquetes/colores-progreso-y-recursos.ebb).
-- [Audio, Minecraft y eventos](../examples/paquetes/audio-minecraft-y-eventos.ebb).
-- [API de colorlab 1.1.0](../examples/paquetes/api-ampliada-1/colorlab.ebb).
-- [API de questkit 1.1.0](../examples/paquetes/api-ampliada-1/questkit.ebb).
-- [API de schedulekit 1.1.0](../examples/paquetes/api-ampliada-1/schedulekit.ebb).
-- [API de soundkit 1.1.0](../examples/paquetes/api-ampliada-1/soundkit.ebb).
-- [API de spawnkit 1.1.0](../examples/paquetes/api-ampliada-1/spawnkit.ebb).
-- [API de botkit-routing](../examples/paquetes/api-ampliada-2/botkit-routing.ebb).
-- [API de botkit](../examples/paquetes/api-ampliada-2/botkit.ebb).
-- [API de mcgrid](../examples/paquetes/api-ampliada-2/mcgrid.ebb).
-- [API de mcpack](../examples/paquetes/api-ampliada-2/mcpack.ebb).
-- [API de roundkit-match](../examples/paquetes/api-ampliada-2/roundkit-match.ebb).
-- [API de roundkit](../examples/paquetes/api-ampliada-2/roundkit.ebb).
-- [API de scenekit](../examples/paquetes/api-ampliada-2/scenekit.ebb).
-- [API de bracketkit](../examples/paquetes/api-ampliada-3/bracketkit.ebb).
-- [API de roster](../examples/paquetes/api-ampliada-3/roster.ebb).
-- [API de scorekit](../examples/paquetes/api-ampliada-3/scorekit.ebb).
-- [API de tilekit](../examples/paquetes/api-ampliada-3/tilekit.ebb).
-- [API de votekit](../examples/paquetes/api-ampliada-3/votekit.ebb).
-- [API de dataquality](../examples/paquetes/api-ampliada-4/dataquality.ebb).
-- [API de modelmetrics](../examples/paquetes/api-ampliada-4/modelmetrics.ebb).
-- [API de statskit](../examples/paquetes/api-ampliada-4/statskit.ebb).
-- [API de tablekit](../examples/paquetes/api-ampliada-4/tablekit.ebb).
-- [API de textkit](../examples/paquetes/api-ampliada-4/textkit.ebb).
-- [API de fees-part](../examples/paquetes/api-ampliada-5/fees-part.ebb).
-- [API de fees](../examples/paquetes/api-ampliada-5/fees.ebb).
-- [API de inventorykit-part](../examples/paquetes/api-ampliada-5/inventorykit-part.ebb).
-- [API de inventorykit](../examples/paquetes/api-ampliada-5/inventorykit.ebb).
-- [API de splitkit-part](../examples/paquetes/api-ampliada-5/splitkit-part.ebb).
-- [API de splitkit](../examples/paquetes/api-ampliada-5/splitkit.ebb).
-- [API de timekit-part](../examples/paquetes/api-ampliada-5/timekit-part.ebb).
-- [API de timekit](../examples/paquetes/api-ampliada-5/timekit.ebb).
-- [API de totals-part](../examples/paquetes/api-ampliada-5/totals-part.ebb).
-- [API de totals](../examples/paquetes/api-ampliada-5/totals.ebb).
-
 ## Ejemplo: informe de asistencia con tres paquetes
 
 [Descarga el ejemplo de asistencia](../examples/paquetes/asistencia-integrada.ebb).
@@ -197,26 +120,18 @@ y 1.4.0 de TextKit que requiere cada dependencia. Cada paquete usa su versión
 fijada. Instalar sin @version conserva la versión por defecto del catálogo;
 no implica instalar la versión más nueva de la tabla anterior.
 
-### Lotes, progreso y utilidades de agenda
+## Buscar paquetes sin instalarlos (vista previa)
 
-- [API de batchkit](../examples/paquetes/api-ampliada-6/batchkit.ebb).
-- [API de progresskit](../examples/paquetes/api-ampliada-6/progresskit.ebb).
-- [API de schedulekit](../examples/paquetes/api-ampliada-6/schedulekit.ebb).
-- [API de tablekit](../examples/paquetes/api-ampliada-6/tablekit.ebb).
-- [API de timekit](../examples/paquetes/api-ampliada-6/timekit.ebb).
+~~~powershell
+ebb packages --catalog --search "csv tablas" --latest
+ebb packages --catalog --search "música" --json
+ebb packages --catalog --search "tablekit@1.7.0" --registry registry --offline
+~~~
 
-### Integridad, auditoria y campos privados
-
-- [API de botkit](../examples/paquetes/api-ampliada-7/botkit.ebb).
-- [API de configaudit](../examples/paquetes/api-ampliada-7/configaudit.ebb).
-- [API de dataquality](../examples/paquetes/api-ampliada-7/dataquality.ebb).
-- [API de integritykit](../examples/paquetes/api-ampliada-7/integritykit.ebb).
-- [API de tablekit](../examples/paquetes/api-ampliada-7/tablekit.ebb).
-
-### Ventanas de datos, cupos y operaciones de tablas
-
-- [API de budgetkit](../examples/paquetes/api-ampliada-8/budgetkit.ebb).
-- [API de dataquality](../examples/paquetes/api-ampliada-8/dataquality.ebb).
-- [API de statskit](../examples/paquetes/api-ampliada-8/statskit.ebb).
-- [API de tablekit](../examples/paquetes/api-ampliada-8/tablekit.ebb).
-- [API de windowkit](../examples/paquetes/api-ampliada-8/windowkit.ebb).
+El buscador y el panel usan la misma guía de temas en español e inglés.
+Los términos se combinan y no necesitan mayúsculas ni tildes. Las
+referencias con @ se comparan exactamente. Usa --latest para mostrar la versión
+más reciente de cada paquete o --defaults para mostrar la predeterminada.
+Sin coincidencias, el JSON
+conserva su formato y devuelve una lista vacía. Esto solo consulta el
+catálogo; no descarga ni instala los paquetes.
