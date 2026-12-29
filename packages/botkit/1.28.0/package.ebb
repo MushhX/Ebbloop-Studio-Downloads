@@ -1,0 +1,1734 @@
+# ebbloop-package-bundle-v2
+# module core.ebb public
+import {botNamedOptions as o0,botCooldownWindow as o1,botEventReplayPlan as o2,botIntentReview as o3,botInteractionDeadline as o4,botDeliveryReview as o5,botRolePolicyDiff as o6} from "opsbase.ebb"
+import {botPermissionDecision as n0,botModerationDecision as n1,botTicketTransition as n2,botDiscordSafeReply as n3,botRetryClass as n4} from "control.ebb"
+import {labelKey, uniqueLabels} from "text.ebb"
+
+type Command = Record{name: String, args: List[String]}
+
+export fn parseCommand(message: String, prefix: String) -> Option[Command] {
+  require(prefix != "" && trim(prefix) == prefix && isPrintable(prefix), "prefix must be printable and nonempty")
+  let clean = trim(message)
+  if !startsWith(clean, prefix) { none(Command) }
+  else {
+    let parts = split(clean, prefix)
+    # Rejoin the rest so a literal prefix in an argument is preserved.
+    let payload = join(slice(parts, 1, len(parts)), prefix)
+    fn present(value: String) -> Bool { value != "" }
+    let tokens = filter(split(replaceText(payload, "\t", " "), " "), present)
+    if len(tokens) == 0 { none(Command) }
+    else { some(record{name: labelKey(tokens[0]), args: slice(tokens, 1, len(tokens))}) }
+  }
+}
+
+export fn suggestCommands(query: String, names: List[String], cap: Int) -> List[String] {
+  require(!(cap < 0), "suggestion cap cannot be negative")
+  let key = labelKey(query)
+  fn matches(name: String) -> Bool { startsWith(labelKey(name), key) }
+  let found = filter(uniqueLabels(names), matches)
+  slice(found, 0, if cap < len(found) { cap } else { len(found) })
+}
+
+type Choice = Record{name: String, value: String}
+
+export fn discordAutocomplete(query: String, candidates: List[Choice]) -> String {
+  let prefix = labelKey(query)
+  fn eligible(c: Choice) -> Bool {
+    trim(c.name) != "" && c.value != "" && textLength(c.name) < 101 &&
+      textLength(c.value) < 101 && isPrintable(c.name) && isPrintable(c.value) &&
+      startsWith(labelKey(c.name), prefix)
+  }
+  fn choiceValue(c: Choice) -> String { c.value }
+  let selected = distinctBy(filter(candidates, eligible), choiceValue)
+  let count = if 25 < len(selected) { 25 } else { len(selected) }
+  jsonEncodeCanonical(record{type: 8, data: record{choices: slice(selected, 0, count)}})
+}
+
+export fn discordReply(content: String, privateReply: Bool) -> String {
+  require(trim(content) != "" && textLength(content) < 2001, "Discord message content must be 1..2000 characters")
+  jsonEncodeCanonical(record{type: 4, data: record{content: content, flags: if privateReply { 64 } else { 0 },
+    allowed_mentions: record{parse: empty(String)}}})
+}
+
+export fn discordDefer(privateReply: Bool) -> String {
+  jsonEncodeCanonical(record{type: 5, data: record{flags: if privateReply { 64 } else { 0 }}})
+}
+
+export fn discordRetryDelayMs(nowMs: Int, retryAfter: String) -> Int {
+  let nanos = parseFixed(retryAfter, 9)
+  require(!(nanos < 0), "negative retry delay")
+  let delay = nanos / 1000000 + (if floorMod(nanos, 1000000) == 0 { 0 } else { 1 })
+  require(!(nowMs < 0) && !(delay < 0), "negative retry delay or clock")
+  # Returns an absolute time; the adapter owns queue, routing and transport.
+  nowMs + delay
+}
+
+# No I/O: a queue can use this to stop rather than retry before the server allows.
+export fn discordRetryWithin(nowMs: Int, retryAfter: String, expiresAtMs: Int) -> Option[Int] {
+  require(!(expiresAtMs < nowMs), "retry deadline is in the past")
+  let earliest = discordRetryDelayMs(nowMs, retryAfter)
+  if expiresAtMs < earliest { none(Int) } else { some(earliest) }
+}
+
+type Button = Record{type: Int, style: Int, label: String, custom_id: String}
+type TextInput = Record{id: String, label: String, max_length: Int}
+
+export fn discordButton(id: String, label: String, style: Int) -> Button {
+  require(id != "" && textLength(id) < 101 && isPrintable(id), "invalid Discord button ID")
+  require(trim(label) != "" && textLength(label) < 81 && isPrintable(label), "invalid Discord button label")
+  require(0 < style && style < 5, "invalid Discord button style")
+  record{type: 2, style: style, label: label, custom_id: id}
+}
+
+export fn discordPanel(content: String, privateReply: Bool, buttons: List[Button]) -> String {
+  require(trim(content) != "" && textLength(content) < 2001, "invalid Discord message")
+  require(0 < len(buttons) && len(buttons) < 6, "a row needs 1..5 buttons")
+  fn buttonID(b: Button) -> String { b.custom_id }
+  require(len(distinctBy(buttons, buttonID)) == len(buttons), "duplicate button ID")
+  jsonEncodeCanonical(record{type: 4, data: record{content: content, flags: if privateReply { 64 } else { 0 },
+    allowed_mentions: record{parse: empty(String)}, components: [record{type: 1, components: buttons}]}})
+}
+
+export fn discordTextInput(id: String, label: String, limit: Int) -> TextInput {
+  require(id != "" && textLength(id) < 101 && isPrintable(id), "invalid Discord field ID")
+  require(trim(label) != "" && textLength(label) < 46 && isPrintable(label), "invalid Discord field label")
+  require(0 < limit && limit < 401, "a field limit must be 1..400")
+  record{id: id, label: label, max_length: limit}
+}
+
+export fn discordModal(id: String, title: String, fields: List[TextInput]) -> String {
+  require(id != "" && textLength(id) < 101 && isPrintable(id), "invalid Discord modal ID")
+  require(trim(title) != "" && textLength(title) < 46 && isPrintable(title), "invalid Discord modal title")
+  require(0 < len(fields) && len(fields) < 6, "a modal needs 1..5 fields")
+  fn fieldID(field: TextInput) -> String { field.id }
+  require(len(distinctBy(fields, fieldID)) == len(fields), "duplicate field ID")
+  fn asLabel(field: TextInput) -> Record{type: Int, label: String, component: Record{type: Int, custom_id: String, style: Int, max_length: Int, required: Bool}} {
+    record{type: 18, label: field.label, component: record{type: 4, custom_id: field.id, style: 1, max_length: field.max_length, required: true}}
+  }
+  jsonEncodeCanonical(record{type: 9, data: record{custom_id: id, title: title, components: for field in fields { asLabel(field) }}})
+}
+
+export fn hasStaffRole(memberRoles: List[String], allowedRoles: List[String]) -> Bool {
+  fn identity(value: String) -> String { value }
+  let roleIndex = countBy(allowedRoles, identity)
+  fn allowed(id: String) -> Bool { id != "" && has(roleIndex, id) }
+  0 < len(filter(memberRoles, allowed))
+}
+
+export fn renderBotMessage(template: String, key: String, value: String) -> String {
+  require(key != "" && textLength(key) < 33 && isPrintable(key), "invalid message variable")
+  let output = replaceText(template, "{" + key + "}", value)
+  require(trim(output) != "" && textLength(output) < 2001, "rendered Discord message must be 1..2000 characters")
+  output
+}
+
+type CommandAlias = Record{alias: String, target: String}
+export fn resolveAlias(input: String, aliases: List[CommandAlias]) -> Option[String] {
+  fn key(entry: CommandAlias) -> String { labelKey(entry.alias) }
+  fn valid(entry: CommandAlias) -> Bool {
+    let a = key(entry)
+    let target = labelKey(entry.target)
+    a!="" && target!="" && textLength(a)<65 && textLength(target)<65 &&
+      isPrintable(a) && isPrintable(target) && len(split(a," "))==1 && len(split(target," "))==1
+  }
+  require(len(aliases)<257 && all(aliases,valid), "invalid command alias")
+  require(len(distinctBy(aliases,key))==len(aliases), "duplicate normalized command alias")
+  fn matches(entry: CommandAlias) -> Bool { key(entry)==labelKey(input) }
+  let found=filter(aliases,matches)
+  if len(found)==0 { none(String) } else { some(labelKey(found[0].target)) }
+}
+
+export fn commandArgument(tokensIn: List[String],index: Int) -> Option[String] {
+  require(!(index < 0),"argument index cannot be negative")
+  if index < len(tokensIn) { some(tokensIn[index]) } else { none(String) }
+}
+export fn argumentCountMatches(tokensIn: List[String],minimum: Int,maximum: Int) -> Bool {
+  require(!(minimum < 0) && !(maximum < minimum) && maximum < 257,"invalid argument count bounds")
+  !(len(tokensIn) < minimum) && !(maximum < len(tokensIn))
+}
+export fn commandUsage(prefix: String,command: String,arguments: List[String]) -> String {
+  require(trim(prefix)==prefix && prefix!="" && isPrintable(prefix),"invalid command prefix")
+  require(trim(command)==command && command!="" && isPrintable(command) && len(split(command," "))==1,"invalid command name")
+  fn valid(arg: String) -> Bool { trim(arg)==arg && arg!="" && isPrintable(arg) && textLength(arg)<65 }
+  require(len(arguments)<17 && all(arguments,valid),"invalid usage placeholders")
+  if len(arguments)==0 { prefix+command } else { prefix+command+" "+join(arguments," ") }
+}
+export fn argumentsAfterFlag(tokensIn: List[String],flag: String) -> Option[String] {
+  require(startsWith(flag,"--") && 2<textLength(flag) && trim(flag)==flag && isPrintable(flag),"invalid flag")
+  fn matches(i: Int) -> Bool { tokensIn[i]==flag }
+  let positions=filter(range(0,len(tokensIn)),matches)
+  require(len(positions)<2,"duplicate flag")
+  if len(positions)==0 { none(String) }
+  else {
+    let candidate=unwrapOr(commandArgument(tokensIn,positions[0]+1),"")
+    if candidate=="" || startsWith(candidate,"--") { none(String) } else { some(candidate) }
+  }
+}
+export fn commandRoute(name: String,registered: List[String],aliases: List[CommandAlias]) -> Option[String] {
+  let candidate=unwrapOr(resolveAlias(name,aliases),labelKey(name))
+  fn key(value: String) -> String { labelKey(value) }
+  let ids=countBy(registered,key)
+  if candidate!="" && has(ids,candidate) { some(candidate) } else { none(String) }
+}
+export fn cooldownRemaining(nowMs: Int,lastMs: Int,cooldownMs: Int) -> Int {
+  require(!(lastMs < 0) && !(nowMs < lastMs) && !(cooldownMs < 0) && cooldownMs < 86400001,"invalid cooldown clock")
+  let elapsed=nowMs-lastMs
+  if elapsed < cooldownMs { cooldownMs-elapsed } else { 0 }
+}
+export fn burstSlots(nowMs: Int,windowMs: Int,limit: Int,events: List[Int]) -> Int {
+  require(!(nowMs < 0) && 0<windowMs && windowMs<86400001 && 0<limit && limit<257 && len(events)<1025,"invalid burst window")
+  fn valid(event: Int) -> Bool { !(event < 0) && !(nowMs < event) }
+  require(all(events,valid),"invalid event timestamp")
+  fn active(event: Int) -> Bool { nowMs-event < windowMs }
+  let used=countWhere(events,active)
+  if used < limit { limit-used } else { 0 }
+}
+export fn commandPage(commands: List[String],query: String,page: Int,size: Int) -> List[String] {
+  require(!(page < 0) && page < 4097 && 0 < size && size < 26 && len(commands)<4097,"invalid command page")
+  let found=suggestCommands(query,commands,len(commands))
+  let begin=page*size
+  let finish=if len(found) < begin+size { len(found) } else { begin+size }
+  if len(found) < begin { empty(String) } else { slice(found,begin,finish) }
+}
+export fn unnamedArguments(tokensIn: List[String]) -> List[String] {
+  require(len(tokensIn)<257,"too many command arguments")
+  fn positional(i: Int) -> Bool {
+    !startsWith(tokensIn[i],"--") && (if i==0 { true } else { !(startsWith(tokensIn[i-1],"--") && 2<textLength(tokensIn[i-1])) })
+  }
+  for i in filter(range(0,len(tokensIn)),positional) { tokensIn[i] }
+}
+export fn retryBudget(nowMs: Int,retryAfter: String,deadlineMs: Int,attempts: Int,maximum: Int) -> Option[Int] {
+  require(!(attempts < 0) && 0 < maximum && maximum < 65 && !(deadlineMs < nowMs),"invalid retry budget")
+  if attempts < maximum { discordRetryWithin(nowMs,retryAfter,deadlineMs) } else { none(Int) }
+}
+
+type LogField = Record{key: String,value: String}
+fn botLogKey(f: LogField)->String {labelKey(f.key)}
+export fn redactBotLogFields(fields: List[LogField],sensitive: List[String]) -> List[LogField] {
+  require(len(fields)<129 && len(sensitive)<129,"too many log fields")
+  let maskedKeys=countBy(sensitive,labelKey)
+  fn fieldOK(f: LogField)->Bool {botLogKey(f)!="" && isPrintable(f.key) && textLength(f.key)<65}
+  require(all(fields,fieldOK) && len(distinctBy(fields,botLogKey))==len(fields),"invalid or duplicate log field")
+  for f in fields {record{key:f.key,value:if has(maskedKeys,botLogKey(f)) {"[REDACTED]"}else{f.value}}}
+}
+
+# A public export should allowlist fields instead of depending on a denylist.
+export fn publicBotLogFields(fields: List[LogField],allowed: List[String])->List[LogField] {
+  require(len(fields)<129 && len(allowed)<129,"too many log fields")
+  fn validKey(k: String)->Bool {labelKey(k)!="" && isPrintable(k) && textLength(k)<65}
+  fn fieldOK(f: LogField)->Bool {validKey(f.key)}
+  require(all(fields,fieldOK) && all(allowed,validKey) && len(distinctBy(fields,botLogKey))==len(fields),"invalid or duplicate log field")
+  let known=countBy(fields,botLogKey)
+  let chosen=countBy(allowed,labelKey)
+  require(len(chosen)==len(allowed),"duplicate allowed log field")
+  fn available(k: String)->Bool {has(known,labelKey(k))}
+  require(all(allowed,available),"allowed log field is missing")
+  fn include(f: LogField)->Bool {has(chosen,botLogKey(f))}
+  filter(fields,include)
+}
+
+type CommandRule = Record{name: String, allowedRoles: List[String], minimumArgs: Int, argumentKinds: List[String]}
+type CommandDecision = Record{status: String, argument: Option[Int]}
+type InteractionCase = Record{name: String, command: String, args: List[String], roles: List[String], expectedStatus: String}
+type InteractionResult = Record{caseName: String, status: String, matches: Bool}
+type InteractionReport = Record{ok: Bool, passed: Int, failed: Int, cases: List[InteractionResult]}
+
+fn commandRuleKey(r: CommandRule)->String {labelKey(r.name)}
+fn botID(s: String)->Bool {
+  0<textLength(s) && textLength(s)<81 && isPrintable(s) && trim(s)==s && len(split(s," "))==1
+}
+fn validateRules(rules: List[CommandRule])->Bool {
+  fn validKind(k: String)->Bool {k=="int" || k=="word" || k=="text"}
+  fn valid(r: CommandRule)->Bool {
+    botID(r.name) && len(r.allowedRoles)<17 && all(r.allowedRoles,botID) &&
+    len(uniqueList(r.allowedRoles))==len(r.allowedRoles) && len(r.argumentKinds)<9 &&
+    !(r.minimumArgs<0) && !(len(r.argumentKinds)<r.minimumArgs) && all(r.argumentKinds,validKind)
+  }
+  len(rules)<17 && all(rules,valid) && len(distinctBy(rules,commandRuleKey))==len(rules)
+}
+fn decision(status: String)->CommandDecision {record{status:status,argument:none(Int)}}
+fn decideCommand(rules: List[CommandRule], command: String, arguments: List[String], roles: List[String])->CommandDecision {
+  let target=labelKey(command)
+  fn selected(r: CommandRule)->Bool {commandRuleKey(r)==target}
+  let rule=find(rules,selected)
+  if !isSome(rule) {decision("unknown")} else {
+    let checked=unwrapOr(rule,rules[0])
+    if len(checked.allowedRoles)!=0 && !hasStaffRole(roles,checked.allowedRoles) {decision("forbidden")} else {
+      if len(arguments)<checked.minimumArgs || len(checked.argumentKinds)<len(arguments) {decision("arity")} else {
+        fn invalid(i: Int)->Bool {
+          let value=arguments[i]
+          let kind=checked.argumentKinds[i]
+          if kind=="int" { !isSome(tryParseInt(value)) } else {
+            if kind=="word" {!botID(value)}
+            else { trim(value)=="" || !isPrintable(value) || 200<textLength(value) }
+          }
+        }
+        let first=findIndex(range(0,len(arguments)),invalid,0,len(arguments))
+        if isSome(first) {record{status:"argument",argument:first}} else {decision("allowed")}
+      }
+    }
+  }
+}
+
+export fn authorizeCommand(rules: List[CommandRule], command: String, arguments: List[String], roles: List[String])->CommandDecision {
+  require(validateRules(rules),"invalid or duplicate command policy")
+  require(botID(command) && len(arguments)<9 && len(roles)<17 && all(roles,botID),"invalid interaction input")
+  decideCommand(rules,command,arguments,roles)
+}
+
+export fn simulateInteractions(rules: List[CommandRule],cases: List[InteractionCase])->InteractionReport {
+  require(validateRules(rules),"invalid or duplicate command policy")
+  fn validCase(c: InteractionCase)->Bool {
+    botID(c.name) && botID(c.command) && len(c.args)<9 && len(c.roles)<17 && all(c.roles,botID) &&
+      len(intersectList([c.expectedStatus],["allowed","unknown","forbidden","arity","argument"]))==1
+  }
+  fn caseName(c: InteractionCase)->String {c.name}
+  require(len(cases)<17 && all(cases,validCase) && len(distinctBy(cases,caseName))==len(cases),"invalid or duplicate simulation fixture")
+  fn simulate(c: InteractionCase)->InteractionResult {
+    let d=decideCommand(rules,c.command,c.args,c.roles)
+    record{caseName:c.name,status:d.status,matches:d.status==c.expectedStatus}
+  }
+  let results=for c in cases {simulate(c)}
+  fn pass(r: InteractionResult)->Bool {r.matches}
+  let count=countWhere(results,pass)
+  record{ok:count==len(cases),passed:count,failed:len(cases)-count,cases:results}
+}
+
+type BotFlow = Record{id: String, owner: String, steps: List[String], next: Int, lastMs: Int, expiresMs: Int}
+type BotFlowTransition = Record{state: BotFlow,status: String}
+
+export fn startBotFlow(id: String,owner: String,steps: List[String],nowMs: Int,ttlMs: Int)->BotFlow {
+  require(botID(id) && botID(owner) && 0<len(steps) && len(steps)<17 && all(steps,botID) &&
+    len(uniqueList(steps))==len(steps) && !(nowMs<0) && nowMs<253402300800000 &&
+    0<ttlMs && ttlMs<86400001,"invalid interaction flow")
+  record{id:id,owner:owner,steps:steps,next:0,lastMs:nowMs,expiresMs:nowMs+ttlMs}
+}
+
+# Host must authenticate the caller and store the returned state atomically.
+# This package models flow rules only. It never gives a role or performs I/O.
+export fn advanceBotFlow(state: BotFlow,id: String,actor: String,step: String,nowMs: Int)->BotFlowTransition {
+  require(botID(id) && botID(actor) && botID(step) && !(nowMs<0) && nowMs<253488700800001,"invalid interaction event")
+  require(0<len(state.steps) && len(state.steps)<17 && !(state.next<0) && !(len(state.steps)<state.next) &&
+    !(state.lastMs<0) && state.lastMs<state.expiresMs,"invalid saved flow")
+  if state.id!=id || state.owner!=actor {record{state:state,status:"forbidden"}} else {
+    if nowMs<state.lastMs {record{state:state,status:"clock"}} else {
+      if !(nowMs<state.expiresMs) {record{state:state,status:"expired"}} else {
+        if state.next==len(state.steps) {record{state:state,status:"already-completed"}} else {
+          if state.steps[state.next]!=step {record{state:state,status:"unexpected-step"}} else {
+            let advance=record{id:state.id,owner:state.owner,steps:state.steps,next:state.next+1,lastMs:nowMs,expiresMs:state.expiresMs}
+            record{state:advance,status:if advance.next==len(state.steps) {"completed"} else {"advanced"}}
+          }
+        }
+      }
+    }
+  }
+}
+
+# Evaluate a batch of local command cases without dispatching messages.
+export fn commandDenialSummary(rules:List[CommandRule],cases:List[InteractionCase])->Record{cases:Int,passed:Int,failed:Int,statusCounts:Dict[Int]} {
+  let report=simulateInteractions(rules,cases)
+  record{cases:len(report.cases),passed:report.passed,failed:report.failed,statusCounts:countBy(report.cases,fn(c:InteractionResult){c.status})}
+}
+
+# Pure queue selection. A trusted host must claim selected IDs atomically,
+# enforce live rate limits, and establish whether an earlier send can be retried.
+type QueueJob = Record{id:String,bucket:String,availableAt:Int,expiresAt:Int,attempts:Int,maxAttempts:Int,safeRetry:Bool}
+type QueueGate = Record{bucket:String,notBefore:Int,remaining:Int}
+type QueueDecision = Record{id:String,status:String}
+type QueuePlan = Record{selected:List[String],decisions:List[QueueDecision]}
+fn queueTime(n:Int)->Bool {!(n<0) && n<253402300800000}
+fn queueID(j:QueueJob)->String {j.id}
+fn queueBucket(j:QueueJob)->String {j.bucket}
+fn queueGateID(g:QueueGate)->String {g.bucket}
+fn queueDue(j:QueueJob)->Int {j.availableAt}
+fn queueJobValid(j:QueueJob)->Bool {
+ botID(j.id) && botID(j.bucket) && queueTime(j.availableAt) && queueTime(j.expiresAt) &&
+ j.availableAt<j.expiresAt && !(j.attempts<0) && 0<j.maxAttempts && j.maxAttempts<65 && !(j.maxAttempts<j.attempts)
+}
+fn queueGateValid(g:QueueGate)->Bool {
+ botID(g.bucket) && queueTime(g.notBefore) && !(g.remaining<0) && g.remaining<17
+}
+fn queueInitial(j:QueueJob,gates:Dict[QueueGate],now:Int)->String {
+ if !(now<j.expiresAt) {"expired"} else {
+ if !(j.attempts<j.maxAttempts) {"exhausted"} else {
+ if 0<j.attempts && !j.safeRetry {"manual-review"} else {
+ if now<j.availableAt {"scheduled"} else {
+ let g=lookup(gates,j.bucket)
+ if !isSome(g) {"unknown-bucket"} else {
+ let known=unwrapOr(g,record{bucket:"",notBefore:0,remaining:0})
+ if now<known.notBefore {"bucket-wait"} else {if known.remaining==0 {"rate-limit"} else {"candidate"}}
+ }}}}}
+}
+export fn botDispatchPlan(jobs:List[QueueJob],gates:List[QueueGate],now:Int,batch:Int)->QueuePlan {
+ require(queueTime(now) && !(batch<0) && batch<9,"invalid dispatch clock or batch")
+ require(len(jobs)<17 && all(jobs,queueJobValid) && len(distinctBy(jobs,queueID))==len(jobs),"invalid or duplicate queue job")
+ require(len(gates)<9 && all(gates,queueGateValid) && len(distinctBy(gates,queueGateID))==len(gates),"invalid or duplicate rate bucket")
+ let indexed=dictFromPairs(for g in gates {g.bucket},gates)
+ let initial=dictFromPairs(for j in jobs {j.id},for j in jobs {queueInitial(j,indexed,now)})
+ let eligible=sortBy(filter(jobs,fn(j:QueueJob)->Bool{unwrapOr(lookup(initial,j.id),"")=="candidate"}),queueDue)
+ fn within(i:Int)->Bool {
+  let job=eligible[i]
+  let prior=countWhere(slice(eligible,0,i),fn(j:QueueJob)->Bool{j.bucket==job.bucket})
+  let gate=unwrapOr(lookup(indexed,job.bucket),record{bucket:"",notBefore:0,remaining:0})
+  prior<gate.remaining
+ }
+ let sendable=for i in filter(range(0,len(eligible)),within) {eligible[i].id}
+ let selected=slice(sendable,0,if batch<len(sendable) {batch} else {len(sendable)})
+ let available=countBy(sendable,fn(s:String)->String{s})
+ let picked=countBy(selected,fn(s:String)->String{s})
+ fn decide(j:QueueJob)->QueueDecision {
+  let status=unwrapOr(lookup(initial,j.id),"unknown-bucket")
+  record{id:j.id,status:if status!="candidate" {status} else {if has(picked,j.id) {"selected"} else {if has(available,j.id) {"batch-limit"} else {"rate-limit"}}}}
+ }
+ record{selected:selected,decisions:for j in jobs {decide(j)}}
+}
+
+# Pure reconnect planner. It does not open a socket, schedule a task, or
+# retry non-retryable failures. Jitter is supplied by the caller in permille.
+type ReconnectDecision=Record{allowed:Bool,reason:String,delayMs:Int,nextMs:Int}
+fn noReconnect(reason:String)->ReconnectDecision {record{allowed:false,reason:reason,delayMs:0,nextMs:0}}
+export fn botReconnectPlan(nowMs:Int,deadlineMs:Int,attempt:Int,baseMs:Int,capMs:Int,maxAttempts:Int,jitterPermille:Int,serverMinimumMs:Int,retryable:Bool)->ReconnectDecision {
+  require(!(nowMs<0) && nowMs<4000000000001 && !(deadlineMs<nowMs) && deadlineMs<4000000000001 && !(attempt<0) && attempt<65,"invalid reconnect clock or attempts")
+  require(!(baseMs<100) && baseMs<60001 && !(capMs<baseMs) && capMs<600001 && 0<maxAttempts && maxAttempts<17,"invalid reconnect policy")
+  require(!(jitterPermille<0) && jitterPermille<1001 && !(serverMinimumMs<0) && serverMinimumMs<86400001,"invalid reconnect jitter or server delay")
+  if !retryable {noReconnect("not-retryable")} else {if !(attempt<maxAttempts) {noReconnect("attempt-limit")} else {
+    let bound=fold(range(0,attempt),baseMs,fn(acc:Int,i:Int)->Int {if capMs<acc*2 {capMs} else {acc*2}})
+    let half=(bound+1)/2
+    let localDelay=half+(bound-half)*jitterPermille/1000
+    let delay=if localDelay<serverMinimumMs {serverMinimumMs} else {localDelay}
+    if !(nowMs+delay<deadlineMs) {noReconnect("deadline")} else {record{allowed:true,reason:"ready",delayMs:delay,nextMs:nowMs+delay}}
+  }}
+}
+
+export let botNamedOptions=o0
+export let botCooldownWindow=o1
+export let botEventReplayPlan=o2
+export let botIntentReview=o3
+export let botInteractionDeadline=o4
+export let botDeliveryReview=o5
+export let botRolePolicyDiff=o6
+export let botPermissionDecision=n0
+export let botModerationDecision=n1
+export let botTicketTransition=n2
+export let botDiscordSafeReply=n3
+export let botRetryClass=n4
+
+
+export fn botLeaseDecision(state:String,expiresAt:Int,now:Int,idempotent:Bool)->Record{allowed:Bool,reason:String} {
+ require(queueTime(expiresAt) && queueTime(now) && len(intersectList([state],["ready","leased","done","failed"]))==1,"invalid lease evidence")
+ let reason=if state=="ready"{"ready"}else{if state=="leased"{if now<expiresAt{"active-lease"}else{if idempotent{"expired-retry"}else{"manual-review"}}}else{"terminal"}}
+ record{allowed:reason=="ready" || reason=="expired-retry",reason:reason}
+}
+
+export fn botCircuitDecision(failures:Int,threshold:Int,blockedUntil:Int,now:Int)->Record{status:String,allowProbe:Bool,retryAfterMs:Int} {
+ require(!(failures<0) && failures<1000001 && 0<threshold && threshold<1001 && queueTime(blockedUntil) && queueTime(now),"invalid circuit evidence")
+ if now<blockedUntil{record{status:"open",allowProbe:false,retryAfterMs:blockedUntil-now}}else{if !(failures<threshold){record{status:"half-open",allowProbe:true,retryAfterMs:0}}else{record{status:"closed",allowProbe:true,retryAfterMs:0}}}
+}
+
+export fn discordQuickEmbed(title:String,description:String,color:Int,privateReply:Bool)->String {
+ require(trim(title)!="" && trim(description)!="" && textLength(title)<257 && textLength(description)<4097 && !(color<0) && color<16777216 && isPrintable(replaceText(title,"\n"," ")) && isPrintable(replaceText(description,"\n"," ")),"invalid quick embed")
+ jsonEncode(record{type:4,data:record{embeds:[record{title:title,description:description,color:color}],flags:if privateReply{64}else{0},allowed_mentions:record{parse:empty(String)}}})
+}
+# module opsbase.ebb private
+# Companion module for BotKit. All operations are local data plans.
+fn botID(s:String)->Bool {0<textLength(s) && textLength(s)<81 && isPrintable(s) && trim(s)==s && len(split(s," "))==1}
+fn queueTime(n:Int)->Bool {!(n<0) && n<253402300800000}
+fn localPatternMatches(value:String,pattern:String)->Bool {matchResult(regexFindAll(value,pattern,1),fn(xs:List[String])->Bool{len(xs)==1},fn(message:String)->Bool{false})}
+# Bounded offline bot operations. Hosts authenticate callers and persist decisions
+# atomically. No network, message delivery, role changes or token storage.
+type BotOptionRule=Record{name:String,kind:String,required:Bool}
+type BotOptionValue=Record{name:String,value:String}
+type BotCooldownEntry=Record{actor:String,command:String,at:Int}
+type BotSeenEvent=Record{id:String,seenAt:Int}
+type BotDelivery=Record{id:String,status:String}
+fn namedOptionOK(name:String)->Bool {localPatternMatches(name,"^[a-z][a-z0-9_-]{0,31}$")}
+fn namedKindOK(kind:String)->Bool {len(intersectList([kind],["int","bool","word","text"]))==1}
+fn namedValueOK(value:String,kind:String)->Bool {if kind=="int"{isSome(tryParseInt(value))}else{if kind=="bool"{value=="true" || value=="false"}else{if kind=="word"{botID(value)}else{trim(value)!="" && isPrintable(value) && textLength(value)<201}}}}
+export fn botNamedOptions(rules:List[BotOptionRule],values:List[BotOptionValue])->Record{valid:Bool,missing:List[String],unknown:List[String],duplicate:List[String],invalid:List[String]} {
+ require(len(rules)<33 && len(values)<65 && len(distinctBy(rules,fn(r:BotOptionRule)->String{r.name}))==len(rules) && all(rules,fn(r:BotOptionRule)->Bool{namedOptionOK(r.name) && namedKindOK(r.kind)}) && all(values,fn(v:BotOptionValue)->Bool{namedOptionOK(v.name) && textLength(v.value)<501}),"invalid named option schema")
+ let names=for r in rules{r.name};let actual=for v in values{v.name};let observed=countBy(actual,fn(s:String)->String{s});let types=dictFromPairs(names,for r in rules{r.kind})
+ let missing=diffList(for r in filter(rules,fn(r:BotOptionRule)->Bool{r.required}){r.name},actual);let unknown=diffList(uniqueList(actual),names);let duplicate=filter(uniqueList(actual),fn(s:String)->Bool{1<observed[s]})
+ let invalid=uniqueList(for v in filter(values,fn(v:BotOptionValue)->Bool{has(types,v.name) && !namedValueOK(v.value,types[v.name])}){v.name})
+ record{valid:len(missing)==0 && len(unknown)==0 && len(duplicate)==0 && len(invalid)==0,missing:missing,unknown:unknown,duplicate:duplicate,invalid:invalid}
+}
+export fn botCooldownWindow(history:List[BotCooldownEntry],actor:String,command:String,now:Int,windowMs:Int,limit:Int)->Record{allowed:Bool,used:Int,remaining:Int,retryAfterMs:Int} {
+ require(botID(actor) && botID(command) && queueTime(now) && 0<windowMs && windowMs<86400001 && 0<limit && limit<129 && len(history)<4097,"invalid cooldown policy")
+ require(all(history,fn(e:BotCooldownEntry)->Bool{botID(e.actor) && botID(e.command) && queueTime(e.at) && !(now<e.at)}),"invalid cooldown history")
+ let recent=filter(history,fn(e:BotCooldownEntry)->Bool{e.actor==actor && e.command==command && now-windowMs<e.at});let used=len(recent)
+ record{allowed:used<limit,used:used,remaining:if used<limit{limit-used}else{0},retryAfterMs:if used<limit{0}else{sortBy(recent,fn(e:BotCooldownEntry)->Int{e.at})[used-limit].at+windowMs-now}}
+}
+type ReplayDecision=Record{id:String,duplicate:Bool}
+export fn botEventReplayPlan(ids:List[String],history:List[BotSeenEvent],now:Int,ttlMs:Int)->Record{accepted:List[String],duplicate:List[String],retained:List[String]} {
+ require(len(ids)<513 && len(history)<4097 && all(ids,botID) && queueTime(now) && 0<ttlMs && ttlMs<86400001,"invalid replay policy")
+ require(all(history,fn(e:BotSeenEvent)->Bool{botID(e.id) && queueTime(e.seenAt) && !(now<e.seenAt)}) && len(distinctBy(history,fn(e:BotSeenEvent)->String{e.id}))==len(history),"invalid or duplicate replay history")
+ let retained=for e in filter(history,fn(e:BotSeenEvent)->Bool{now-ttlMs<e.seenAt}){e.id}
+ let seen=countBy(retained,fn(s:String)->String{s})
+ let first=distinctBy(for i in range(0,len(ids)){record{id:ids[i],at:i}},fn(e:Record{id:String,at:Int})->String{e.id})
+ let positions=dictFromPairs(for e in first{e.id},for e in first{e.at})
+ let decisions=for i in range(0,len(ids)){let id=ids[i];record{id:id,duplicate:has(seen,id) || positions[id]!=i}}
+ record{accepted:for e in filter(decisions,fn(e:ReplayDecision)->Bool{!e.duplicate}){e.id},duplicate:for e in filter(decisions,fn(e:ReplayDecision)->Bool{e.duplicate}){e.id},retained:retained}
+}
+export fn botIntentReview(required:List[String],enabled:List[String])->Record{ok:Bool,missing:List[String],extra:List[String]} {
+ require(len(required)<65 && len(enabled)<65 && all(required,botID) && all(enabled,botID) && len(uniqueList(required))==len(required) && len(uniqueList(enabled))==len(enabled),"invalid intent evidence")
+ let missing=diffList(required,enabled);let extra=diffList(enabled,required);record{ok:len(missing)==0 && len(extra)==0,missing:missing,extra:extra}
+}
+# Configurable interaction deadlines, not a platform-specific network scheduler.
+export fn botInteractionDeadline(receivedAt:Int,now:Int,ackMs:Int,ttlMs:Int,acknowledged:Bool)->Record{status:String,remainingMs:Int} {
+ require(queueTime(receivedAt) && queueTime(now) && !(now<receivedAt) && 0<ackMs && ackMs<ttlMs && ttlMs<86400001,"invalid interaction deadline")
+ let elapsed=now-receivedAt
+ if !(elapsed<ttlMs){record{status:"expired",remainingMs:0}}else{if acknowledged{record{status:"follow-up",remainingMs:ttlMs-elapsed}}else{if elapsed<ackMs{record{status:"acknowledge",remainingMs:ackMs-elapsed}}else{record{status:"ack-expired",remainingMs:0}}}}
+}
+export fn botDeliveryReview(receipts:List[BotDelivery])->Record{sent:Int,retryable:List[String],manualReview:List[String],failed:List[String]} {
+ require(len(receipts)<513 && len(distinctBy(receipts,fn(r:BotDelivery)->String{r.id}))==len(receipts) && all(receipts,fn(r:BotDelivery)->Bool{botID(r.id) && len(intersectList([r.status],["sent","retryable","uncertain","failed"]))==1}),"invalid or duplicate delivery receipt")
+ record{sent:countWhere(receipts,fn(r:BotDelivery)->Bool{r.status=="sent"}),retryable:for r in filter(receipts,fn(r:BotDelivery)->Bool{r.status=="retryable"}){r.id},manualReview:for r in filter(receipts,fn(r:BotDelivery)->Bool{r.status=="uncertain"}){r.id},failed:for r in filter(receipts,fn(r:BotDelivery)->Bool{r.status=="failed"}){r.id}}
+}
+export fn botRolePolicyDiff(previous:List[String],current:List[String])->Record{removed:List[String],added:List[String],unchanged:List[String]} {
+ require(len(previous)<129 && len(current)<129 && all(previous,botID) && all(current,botID) && len(uniqueList(previous))==len(previous) && len(uniqueList(current))==len(current),"invalid role policy")
+ record{removed:diffList(previous,current),added:diffList(current,previous),unchanged:intersectList(previous,current)}
+}
+# module control.ebb private
+# Companion module for BotKit. All operations are local data plans.
+fn botID(s:String)->Bool {0<textLength(s) && textLength(s)<81 && isPrintable(s) && trim(s)==s && len(split(s," "))==1}
+fn queueTime(n:Int)->Bool {!(n<0) && n<253402300800000}
+fn localPatternMatches(value:String,pattern:String)->Bool {matchResult(regexFindAll(value,pattern,1),fn(xs:List[String])->Bool{len(xs)==1},fn(message:String)->Bool{false})}
+fn uniqueBotIDs(xs:List[String])->Bool {len(xs)<65 && all(xs,botID) && len(uniqueList(xs))==len(xs)}
+fn botTextOK(s:String,cap:Int)->Bool {trim(s)!="" && !(cap<textLength(s)) && isPrintable(replaceText(s,"\n"," "))}
+
+export fn botPermissionDecision(required:List[String],granted:List[String],denied:List[String])->Record{allowed:Bool,missing:List[String],denied:List[String]} {
+ require(uniqueBotIDs(required) && uniqueBotIDs(granted) && uniqueBotIDs(denied),"invalid permissions")
+ let missing=diffList(required,granted);let blocked=intersectList(required,denied)
+ record{allowed:len(missing)==0 && len(blocked)==0,missing:missing,denied:blocked}
+}
+export fn botModerationDecision(action:String,actorRank:Int,targetRank:Int,authorized:Bool,protectedTarget:Bool)->Record{allowed:Bool,reason:String} {
+ require(len(intersectList([action],["warn","mute","unmute","kick","ban","unban"]))==1 && !(actorRank<0) && actorRank<10001 && !(targetRank<0) && targetRank<10001,"invalid moderation evidence")
+ let reason=if !authorized{"permission"}else{if protectedTarget{"protected-target"}else{if !(targetRank<actorRank){"hierarchy"}else{"allowed"}}}
+ record{allowed:reason=="allowed",reason:reason}
+}
+export fn botTicketTransition(state:String,action:String,staff:Bool,owner:Bool)->Record{allowed:Bool,state:String,reason:String} {
+ require(len(intersectList([state],["open","claimed","resolved","closed"]))==1 && len(intersectList([action],["claim","resolve","reopen","close"]))==1,"invalid ticket transition")
+ let eligible=if action=="claim"{staff && state=="open"}else{if action=="resolve"{staff && (state=="open" || state=="claimed")}else{if action=="reopen"{(staff || owner) && state=="resolved"}else{(staff || owner) && state=="resolved"}}}
+ let next=if action=="claim"{"claimed"}else{if action=="resolve"{"resolved"}else{if action=="reopen"{"open"}else{"closed"}}}
+ record{allowed:eligible,state:if eligible{next}else{state},reason:if eligible{"allowed"}else{"denied"}}
+}
+export fn botDiscordSafeReply(content:String,privateReply:Bool)->String {
+ require(botTextOK(content,2000),"invalid Discord content")
+ jsonEncode(record{type:4,data:record{content:content,flags:if privateReply{64}else{0},allowed_mentions:record{parse:empty(String)}}})
+}
+export fn botRetryClass(status:Int,idempotent:Bool)->String {
+ require(status==0 || (!(status<100) && status<600),"invalid HTTP status")
+ if 199<status && status<300{"http-success"}else{if status==0 || status==408 || status==429 || 499<status {if idempotent{"retryable"}else{"manual-review"}}else{if 399<status{"failed"}else{"manual-review"}}}
+}
+# module text.ebb private
+# Normalize display labels without transliterating or stripping accents.
+export fn cleanLabel(raw: String) -> String {
+  normalizeNFC(trim(raw))
+}
+
+export fn labelKey(raw: String) -> String {
+  normalizeNFC(foldCase(cleanLabel(raw)))
+}
+
+export fn uniqueLabels(labels: List[String]) -> List[String] {
+  let cleaned = for raw in labels { cleanLabel(raw) }
+  fn present(label: String) -> Bool { label != "" }
+  distinctBy(filter(cleaned, present), labelKey)
+}
+
+export fn parseLabels(text: String, separator: String) -> List[String] {
+  require(separator != "", "label separator cannot be empty")
+  uniqueLabels(split(text, separator))
+}
+
+export fn safeLabels(labels: List[String]) -> List[String] {
+  fn valid(label: String) -> Bool {
+    let clean = cleanLabel(label)
+    isPrintable(clean) && textLength(clean) < 129
+  }
+  require(all(labels, valid), "labels must be printable and at most 128 characters")
+  uniqueLabels(labels)
+}
+# module embed.ebb public
+# Discord rich embed builders; local payloads, never send or fetch URLs.
+type EmbedField=Record{name:String,value:String,inline:Bool}
+type EmbedSpec=Record{title:String,description:String,color:Int,fields:List[EmbedField],footer:String,author:String,url:String,image:String,thumbnail:String}
+fn textOK(s:String,cap:Int)->Bool {trim(s)!="" && !(cap<textLength(s)) && isPrintable(replaceText(s,"\n"," "))}
+fn optionalText(s:String,cap:Int)->Bool {s=="" || textOK(s,cap)}
+fn urlOK(s:String)->Bool {if s==""{true}else{if !startsWith(s,"https://") || !(8<textLength(s)) || 512<textLength(s) || !isPrintable(s) || len(split(s," "))!=1 || contains(s,"\\") || contains(s,"@"){false}else{let host=split(split(split(split(s,"https://")[1],"/")[0],"?")[0],"#")[0];host!="" && !startsWith(host,":") && !startsWith(host,".") && !contains(host,"%")}}}
+fn fieldOK(f:EmbedField)->Bool {textOK(f.name,256) && textOK(f.value,1024)}
+fn validEmbed(e:EmbedSpec)->Bool {
+ optionalText(e.title,256) && optionalText(e.description,4096) && !(e.color<0) && e.color<16777216 && len(e.fields)<26 && all(e.fields,fieldOK) && optionalText(e.footer,2048) && optionalText(e.author,256) && urlOK(e.url) && urlOK(e.image) && urlOK(e.thumbnail) && (e.title!="" || e.description!="" || 0<len(e.fields) || e.image!="" || e.thumbnail!="" || e.footer!="" || e.author!="")
+}
+fn embedChars(e:EmbedSpec)->Int {textLength(e.title)+textLength(e.description)+textLength(e.footer)+textLength(e.author)+sum(e.fields,fn(f:EmbedField)->Int{textLength(f.name)+textLength(f.value)})}
+fn fragment(k:String,v:String)->String {if v==""{""}else{jsonEncode(k)+":"+jsonEncode(v)}}
+fn rawFragment(k:String,v:String)->String {if v==""{""}else{jsonEncode(k)+":"+v}}
+fn nonempty(s:String)->Bool {s!=""}
+fn objectParts(xs:List[String])->String {"{"+join(filter(xs,nonempty),",")+"}"}
+fn embedObject(e:EmbedSpec)->String {
+ objectParts([fragment("title",e.title),fragment("description",e.description),rawFragment("color",jsonEncode(e.color)),rawFragment("fields",if len(e.fields)==0{""}else{jsonEncode(e.fields)}),rawFragment("footer",if e.footer==""{""}else{jsonEncode(record{text:e.footer})}),rawFragment("author",if e.author==""{""}else{jsonEncode(record{name:e.author})}),fragment("url",e.url),rawFragment("image",if e.image==""{""}else{jsonEncode(record{url:e.image})}),rawFragment("thumbnail",if e.thumbnail==""{""}else{jsonEncode(record{url:e.thumbnail})})])
+}
+export fn discordEmbedBasic(title:String,description:String,color:Int)->EmbedSpec {
+ let e=record{title:title,description:description,color:color,fields:empty(EmbedField),footer:"",author:"",url:"",image:"",thumbnail:""}
+ require(validEmbed(e),"invalid embed");e
+}
+export fn discordEmbedField(name:String,value:String,inline:Bool)->EmbedField {
+ let f=record{name:name,value:value,inline:inline}
+ require(fieldOK(f),"invalid embed field");f
+}
+export fn discordEmbedTheme(name:String)->Int {
+ let themes=dictFromPairs(["info","success","warning","danger","flame"],[3447003,3066993,15844367,15158332,15105570])
+ require(has(themes,name),"unknown embed theme");themes[name]
+}
+export fn discordEmbed(e:EmbedSpec)->String {
+ require(validEmbed(e) && embedChars(e)<6001,"invalid embed or size");embedObject(e)
+}
+export fn discordEmbedBudget(embeds:List[EmbedSpec])->Record{count:Int,characters:Int,remaining:Int,allowed:Bool} {
+ require(len(embeds)<11 && all(embeds,validEmbed),"invalid embed list")
+ let total=sum(embeds,embedChars);let urls=for e in filter(embeds,fn(e:EmbedSpec)->Bool{e.url!=""}){e.url}
+ record{count:len(embeds),characters:total,remaining:if total<6000{6000-total}else{0},allowed:total<6001 && len(uniqueList(urls))==len(urls)}
+}
+fn messageBody(content:String,embeds:List[EmbedSpec],flags:Option[Int])->String {
+ require(optionalText(content,2000) && (content!="" || 0<len(embeds)) && discordEmbedBudget(embeds).allowed,"invalid message or embed budget")
+ objectParts([fragment("content",content),rawFragment("embeds",if len(embeds)==0{""}else{"["+join(for e in embeds{embedObject(e)},",")+"]"}),rawFragment("flags",if isSome(flags){jsonEncode(unwrapOr(flags,0))}else{""}),rawFragment("allowed_mentions",jsonEncode(record{parse:empty(String)}))])
+}
+export fn discordEmbedMessage(content:String,embeds:List[EmbedSpec])->String {messageBody(content,embeds,none(Int))}
+export fn discordEmbedInteraction(content:String,embeds:List[EmbedSpec],privateReply:Bool)->String {
+ objectParts([rawFragment("type","4"),rawFragment("data",messageBody(content,embeds,some(if privateReply{64}else{0})))])
+}
+# module ui.ebb public
+# Discord legacy message rows and modern label-based modal payloads.
+fn textOK(s:String,cap:Int)->Bool {trim(s)!="" && !(cap<textLength(s)) && isPrintable(s)}
+fn customID(s:String)->Bool {textOK(s,100) && trim(s)==s}
+fn urlOK(s:String)->Bool {if !startsWith(s,"https://") || !(8<textLength(s)) || 512<textLength(s) || !isPrintable(s) || len(split(s," "))!=1 || contains(s,"\\") || contains(s,"@"){false}else{let host=split(split(split(split(s,"https://")[1],"/")[0],"?")[0],"#")[0];host!="" && !startsWith(host,":") && !startsWith(host,".") && !contains(host,"%")}}
+fn pair(k:String,v:String)->String {jsonEncode(k)+":"+v}
+fn optional(k:String,v:String)->String {if v==""{""}else{pair(k,jsonEncode(v))}}
+fn objectParts(xs:List[String])->String {"{"+join(filter(xs,fn(v:String)->Bool{v!=""}),",")+"}"}
+fn row(children:List[String])->String {objectParts([pair("type","1"),pair("components","["+join(children,",")+"]")])}
+type ButtonSpec=Record{id:String,label:String,style:Int,url:String,disabled:Bool}
+fn buttonOK(b:ButtonSpec)->Bool {textOK(b.label,80) && (if b.style==5{b.id=="" && urlOK(b.url)}else{0<b.style && b.style<5 && customID(b.id) && b.url==""})}
+export fn discordActionButton(id:String,label:String,style:Int,disabled:Bool)->ButtonSpec {
+ let b=record{id:id,label:label,style:style,url:"",disabled:disabled}
+ require(buttonOK(b) && style<5,"invalid action button");b
+}
+export fn discordLinkButton(label:String,url:String)->ButtonSpec {
+ let b=record{id:"",label:label,style:5,url:url,disabled:false};require(buttonOK(b),"invalid link button");b
+}
+export fn discordButtonRow(buttons:List[ButtonSpec])->String {
+ require(0<len(buttons) && len(buttons)<6 && all(buttons,buttonOK),"invalid button row")
+ let ids=for b in filter(buttons,fn(b:ButtonSpec)->Bool{b.style!=5}){b.id}
+ require(len(uniqueList(ids))==len(ids),"duplicate button")
+ row(for b in buttons{if b.style==5{jsonEncode(record{type:2,style:5,label:b.label,url:b.url,disabled:b.disabled})}else{jsonEncode(record{type:2,style:b.style,label:b.label,custom_id:b.id,disabled:b.disabled})}})
+}
+type MenuOption=Record{label:String,value:String,description:String,selected:Bool}
+fn optionOK(o:MenuOption)->Bool {textOK(o.label,100) && textOK(o.value,100) && (o.description=="" || textOK(o.description,100))}
+fn bounds(min:Int,max:Int,cap:Int)->Bool {!(min<0) && !(max<min) && 0<max && !(cap<max)}
+export fn discordStringSelect(id:String,placeholder:String,options:List[MenuOption],minimum:Int,maximum:Int,disabled:Bool)->String {
+ require(customID(id) && textOK(placeholder,150) && 0<len(options) && len(options)<26 && bounds(minimum,maximum,len(options)) && all(options,optionOK) && len(distinctBy(options,fn(o:MenuOption)->String{o.value}))==len(options) && !(maximum<countWhere(options,fn(o:MenuOption)->Bool{o.selected})),"invalid string select")
+ let opts=for o in options{objectParts([pair("label",jsonEncode(o.label)),pair("value",jsonEncode(o.value)),optional("description",o.description),pair("default",jsonEncode(o.selected))])}
+ row([objectParts([pair("type","3"),pair("custom_id",jsonEncode(id)),pair("placeholder",jsonEncode(placeholder)),pair("min_values",jsonEncode(minimum)),pair("max_values",jsonEncode(maximum)),pair("disabled",jsonEncode(disabled)),pair("options","["+join(opts,",")+"]")])])
+}
+export fn discordEntitySelect(kind:String,id:String,placeholder:String,minimum:Int,maximum:Int)->String {
+ let types=dictFromPairs(["user","role","mentionable","channel"],[5,6,7,8])
+ require(has(types,kind) && customID(id) && textOK(placeholder,150) && bounds(minimum,maximum,25),"invalid entity select")
+ row([jsonEncode(record{type:types[kind],custom_id:id,placeholder:placeholder,min_values:minimum,max_values:maximum})])
+}
+export fn discordPoll(question:String,answers:List[String],durationHours:Int,multi:Bool)->String {
+ require(textOK(question,300) && 1<len(answers) && len(answers)<11 && all(answers,fn(a:String)->Bool{textOK(a,55) && trim(a)==a}) && len(uniqueList(answers))==len(answers) && 0<durationHours && durationHours<169,"invalid poll")
+ jsonEncode(record{poll:record{question:record{text:question},answers:for a in answers{record{poll_media:record{text:a}}},duration:durationHours,allow_multiselect:multi,layout_type:1}})
+}
+fn commandName(s:String)->Bool {0<textLength(s) && textLength(s)<33 && matchResult(regexFindAll(s,"^[a-z0-9_-]+$",1),fn(xs:List[String])->Bool{len(xs)==1},fn(e:String)->Bool{false})}
+type SlashOption=Record{name:String,description:String,kind:String,required:Bool}
+export fn discordSlashCommand(name:String,description:String,options:List[SlashOption])->String {
+ let types=dictFromPairs(["string","integer","boolean","user","channel","role","mentionable","number","attachment"],[3,4,5,6,7,8,9,10,11])
+ require(commandName(name) && textOK(description,100) && len(options)<26 && all(options,fn(o:SlashOption)->Bool{commandName(o.name) && textOK(o.description,100) && has(types,o.kind)}) && len(distinctBy(options,fn(o:SlashOption)->String{o.name}))==len(options),"invalid slash command")
+ let requiredCount=countWhere(options,fn(o:SlashOption)->Bool{o.required})
+ require(all(range(0,len(options)),fn(i:Int)->Bool{options[i].required==(i<requiredCount)}),"required options must precede optional options")
+ jsonEncode(record{name:name,description:description,type:1,options:for o in options{record{name:o.name,description:o.description,type:types[o.kind],required:o.required}}})
+}
+type ModalField=Record{id:String,label:String,style:Int,minLength:Int,maxLength:Int,required:Bool}
+export fn discordModalV2(id:String,title:String,fields:List[ModalField])->String {
+ require(customID(id) && textOK(title,45) && 0<len(fields) && len(fields)<6 && all(fields,fn(f:ModalField)->Bool{customID(f.id) && textOK(f.label,45) && (f.style==1 || f.style==2) && bounds(f.minLength,f.maxLength,4000)}) && len(distinctBy(fields,fn(f:ModalField)->String{f.id}))==len(fields),"invalid modal")
+ jsonEncode(record{type:9,data:record{custom_id:id,title:title,components:for f in fields{record{type:18,label:f.label,component:record{type:4,custom_id:f.id,style:f.style,min_length:f.minLength,max_length:f.maxLength,required:f.required}}}}})
+}
+export fn discordComponentSelection(allowed:List[String],selected:List[String],minimum:Int,maximum:Int)->Bool {
+ require(len(allowed)<26 && len(selected)<26 && bounds(minimum,maximum,len(allowed)) && len(uniqueList(allowed))==len(allowed) && all(allowed,fn(s:String)->Bool{textOK(s,100)}),"invalid selection policy")
+ len(uniqueList(selected))==len(selected) && !(len(selected)<minimum) && !(maximum<len(selected)) && len(diffList(selected,allowed))==0
+}
+# module economy.ebb public
+# Fictional community points and virtual inventories. All changes are plans.
+fn validAmount(n:Int)->Bool {!(n<0) && n<1000000000001}
+fn validID(s:String)->Bool { trim(s)==s && s!="" && textLength(s)<81 && isPrintable(s) && len(split(s," "))==1}
+fn validTime(n:Int)->Bool {!(n<0) && n<253402300800000}
+export fn botBalanceChange(balance:Int,delta:Int,cap:Int)->Record{allowed:Bool,balance:Int,reason:String} {
+ require(validAmount(cap) && validAmount(balance) && !(cap<balance) && -1000000000001<delta && delta<1000000000001,"invalid balance policy")
+ let next=balance+delta;let reason=if next<0{"insufficient"}else{if cap<next{"capacity"}else{"allowed"}}
+ record{allowed:reason=="allowed",balance:if reason=="allowed"{next}else{balance},reason:reason}
+}
+export fn botTransfer(fromBalance:Int,toBalance:Int,amount:Int,cap:Int)->Record{allowed:Bool,fromBalance:Int,toBalance:Int,reason:String} {
+ require(0<amount && validAmount(amount),"invalid transfer amount")
+ let debit=botBalanceChange(fromBalance,0-amount,cap);let credit=botBalanceChange(toBalance,amount,cap)
+ let permitted=debit.allowed && credit.allowed
+ record{allowed:permitted,fromBalance:if permitted{debit.balance}else{fromBalance},toBalance:if permitted{credit.balance}else{toBalance},reason:if !debit.allowed{debit.reason}else{credit.reason}}
+}
+export fn botPurchase(balance:Int,unitPrice:Int,quantity:Int,stock:Int,cap:Int)->Record{allowed:Bool,balance:Int,stock:Int,cost:Int,reason:String} {
+ require(validAmount(unitPrice) && unitPrice<1000000001 && 0<quantity && quantity<10001 && !(stock<0) && stock<1000001 && validAmount(cap) && validAmount(balance) && !(cap<balance),"invalid purchase")
+ let cost=unitPrice*quantity;let reason=if stock<quantity{"stock"}else{if balance<cost{"insufficient"}else{"allowed"}}
+ record{allowed:reason=="allowed",balance:if reason=="allowed"{balance-cost}else{balance},stock:if reason=="allowed"{stock-quantity}else{stock},cost:cost,reason:reason}
+}
+export fn botDailyClaim(now:Int,last:Int,streak:Int,period:Int,grace:Int,reward:Int)->Record{allowed:Bool,streak:Int,reward:Int,nextAt:Int} {
+ require(validTime(now) && validTime(last) && !(now<last) && !(streak<0) && streak<1000000 && 0<period && period<604800001 && !(grace<0) && grace<604800001 && validAmount(reward),"invalid daily policy")
+ let elapsed=now-last;let allowed=streak==0 || !(elapsed<period)
+ let next=if allowed{now+period}else{last+period}
+ require(validTime(next),"daily clock out of range")
+ record{allowed:allowed,streak:if !allowed{streak}else{if streak==0 || period+grace<elapsed{1}else{streak+1}},reward:if allowed{reward}else{0},nextAt:next}
+}
+export fn botXpGrant(current:Int,award:Int,step:Int,cap:Int)->Record{xp:Int,oldLevel:Int,level:Int,gainedLevels:Int,remaining:Int} {
+ require(validAmount(current) && validAmount(award) && validAmount(cap) && !(cap<current) && 0<step && step<1000000001,"invalid xp policy")
+ let next=if cap<current+award{cap}else{current+award};let old=current/step;let level=next/step
+ record{xp:next,oldLevel:old,level:level,gainedLevels:level-old,remaining:if next==cap{0}else{step-floorMod(next,step)}}
+}
+type RankEntry=Record{id:String,score:Int}
+export fn botRankLeaderboard(entries:List[RankEntry],limit:Int)->List[Record{id:String,score:Int,rank:Int}] {
+ require(len(entries)<65 && 0<limit && limit<65 && all(entries,fn(e:RankEntry)->Bool{validID(e.id) && validAmount(e.score)}) && len(distinctBy(entries,fn(e:RankEntry)->String{e.id}))==len(entries),"invalid leaderboard")
+ let ranked=sortBy(entries,fn(e:RankEntry)->Int{0-e.score});let top=slice(ranked,0,if len(ranked)<limit{len(ranked)}else{limit})
+ let first=distinctBy(for i in range(0,len(ranked)){record{score:ranked[i].score,rank:i+1}},fn(r:Record{score:Int,rank:Int})->String{toText(r.score)})
+ let ranks=dictFromPairs(for r in first{toText(r.score)},for r in first{r.rank})
+ for e in top{record{id:e.id,score:e.score,rank:ranks[toText(e.score)]}}
+}
+export fn botRewardClaim(claimed:Bool,eligible:Bool,reward:Int,balance:Int,cap:Int)->Record{allowed:Bool,balance:Int,reason:String} {
+ require(validAmount(reward),"invalid reward")
+ let change=botBalanceChange(balance,reward,cap)
+ let reason=if claimed{"already-claimed"}else{if !eligible{"not-eligible"}else{change.reason}}
+ record{allowed:reason=="allowed",balance:if reason=="allowed"{change.balance}else{balance},reason:reason}
+}
+type ShopItem=Record{id:String,unitPrice:Int,quantity:Int}
+export fn botShopQuote(items:List[ShopItem])->Record{items:Int,total:Int} {
+ require(0<len(items) && len(items)<65 && all(items,fn(i:ShopItem)->Bool{validID(i.id) && validAmount(i.unitPrice) && i.unitPrice<1000000001 && 0<i.quantity && i.quantity<10001}) && len(distinctBy(items,fn(i:ShopItem)->String{i.id}))==len(items),"invalid quote")
+ record{items:sum(items,fn(i:ShopItem)->Int{i.quantity}),total:sum(items,fn(i:ShopItem)->Int{i.unitPrice*i.quantity})}
+}
+export fn botReputationDecision(actor:String,target:String,now:Int,last:Int,cooldown:Int,eligible:Bool)->Record{allowed:Bool,reason:String,nextAt:Int} {
+ require(validID(actor) && validID(target) && validTime(now) && validTime(last) && !(now<last) && 0<cooldown && cooldown<604800001 && validTime(now+cooldown),"invalid reputation policy")
+ let reason=if actor==target{"self-vote"}else{if !eligible{"ineligible"}else{if now-last<cooldown{"cooldown"}else{"allowed"}}}
+ record{allowed:reason=="allowed",reason:reason,nextAt:if reason=="allowed"{now+cooldown}else{last+cooldown}}
+}
+# module community.ebb public
+# Community systems are immutable decisions. The host owns authentication/state.
+fn validID(s:String)->Bool {trim(s)==s && s!="" && textLength(s)<81 && isPrintable(s) && len(split(s," "))==1}
+fn IDs(xs:List[String])->Bool {len(xs)<65 && all(xs,validID) && len(uniqueList(xs))==len(xs)}
+fn queueTime(n:Int)->Bool {!(n<0) && n<253402300800000}
+export fn botJoinRolePlan(ageDays:Int,minDays:Int,verified:Bool,desired:List[String],current:List[String],allowedRoles:List[String])->Record{allowed:Bool,add:List[String],reason:String} {
+ require(!(ageDays<0) && ageDays<100001 && !(minDays<0) && minDays<100001 && IDs(desired) && IDs(current) && IDs(allowedRoles),"invalid join role policy")
+ let reason=if ageDays<minDays{"account-age"}else{if !verified{"not-verified"}else{if 0<len(diffList(desired,allowedRoles)){"not-allowed"}else{"allowed"}}}
+ record{allowed:reason=="allowed",add:if reason=="allowed"{diffList(desired,current)}else{empty(String)},reason:reason}
+}
+export fn botAppealDecision(state:String,action:String,authorized:Bool)->Record{allowed:Bool,state:String} {
+ require(len(intersectList([state],["pending","approved","rejected","withdrawn"]))==1 && len(intersectList([action],["approve","reject"]))==1,"invalid appeal state")
+ let allowed=state=="pending" && authorized
+ record{allowed:allowed,state:if allowed{if action=="approve"{"approved"}else{"rejected"}}else{state}}
+}
+type StaffLoad=Record{id:String,open:Int,capacity:Int,available:Bool}
+export fn botTicketAssignment(staff:List[StaffLoad])->Option[String] {
+ require(len(staff)<65 && all(staff,fn(s:StaffLoad)->Bool{validID(s.id) && !(s.open<0) && 0<s.capacity && s.capacity<10001 && !(s.capacity<s.open)}) && len(distinctBy(staff,fn(s:StaffLoad)->String{s.id}))==len(staff),"invalid staff capacity")
+ let candidates=filter(staff,fn(s:StaffLoad)->Bool{s.available && s.open<s.capacity})
+ if len(candidates)==0{none(String)}else{some(unwrapOr(minBy(candidates,fn(s:StaffLoad)->Int{s.open}),candidates[0]).id)}
+}
+export fn botTicketSLA(created:Int,now:Int,firstReply:Option[Int],sla:Int)->Record{status:String,elapsedMs:Int,remainingMs:Int} {
+ require(queueTime(created) && queueTime(now) && !(now<created) && 0<sla && sla<604800001,"invalid SLA")
+ let reply=unwrapOr(firstReply,now);require(!(reply<created) && !(now<reply),"invalid reply timestamp")
+ let elapsed=reply-created;let status=if isSome(firstReply){if sla<elapsed{"answered-late"}else{"answered-on-time"}}else{if !(elapsed<sla){"overdue"}else{"pending"}}
+ record{status:status,elapsedMs:elapsed,remainingMs:if !isSome(firstReply) && elapsed<sla{sla-elapsed}else{0}}
+}
+type Vote=Record{voter:String,choice:String}
+export fn botPollTally(choices:List[String],votes:List[Vote])->Record{votes:Int,counts:List[Record{choice:String,votes:Int}],leaders:List[String]} {
+ require(1<len(choices) && len(choices)<11 && IDs(choices) && len(votes)<129 && all(votes,fn(v:Vote)->Bool{validID(v.voter) && len(intersectList([v.choice],choices))==1}) && len(distinctBy(votes,fn(v:Vote)->String{v.voter}))==len(votes),"invalid or duplicate vote")
+ let counts=countBy(votes,fn(v:Vote)->String{v.choice});let tally=for c in choices{record{choice:c,votes:unwrapOr(lookup(counts,c),0)}}
+ let best=unwrapOr(maxBy(tally,fn(t:Record{choice:String,votes:Int})->Int{t.votes}),tally[0]).votes
+ record{votes:len(votes),counts:tally,leaders:if best==0{empty(String)}else{for t in filter(tally,fn(t:Record{choice:String,votes:Int})->Bool{t.votes==best}){t.choice}}}
+}
+type GiveawayEntry=Record{id:String,eligible:Bool}
+export fn botGiveawayEligibility(entries:List[GiveawayEntry])->Record{eligible:List[String],ineligible:Int} {
+ require(len(entries)<65 && all(entries,fn(e:GiveawayEntry)->Bool{validID(e.id)}) && len(distinctBy(entries,fn(e:GiveawayEntry)->String{e.id}))==len(entries),"invalid giveaway entries")
+ let eligible=for e in filter(entries,fn(e:GiveawayEntry)->Bool{e.eligible}){e.id}
+ record{eligible:eligible,ineligible:len(entries)-len(eligible)}
+}
+export fn botGiveawayDraw(eligible:List[String],indices:List[Int])->List[String] {
+ require(IDs(eligible) && 0<len(indices) && len(indices)<11 && len(uniqueList(indices))==len(indices) && all(indices,fn(i:Int)->Bool{!(i<0) && i<len(eligible)}),"invalid draw indices")
+ for i in indices{eligible[i]}
+}
+export fn botSuggestionDecision(yes:Int,no:Int,minimum:Int,approvalBps:Int)->Record{status:String,approvalBps:Int} {
+ require(!(yes<0) && yes<1000001 && !(no<0) && no<1000001 && 0<minimum && minimum<1000001 && 0<approvalBps && approvalBps<10001,"invalid suggestion policy")
+ let total=yes+no;let rate=if total==0{0}else{yes*10000/total}
+ record{status:if total<minimum{"insufficient-votes"}else{if rate<approvalBps{"rejected"}else{"approved"}},approvalBps:rate}
+}
+type WarningThreshold=Record{points:Int,action:String}
+export fn botWarningAction(points:Int,thresholds:List[WarningThreshold])->String {
+ require(!(points<0) && points<1000001 && len(thresholds)<17 && all(thresholds,fn(t:WarningThreshold)->Bool{0<t.points && t.points<1000001 && len(intersectList([t.action],["warn","mute","kick","ban"]))==1}) && all(range(0,len(thresholds)),fn(i:Int)->Bool{i==0 || thresholds[i-1].points<thresholds[i].points}),"invalid warning thresholds")
+ let applicable=filter(thresholds,fn(t:WarningThreshold)->Bool{!(points<t.points)})
+ if len(applicable)==0{"none"}else{applicable[len(applicable)-1].action}
+}
+export fn botReminderPlan(due:Int,now:Int,delivered:Bool,cancelled:Bool)->Record{status:String,delayMs:Int} {
+ require(queueTime(due) && queueTime(now),"invalid reminder clock")
+ record{status:if cancelled{"cancelled"}else{if delivered{"delivered"}else{if now<due{"scheduled"}else{"due"}}},delayMs:if !cancelled && !delivered && now<due{due-now}else{0}}
+}
+export fn botRoleMenuPlan(selected:List[String],allowedRoles:List[String],current:List[String],maxRoles:Int)->Record{allowed:Bool,add:List[String],remove:List[String]} {
+ require(IDs(selected) && IDs(allowedRoles) && IDs(current) && 0<maxRoles && maxRoles<26,"invalid role selection")
+ let allowed=!(maxRoles<len(selected)) && len(diffList(selected,allowedRoles))==0
+ record{allowed:allowed,add:if allowed{diffList(selected,current)}else{empty(String)},remove:if allowed{diffList(intersectList(current,allowedRoles),selected)}else{empty(String)}}
+}
+
+
+# Community preference poll; no provider dispatch or voter identity disclosure.
+type RankedPollBallot=Record{id:String,ranking:List[String]}
+type RankedPollOptions=Record{minimumBallots:Int,tieBreak:String}
+type RankedPollCount=Record{option:String,votes:Int}
+type RankedPollRound=Record{active:Int,continuing:Int,exhausted:Int,counts:List[RankedPollCount],eliminated:Option[String],lowestOptions:List[String],winner:Option[String]}
+type RankedPollReport=Record{status:String,ballots:Int,submitted:Int,winner:Option[String],rounds:List[RankedPollRound]}
+export fn botRankedPollPlan(choices:List[String],ballots:List[RankedPollBallot],policy:RankedPollOptions)->RankedPollReport {
+ rankedPollPlan(choices,ballots,policy)
+}
+export fn botRankedPollSummary(choices:List[String],ballots:List[RankedPollBallot],policy:RankedPollOptions)->Record{status:String,ballots:Int,submitted:Int,winner:Option[String],rounds:Int} {
+ let r=botRankedPollPlan(choices,ballots,policy)
+ record{status:r.status,ballots:r.ballots,submitted:r.submitted,winner:r.winner,rounds:len(r.rounds)}
+}
+
+# module discordadvanced.ebb public
+# Advanced Discord payload builders. They never send requests or fetch URLs.
+fn textOK(s:String,cap:Int)->Bool {trim(s)!="" && !(cap<textLength(s)) && isPrintable(replaceText(s,"\n"," "))}
+fn snowflake(s:String)->Bool {0<textLength(s) && textLength(s)<21 && !startsWith(s,"0") && matchResult(regexFindAll(s,"^[0-9]+$",1),fn(xs:List[String])->Bool{len(xs)==1},fn(e:String)->Bool{false})}
+fn ids(xs:List[String])->Bool {len(xs)<101 && all(xs,snowflake) && len(uniqueList(xs))==len(xs)}
+fn clock(t:Int)->Bool {!(t<0) && t<253402300800}
+fn safeUrl(s:String)->Bool {
+ if !startsWith(s,"https://") || !(8<textLength(s)) || 512<textLength(s) || !isPrintable(s) || len(split(s," "))!=1 || contains(s,"\\") || contains(s,"@"){false}else{
+  let authority=split(split(split(split(s,"https://")[1],"/")[0],"?")[0],"#")[0]
+  authority!="" && !startsWith(authority,":") && !startsWith(authority,".") && !contains(authority,"%")
+ }
+}
+export fn discordTimestampMarkup(seconds:Int,style:String)->String {
+ require(clock(seconds) && len(intersectList([style],["t","T","d","D","f","F","R"]))==1,"invalid Discord timestamp")
+ "<t:"+toText(seconds)+":"+style+">"
+}
+export fn discordAllowedMentions(users:List[String],roles:List[String],replied:Bool)->Record{parse:List[String],users:List[String],roles:List[String],replied_user:Bool} {
+ require(ids(users) && ids(roles),"invalid mention allowlist")
+ record{parse:empty(String),users:users,roles:roles,replied_user:replied}
+}
+export fn discordReplyReference(content:String,messageId:String,channelId:String,guildId:String,notify:Bool)->String {
+ require(textOK(content,2000) && snowflake(messageId) && snowflake(channelId) && snowflake(guildId),"invalid reply reference")
+ jsonEncode(record{content:content,message_reference:record{type:0,message_id:messageId,channel_id:channelId,guild_id:guildId,fail_if_not_exists:true},allowed_mentions:record{parse:empty(String),replied_user:notify}})
+}
+export fn discordNonceMessage(content:String,nonce:String)->String {
+ require(textOK(content,2000) && textOK(nonce,25) && trim(nonce)==nonce && isPrintable(nonce),"invalid message nonce")
+ jsonEncode(record{content:content,nonce:nonce,enforce_nonce:true,allowed_mentions:record{parse:empty(String)}})
+}
+export fn discordEditText(content:String)->String {
+ require(textOK(content,2000),"invalid message edit")
+ jsonEncode(record{content:content,allowed_mentions:record{parse:empty(String)}})
+}
+export fn discordFollowupText(content:String,privateReply:Bool)->String {
+ require(textOK(content,2000),"invalid followup")
+ jsonEncode(record{content:content,flags:if privateReply{64}else{0},allowed_mentions:record{parse:empty(String)}})
+}
+type RichField=Record{name:String,value:String,inline:Bool}
+type RichEmbed=Record{title:String,description:String,color:Int,fields:List[RichField],authorName:String,authorIcon:String,footerText:String,footerIcon:String,timestamp:Option[Int],url:String,image:String,thumbnail:String}
+fn optionalText(s:String,cap:Int)->Bool {s=="" || textOK(s,cap)}
+fn optionalUrl(s:String)->Bool {s=="" || safeUrl(s)}
+fn richChars(e:RichEmbed)->Int {textLength(e.title)+textLength(e.description)+textLength(e.authorName)+textLength(e.footerText)+sum(e.fields,fn(f:RichField)->Int{textLength(f.name)+textLength(f.value)})}
+fn richOK(e:RichEmbed)->Bool {
+ optionalText(e.title,256) && optionalText(e.description,4096) && !(e.color<0) && e.color<16777216 && len(e.fields)<26 && all(e.fields,fn(f:RichField)->Bool{textOK(f.name,256) && textOK(f.value,1024)}) && optionalText(e.authorName,256) && optionalText(e.footerText,2048) && optionalUrl(e.authorIcon) && optionalUrl(e.footerIcon) && (e.authorIcon=="" || e.authorName!="") && (e.footerIcon=="" || e.footerText!="") && optionalUrl(e.url) && optionalUrl(e.image) && optionalUrl(e.thumbnail) && (!isSome(e.timestamp) || clock(unwrapOr(e.timestamp,0))) && (e.title!="" || e.description!="" || 0<len(e.fields) || e.authorName!="" || e.footerText!="" || e.image!="" || e.thumbnail!="") && richChars(e)<6001
+}
+fn pair(k:String,v:String)->String {jsonEncode(k)+":"+v}
+fn textPart(k:String,v:String)->String {if v==""{""}else{pair(k,jsonEncode(v))}}
+fn rawPart(k:String,v:String)->String {if v==""{""}else{pair(k,v)}}
+fn objectParts(xs:List[String])->String {"{"+join(filter(xs,fn(v:String)->Bool{v!=""}),",")+"}"}
+fn urlPart(k:String,v:String)->String {if v==""{""}else{pair(k,jsonEncode(record{url:v}))}}
+fn richObject(e:RichEmbed)->String {
+ objectParts([textPart("title",e.title),textPart("description",e.description),pair("color",jsonEncode(e.color)),rawPart("fields",if len(e.fields)==0{""}else{jsonEncode(e.fields)}),rawPart("author",if e.authorName==""{""}else{objectParts([pair("name",jsonEncode(e.authorName)),textPart("icon_url",e.authorIcon)])}),rawPart("footer",if e.footerText==""{""}else{objectParts([pair("text",jsonEncode(e.footerText)),textPart("icon_url",e.footerIcon)])}),textPart("timestamp",if isSome(e.timestamp){formatInstant(unwrapOr(e.timestamp,0))}else{""}),textPart("url",e.url),urlPart("image",e.image),urlPart("thumbnail",e.thumbnail)])
+}
+export fn discordRichEmbed(e:RichEmbed)->String {require(richOK(e),"invalid rich embed");richObject(e)}
+export fn discordRichEmbedMessage(content:String,embeds:List[RichEmbed])->String {
+ require(optionalText(content,2000) && 0<len(embeds) && len(embeds)<11 && all(embeds,richOK) && sum(embeds,richChars)<6001,"invalid rich message or embed budget")
+ let urls=for e in filter(embeds,fn(e:RichEmbed)->Bool{e.url!=""}){e.url}
+ require(len(uniqueList(urls))==len(urls),"duplicate embed URL")
+ objectParts([textPart("content",content),pair("embeds","["+join(for e in embeds{richObject(e)},",")+"]"),pair("allowed_mentions",jsonEncode(record{parse:empty(String)}))])
+}
+fn v2Body(texts:List[String],color:Int,separate:Bool,flags:Int)->String {
+ require(0<len(texts) && len(texts)<11 && all(texts,fn(t:String)->Bool{textOK(t,4000)}) && sum(texts,fn(t:String)->Int{textLength(t)})<4001 && !(color<0) && color<16777216,"invalid V2 text container")
+ let children=for i in range(0,len(texts)){let t=jsonEncode(record{type:10,content:texts[i]});if separate && 0<i{jsonEncode(record{type:14,divider:true,spacing:1})+","+t}else{t}}
+ let container=objectParts([pair("type","17"),pair("accent_color",jsonEncode(color)),pair("components","["+join(children,",")+"]")])
+ objectParts([pair("flags",jsonEncode(flags)),pair("components","["+container+"]"),pair("allowed_mentions",jsonEncode(record{parse:empty(String)}))])
+}
+export fn discordV2Message(texts:List[String],color:Int,separate:Bool)->String {v2Body(texts,color,separate,32768)}
+export fn discordV2Interaction(texts:List[String],color:Int,separate:Bool,privateReply:Bool)->String {
+ objectParts([pair("type","4"),pair("data",v2Body(texts,color,separate,if privateReply{32832}else{32768}))])
+}
+type SlashChoice=Record{name:String,value:String}
+fn slashName(s:String)->Bool {0<textLength(s) && textLength(s)<33 && matchResult(regexFindAll(s,"^[a-z0-9_-]+$",1),fn(xs:List[String])->Bool{len(xs)==1},fn(e:String)->Bool{false})}
+export fn discordSlashStringChoices(name:String,description:String,choices:List[SlashChoice],required:Bool)->String {
+ require(slashName(name) && textOK(description,100) && 0<len(choices) && len(choices)<26 && all(choices,fn(c:SlashChoice)->Bool{textOK(c.name,100) && textOK(c.value,100)}) && len(distinctBy(choices,fn(c:SlashChoice)->String{c.value}))==len(choices),"invalid slash choices")
+ jsonEncode(record{type:3,name:name,description:description,required:required,choices:choices})
+}
+export fn discordChannelSelectTypes(id:String,placeholder:String,types:List[Int],minimum:Int,maximum:Int)->String {
+ let valid=[0,2,4,5,10,11,12,13,15,16]
+ require(textOK(id,100) && trim(id)==id && textOK(placeholder,150) && 0<len(types) && len(types)<11 && len(uniqueList(types))==len(types) && len(diffList(types,valid))==0 && !(minimum<0) && !(maximum<minimum) && 0<maximum && maximum<26,"invalid channel select")
+ jsonEncode(record{type:1,components:[record{type:8,custom_id:id,placeholder:placeholder,channel_types:types,min_values:minimum,max_values:maximum}]})
+}
+export fn discordMessagePagination(total:Int,page:Int,size:Int)->Record{page:Int,pages:Int,offset:Int,count:Int,previous:Option[Int],next:Option[Int]} {
+ require(!(total<0) && total<1000001 && 0<size && size<101 && 0<page,"invalid pagination")
+ let pages=if total==0{1}else{(total+size-1)/size};require(!(pages<page),"page out of range")
+ let offset=(page-1)*size
+ record{page:page,pages:pages,offset:offset,count:if total-offset<size{total-offset}else{size},previous:if 1<page{some(page-1)}else{none(Int)},next:if page<pages{some(page+1)}else{none(Int)}}
+}
+# module admin.ebb public
+# Guild administration plans. Never grant roles, delete messages or sanction directly.
+fn validID(s:String)->Bool {trim(s)==s && s!="" && textLength(s)<81 && isPrintable(s) && len(split(s," "))==1}
+fn uniqueIDs(xs:List[String])->Bool {len(xs)<65 && all(xs,validID) && len(uniqueList(xs))==len(xs)}
+fn clock(n:Int)->Bool {!(n<0) && n<253402300800000}
+fn rankOK(n:Int)->Bool {!(n<0) && n<10001}
+export fn botRoleHierarchyDecision(actorRank:Int,botRank:Int,targetRank:Int,desiredRank:Int,authorized:Bool,managed:Bool)->Record{allowed:Bool,reason:String} {
+ require(rankOK(actorRank) && rankOK(botRank) && rankOK(targetRank) && rankOK(desiredRank),"invalid role hierarchy")
+ let reason=if !authorized{"permission"}else{if managed{"managed-role"}else{if !(targetRank<actorRank) || !(targetRank<botRank) || !(desiredRank<actorRank) || !(desiredRank<botRank){"hierarchy"}else{"allowed"}}}
+ record{allowed:reason=="allowed",reason:reason}
+}
+export fn botManagedRoleDiff(current:List[String],desired:List[String],managed:List[String])->Record{allowed:Bool,add:List[String],remove:List[String],preserve:List[String]} {
+ require(uniqueIDs(current) && uniqueIDs(desired) && uniqueIDs(managed),"invalid role evidence")
+ let allowed=len(diffList(desired,managed))==0
+ record{allowed:allowed,add:if allowed{diffList(desired,current)}else{empty(String)},remove:if allowed{diffList(intersectList(current,managed),desired)}else{empty(String)},preserve:if allowed{diffList(current,managed)}else{current}}
+}
+export fn botChannelPermissionReview(required:List[String],granted:List[String],denied:List[String],privateChannel:Bool)->Record{allowed:Bool,missing:List[String],denied:List[String],extra:List[String],privateChannel:Bool} {
+ require(uniqueIDs(required) && uniqueIDs(granted) && uniqueIDs(denied),"invalid channel permissions")
+ let missing=diffList(required,granted);let blocked=intersectList(required,denied)
+ record{allowed:len(missing)==0 && len(blocked)==0,missing:missing,denied:blocked,extra:diffList(granted,required),privateChannel:privateChannel}
+}
+export fn botVerificationDecision(verified:Bool,pending:Bool,expired:Bool,attempts:Int,maximum:Int,ageDays:Int,minDays:Int)->Record{allowed:Bool,status:String} {
+ require(!(attempts<0) && attempts<101 && 0<maximum && maximum<101 && !(ageDays<0) && ageDays<100001 && !(minDays<0) && minDays<100001,"invalid verification state")
+ let status=if verified{"verified"}else{if ageDays<minDays{"account-age"}else{if !(attempts<maximum){"locked"}else{if pending && expired{"expired"}else{if pending{"challenge"}else{"start"}}}}}
+ record{allowed:status=="challenge" || status=="start",status:status}
+}
+export fn botSlowmodeDecision(last:Option[Int],now:Int,cooldown:Int,bypass:Bool)->Record{allowed:Bool,remainingMs:Int} {
+ let prior=unwrapOr(last,now);require(clock(prior) && clock(now) && !(now<prior) && !(cooldown<0) && cooldown<21600001,"invalid slowmode clock")
+ let remaining=if bypass || !isSome(last) || !(now-prior<cooldown){0}else{cooldown-(now-prior)}
+ record{allowed:remaining==0,remainingMs:remaining}
+}
+type InviteUse=Record{code:String,uses:Int}
+fn invitesOK(xs:List[InviteUse])->Bool {len(xs)<65 && all(xs,fn(i:InviteUse)->Bool{validID(i.code) && !(i.uses<0) && i.uses<1000001}) && len(distinctBy(xs,fn(i:InviteUse)->String{i.code}))==len(xs)}
+export fn botInviteAttribution(before:List[InviteUse],after:List[InviteUse])->Record{status:String,code:Option[String],delta:Int} {
+ require(invitesOK(before) && invitesOK(after),"invalid invite snapshots")
+ let prior=dictFromPairs(for x in before{x.code},for x in before{x.uses})
+ let next=dictFromPairs(for x in after{x.code},for x in after{x.uses})
+ let comparable=len(before)==len(after) && len(diffList(keys(prior),keys(next)))==0 && all(after,fn(x:InviteUse)->Bool{has(prior,x.code) && !(x.uses<prior[x.code])})
+ let changes=for x in filter(after,fn(x:InviteUse)->Bool{unwrapOr(lookup(prior,x.code),x.uses)<x.uses}){record{code:x.code,delta:x.uses-unwrapOr(lookup(prior,x.code),x.uses)}}
+ let total=sum(changes,fn(c:Record{code:String,delta:Int})->Int{c.delta})
+ let candidate=comparable && len(changes)==1 && total==1
+ record{status:if !comparable{"ambiguous"}else{if candidate{"candidate"}else{if total==0{"unchanged"}else{"ambiguous"}}},code:if candidate{some(changes[0].code)}else{none(String)},delta:total}
+}
+type Warning=Record{id:String,points:Int,issuedAt:Int,expiresAt:Int,revoked:Bool}
+export fn botWarningLedger(warnings:List[Warning],now:Int)->Record{active:Int,points:Int,expired:Int,revoked:Int,pending:Int} {
+ require(clock(now) && len(warnings)<65 && all(warnings,fn(w:Warning)->Bool{validID(w.id) && 0<w.points && w.points<100001 && clock(w.issuedAt) && clock(w.expiresAt) && w.issuedAt<w.expiresAt}) && len(distinctBy(warnings,fn(w:Warning)->String{w.id}))==len(warnings),"invalid warning ledger")
+ let active=filter(warnings,fn(w:Warning)->Bool{!w.revoked && !(now<w.issuedAt) && now<w.expiresAt})
+ record{active:len(active),points:sum(active,fn(w:Warning)->Int{w.points}),expired:countWhere(warnings,fn(w:Warning)->Bool{!w.revoked && !(now<w.expiresAt)}),revoked:countWhere(warnings,fn(w:Warning)->Bool{w.revoked}),pending:countWhere(warnings,fn(w:Warning)->Bool{!w.revoked && now<w.issuedAt})}
+}
+export fn botSanctionExpiry(state:String,endsAt:Int,now:Int,authorized:Bool)->Record{status:String,delayMs:Int} {
+ require(clock(endsAt) && clock(now) && len(intersectList([state],["active","lifted","permanent"]))==1,"invalid sanction state")
+ record{status:if state!="active"{state}else{if now<endsAt{"active"}else{if authorized{"due"}else{"review-required"}}},delayMs:if state=="active" && now<endsAt{endsAt-now}else{0}}
+}
+type AuditEntry=Record{id:String,at:Int,protected:Bool}
+export fn botAuditRetentionPlan(entries:List[AuditEntry],now:Int,retention:Int,limit:Int)->Record{eligible:List[String],protected:Int,remaining:Int} {
+ require(clock(now) && 0<retention && retention<31536000001 && 0<limit && limit<65 && len(entries)<65 && all(entries,fn(e:AuditEntry)->Bool{validID(e.id) && clock(e.at) && !(now<e.at)}) && len(distinctBy(entries,fn(e:AuditEntry)->String{e.id}))==len(entries),"invalid audit retention")
+ let candidates=sortBy(filter(entries,fn(e:AuditEntry)->Bool{!e.protected && !(now-e.at<retention)}),fn(e:AuditEntry)->Int{e.at})
+ let selected=slice(candidates,0,if len(candidates)<limit{len(candidates)}else{limit})
+ record{eligible:for e in selected{e.id},protected:countWhere(entries,fn(e:AuditEntry)->Bool{e.protected}),remaining:len(entries)-len(selected)}
+}
+type CleanupMessage=Record{id:String,botOwned:Bool,ageMs:Int,pinned:Bool,protected:Bool}
+export fn botChannelCleanupPlan(messages:List[CleanupMessage],minAge:Int,limit:Int)->Record{eligible:List[String],skipped:Int} {
+ require(0<minAge && minAge<31536000001 && 0<limit && limit<51 && len(messages)<65 && all(messages,fn(m:CleanupMessage)->Bool{validID(m.id) && clock(m.ageMs)}) && len(distinctBy(messages,fn(m:CleanupMessage)->String{m.id}))==len(messages),"invalid cleanup evidence")
+ let candidates=sortBy(filter(messages,fn(m:CleanupMessage)->Bool{m.botOwned && !m.pinned && !m.protected && !(m.ageMs<minAge)}),fn(m:CleanupMessage)->Int{0-m.ageMs})
+ let selected=slice(candidates,0,if len(candidates)<limit{len(candidates)}else{limit})
+ record{eligible:for m in selected{m.id},skipped:len(messages)-len(selected)}
+}
+# Audit supplied raw permission snapshots only. Source: Discord permission hierarchy.
+# Does NOT authenticate, apply implied restrictions, role hierarchy, timeouts, or grant authorization.
+type ChannelPermissionRole=Record{id:String,permissions:List[String]}
+type ChannelPermissionPair=Record{allow:List[String],deny:List[String]}
+type ChannelPermissionOverride=Record{id:String,allow:List[String],deny:List[String]}
+type ChannelPermissionOverwrite=Record{everyone:ChannelPermissionPair,roles:List[ChannelPermissionOverride],member:ChannelPermissionPair}
+type ChannelPermissionOptions=Record{universe:List[String],required:List[String],owner:Bool}
+type ChannelPermissionDecision=Record{permission:String,granted:Bool,source:String}
+type ChannelPermissionReport=Record{rawGranted:List[String],missingRequired:List[String],roleConflicts:List[String],bypass:String,allRequiredRaw:Bool,decisions:List[ChannelPermissionDecision]}
+export fn botChannelPermissionTrace(base:List[String],roles:List[ChannelPermissionRole],over:ChannelPermissionOverwrite,opts:ChannelPermissionOptions)->ChannelPermissionReport {
+ channelPermissionTrace(base,roles,over,opts)
+}
+export fn botChannelPermissionDelta(base:List[String],roles:List[ChannelPermissionRole],previous:ChannelPermissionOverwrite,current:ChannelPermissionOverwrite,opts:ChannelPermissionOptions)->Record{newlyGranted:List[String],newlyRevoked:List[String],newlyMissingRequired:List[String],resolvedRequired:List[String],currentRoleConflicts:List[String],bypass:String}{
+ let a=channelPermissionTrace(base,roles,previous,opts)
+ let b=channelPermissionTrace(base,roles,current,opts)
+ record{newlyGranted:diffList(b.rawGranted,a.rawGranted),newlyRevoked:diffList(a.rawGranted,b.rawGranted),newlyMissingRequired:diffList(b.missingRequired,a.missingRequired),resolvedRequired:diffList(a.missingRequired,b.missingRequired),currentRoleConflicts:b.roleConflicts,bypass:b.bypass}
+}
+
+# module support.ebb public
+# Ticket state decisions, queue priorities, application review and feedback.
+fn validID(s:String)->Bool {trim(s)==s && s!="" && textLength(s)<81 && isPrintable(s) && len(split(s," "))==1}
+fn uniqueIDs(xs:List[String])->Bool {len(xs)<65 && all(xs,validID) && len(uniqueList(xs))==len(xs)}
+fn clock(n:Int)->Bool {!(n<0) && n<253402300800000}
+export fn botTicketOpenDecision(existing:Int,limit:Int,verified:Bool,blocked:Bool,available:Bool)->Record{allowed:Bool,reason:String} {
+ require(!(existing<0) && existing<1001 && 0<limit && limit<101,"invalid ticket cap")
+ let reason=if blocked{"blocked"}else{if !available{"unavailable"}else{if !verified{"verification"}else{if !(existing<limit){"ticket-limit"}else{"allowed"}}}}
+ record{allowed:reason=="allowed",reason:reason}
+}
+export fn botTicketPriority(category:String,waitingMs:Int,escalateMs:Int,critical:Bool)->Int {
+ let bases=dictFromPairs(["question","general","bug","billing","security"],[1,1,2,2,3])
+ require(has(bases,category) && clock(waitingMs) && 0<escalateMs && escalateMs<604800001,"invalid ticket priority")
+ if critical{4}else{let base=bases[category];if !(waitingMs<escalateMs) && base<4{base+1}else{base}}
+}
+type StaffLoad=Record{id:String,open:Int,capacity:Int,available:Bool}
+export fn botTicketAssignmentWeighted(staff:List[StaffLoad])->Option[String] {
+ require(len(staff)<65 && all(staff,fn(s:StaffLoad)->Bool{validID(s.id) && !(s.open<0) && 0<s.capacity && s.capacity<10001 && !(s.capacity<s.open)}) && len(distinctBy(staff,fn(s:StaffLoad)->String{s.id}))==len(staff),"invalid staff capacity")
+ let candidates=filter(staff,fn(s:StaffLoad)->Bool{s.available && s.open<s.capacity})
+ if len(candidates)==0{none(String)}else{
+  let best=fold(candidates,candidates[0],fn(a:StaffLoad,b:StaffLoad)->StaffLoad{if b.open*a.capacity<a.open*b.capacity{b}else{a}})
+  some(best.id)
+ }
+}
+type QueuedTicket=Record{id:String,priority:Int,created:Int,eligible:Bool}
+export fn botTicketQueuePlan(tickets:List[QueuedTicket],limit:Int)->List[String] {
+ require(len(tickets)<65 && 0<limit && limit<65 && all(tickets,fn(t:QueuedTicket)->Bool{validID(t.id) && 0<t.priority && t.priority<5 && clock(t.created)}) && len(distinctBy(tickets,fn(t:QueuedTicket)->String{t.id}))==len(tickets),"invalid ticket queue")
+ let candidates=sortBy(sortBy(filter(tickets,fn(t:QueuedTicket)->Bool{t.eligible}),fn(t:QueuedTicket)->Int{t.created}),fn(t:QueuedTicket)->Int{0-t.priority})
+ for t in slice(candidates,0,if len(candidates)<limit{len(candidates)}else{limit}){t.id}
+}
+export fn botTicketClaimPlan(state:String,assignee:Option[String],staffId:String,authorized:Bool)->Record{allowed:Bool,assignee:Option[String],reason:String} {
+ require(len(intersectList([state],["open","claimed","resolved","closed"]))==1 && validID(staffId) && (!isSome(assignee) || validID(unwrapOr(assignee,staffId))),"invalid ticket claim")
+ let reason=if !authorized{"permission"}else{if isSome(assignee) || state=="claimed"{"already-claimed"}else{if state!="open"{"closed"}else{"allowed"}}}
+ record{allowed:reason=="allowed",assignee:if reason=="allowed"{some(staffId)}else{assignee},reason:reason}
+}
+export fn botTicketAutoClose(lastActivity:Int,now:Int,idle:Int,waitingForUser:Bool,protected:Bool)->Record{status:String,remainingMs:Int} {
+ require(clock(lastActivity) && clock(now) && !(now<lastActivity) && 0<idle && idle<2592000001,"invalid ticket idle clock")
+ let elapsed=now-lastActivity
+ record{status:if protected{"protected"}else{if !waitingForUser{"not-waiting"}else{if elapsed<idle{"waiting"}else{"due"}}},remainingMs:if !protected && waitingForUser && elapsed<idle{idle-elapsed}else{0}}
+}
+type TranscriptEntry=Record{id:String,kind:String,at:Int,attachment:Bool}
+export fn botTicketTranscriptSummary(entries:List[TranscriptEntry])->Record{messages:Int,user:Int,staff:Int,system:Int,attachments:Int,firstAt:Option[Int],lastAt:Option[Int]} {
+ require(len(entries)<129 && all(entries,fn(e:TranscriptEntry)->Bool{validID(e.id) && clock(e.at) && len(intersectList([e.kind],["user","staff","system"]))==1}) && len(distinctBy(entries,fn(e:TranscriptEntry)->String{e.id}))==len(entries),"invalid transcript metadata")
+ let counts=countBy(entries,fn(e:TranscriptEntry)->String{e.kind})
+ record{messages:len(entries),user:unwrapOr(lookup(counts,"user"),0),staff:unwrapOr(lookup(counts,"staff"),0),system:unwrapOr(lookup(counts,"system"),0),attachments:countWhere(entries,fn(e:TranscriptEntry)->Bool{e.attachment}),firstAt:if len(entries)==0{none(Int)}else{some(unwrapOr(minBy(entries,fn(e:TranscriptEntry)->Int{e.at}),entries[0]).at)},lastAt:if len(entries)==0{none(Int)}else{some(unwrapOr(maxBy(entries,fn(e:TranscriptEntry)->Int{e.at}),entries[0]).at)}}
+}
+export fn botTicketFeedback(scores:List[Int])->Record{responses:Int,averageBps:Int,positiveBps:Int} {
+ require(len(scores)<129 && all(scores,fn(s:Int)->Bool{0<s && s<6}),"invalid support feedback")
+ let n=len(scores)
+ record{responses:n,averageBps:if n==0{0}else{sum(scores)*10000/n},positiveBps:if n==0{0}else{countWhere(scores,fn(s:Int)->Bool{3<s})*10000/n}}
+}
+export fn botApplicationReview(required:List[String],provided:List[String],approved:Bool)->Record{status:String,missing:List[String],unexpected:List[String]} {
+ require(0<len(required) && uniqueIDs(required) && uniqueIDs(provided),"invalid application schema")
+ let missing=diffList(required,provided);let extra=diffList(provided,required)
+ record{status:if 0<len(missing) || 0<len(extra){"incomplete"}else{if approved{"approved"}else{"pending-review"}},missing:missing,unexpected:extra}
+}
+export fn botTicketEscalation(opened:Int,now:Int,firstResponse:Option[Int],warnMs:Int,urgentMs:Int,priority:Int)->Record{priority:Int,escalated:Bool,reason:String} {
+ let reply=unwrapOr(firstResponse,now)
+ require(clock(opened) && clock(now) && !(now<opened) && !(reply<opened) && !(now<reply) && 0<warnMs && warnMs<urgentMs && urgentMs<604800001 && 0<priority && priority<5,"invalid escalation state")
+ let elapsed=now-opened;let proposed=if isSome(firstResponse){priority}else{if !(elapsed<urgentMs){3}else{if !(elapsed<warnMs){2}else{priority}}}
+ let next=if priority<proposed{proposed}else{priority}
+ record{priority:next,escalated:priority<next,reason:if priority<next{"overdue"}else{if isSome(firstResponse){"answered"}else{"unchanged"}}}
+}
+# module automation.ebb public
+# Bounded local scheduler and queue plans. Atomic durable application is host-owned.
+fn validID(s:String)->Bool {trim(s)==s && s!="" && textLength(s)<81 && isPrintable(s) && len(split(s," "))==1}
+fn uniqueIDs(xs:List[String])->Bool {len(xs)<65 && all(xs,validID) && len(uniqueList(xs))==len(xs)}
+fn clock(n:Int)->Bool {!(n<0) && n<253402300800000}
+type JobState=Record{id:String,dependencies:List[String],state:String}
+type JobClassification=Record{id:String,status:String}
+fn classifyJobs(xs:List[JobClassification])->Record{ready:List[String],waiting:List[String],blocked:List[String]} {
+ record{ready:for x in filter(xs,fn(x:JobClassification)->Bool{x.status=="ready"}){x.id},waiting:for x in filter(xs,fn(x:JobClassification)->Bool{x.status=="waiting"}){x.id},blocked:for x in filter(xs,fn(x:JobClassification)->Bool{x.status=="blocked"}){x.id}}
+}
+export fn botReadyJobs(jobs:List[JobState])->Record{ready:List[String],waiting:List[String],blocked:List[String]} {
+ let ids=for j in jobs{j.id}
+ require(len(jobs)<33 && uniqueIDs(ids) && all(jobs,fn(j:JobState)->Bool{uniqueIDs(j.dependencies) && len(diffList(j.dependencies,ids))==0 && len(intersectList([j.id],j.dependencies))==0 && len(intersectList([j.state],["queued","running","succeeded","failed","uncertain","cancelled"]))==1}),"invalid job graph")
+ let states=dictFromPairs(ids,for j in jobs{j.state})
+ let queued=filter(jobs,fn(j:JobState)->Bool{j.state=="queued"})
+ classifyJobs(for j in queued{
+  let deps=for id in j.dependencies{states[id]}
+  let status=if 0<len(intersectList(deps,["failed","uncertain","cancelled"])){"blocked"}else{if all(deps,fn(s:String)->Bool{s=="succeeded"}){"ready"}else{"waiting"}}
+  record{id:j.id,status:status}
+ })
+}
+type DependencyNode=Record{id:String,dependencies:List[String]}
+export fn botDependencyCycleReview(nodes:List[DependencyNode])->Record{acyclic:Bool,unresolved:List[String],processed:List[String]} {
+ let ids=for n in nodes{n.id}
+ require(len(nodes)<17 && uniqueIDs(ids) && all(nodes,fn(n:DependencyNode)->Bool{uniqueIDs(n.dependencies) && len(diffList(n.dependencies,ids))==0}),"invalid dependency graph")
+ let done=fold(range(0,len(nodes)),empty(String),fn(prev:List[String],i:Int)->List[String]{
+  let ready=for n in filter(nodes,fn(n:DependencyNode)->Bool{len(diffList(n.dependencies,prev))==0}){n.id}
+  unionList(prev,ready)
+ })
+ let unresolved=diffList(ids,done)
+ record{acyclic:len(unresolved)==0,unresolved:unresolved,processed:done}
+}
+export fn botJobRetryPlan(attempt:Int,maximum:Int,now:Int,deadline:Int,base:Int,cap:Int,idempotent:Bool,transient:Bool)->Record{status:String,nextAt:Option[Int],delayMs:Int} {
+ require(!(attempt<0) && attempt<65 && 0<maximum && maximum<17 && clock(now) && clock(deadline) && !(deadline<now) && 0<base && !(cap<base) && cap<86400001,"invalid retry policy")
+ let delay=fold(range(0,if attempt<16{attempt}else{16}),base,fn(a:Int,b:Int)->Int{if cap<a*2{cap}else{a*2}})
+ let status=if !transient{"permanent"}else{if !idempotent{"manual-review"}else{if !(attempt<maximum){"exhausted"}else{if !(now+delay<deadline){"deadline"}else{"retry"}}}}
+ record{status:status,nextAt:if status=="retry"{some(now+delay)}else{none(Int)},delayMs:if status=="retry"{delay}else{0}}
+}
+type OutboxItem=Record{id:String,key:String,state:String}
+export fn botOutboxDedupe(entries:List[OutboxItem])->Record{ready:List[String],suppressed:List[String],review:List[String]} {
+ require(len(entries)<65 && uniqueIDs(for e in entries{e.id}) && all(entries,fn(e:OutboxItem)->Bool{validID(e.key) && len(intersectList([e.state],["pending","sent","uncertain","failed"]))==1}),"invalid outbox")
+ let groups=groupBy(entries,fn(e:OutboxItem)->String{e.key})
+ let classified=for e in entries{
+  let grp=groups[e.key];let uncertain=any(grp,fn(x:OutboxItem)->Bool{x.state=="uncertain"});let sent=any(grp,fn(x:OutboxItem)->Bool{x.state=="sent"})
+  let pending=filter(grp,fn(x:OutboxItem)->Bool{x.state=="pending"})
+  let status=if uncertain && (e.state=="pending" || e.state=="uncertain"){"review"}else{if e.state!="pending"{"terminal"}else{if sent || pending[0].id!=e.id{"suppressed"}else{"ready"}}}
+  record{id:e.id,status:status}
+ }
+ record{ready:for e in filter(classified,fn(e:Record{id:String,status:String})->Bool{e.status=="ready"}){e.id},suppressed:for e in filter(classified,fn(e:Record{id:String,status:String})->Bool{e.status=="suppressed"}){e.id},review:for e in filter(classified,fn(e:Record{id:String,status:String})->Bool{e.status=="review"}){e.id}}
+}
+type DeliveryItem=Record{id:String,bytes:Int,readyAt:Int,expiresAt:Int,priority:Int}
+type BatchSelection=Record{selected:List[String],bytes:Int}
+export fn botBatchDeliveryPlan(items:List[DeliveryItem],now:Int,maxCount:Int,maxBytes:Int)->Record{selected:List[String],bytes:Int,deferred:List[String],expired:List[String]} {
+ require(clock(now) && 0<maxCount && maxCount<65 && 0<maxBytes && maxBytes<26214401 && len(items)<65 && uniqueIDs(for i in items{i.id}) && all(items,fn(i:DeliveryItem)->Bool{0<i.bytes && i.bytes<26214401 && clock(i.readyAt) && clock(i.expiresAt) && i.readyAt<i.expiresAt && !(i.priority<0) && i.priority<11}),"invalid delivery batch")
+ let expired=for i in filter(items,fn(i:DeliveryItem)->Bool{!(now<i.expiresAt)}){i.id}
+ let ready=sortBy(sortBy(filter(items,fn(i:DeliveryItem)->Bool{!(now<i.readyAt) && now<i.expiresAt}),fn(i:DeliveryItem)->Int{i.readyAt}),fn(i:DeliveryItem)->Int{0-i.priority})
+ let selected=fold(ready,record{selected:empty(String),bytes:0},fn(a:BatchSelection,i:DeliveryItem)->BatchSelection{if len(a.selected)<maxCount && !(maxBytes<a.bytes+i.bytes){record{selected:unionList(a.selected,[i.id]),bytes:a.bytes+i.bytes}}else{a}})
+ record{selected:selected.selected,bytes:selected.bytes,deferred:diffList(for i in items{i.id},unionList(selected.selected,expired)),expired:expired}
+}
+export fn botQuotaPlan(usage:Int,requested:Int,cap:Int,windowEnd:Int,now:Int)->Record{allowed:Bool,remaining:Int,retryAfterMs:Int,status:String} {
+ require(clock(windowEnd) && clock(now) && !(usage<0) && !(cap<usage) && 0<cap && cap<1000000001 && 0<requested && requested<1000000001,"invalid quota")
+ let status=if !(now<windowEnd){"window-expired"}else{if cap-usage<requested{"limited"}else{"allowed"}}
+ record{allowed:status=="allowed",remaining:if status=="allowed"{cap-usage-requested}else{cap-usage},retryAfterMs:if status=="limited"{windowEnd-now}else{0},status:status}
+}
+export fn botRecoveryCheckpoint(cursor:Int,confirmed:List[Int])->Record{cursor:Int,pending:List[Int],missing:Option[Int],ignored:Int} {
+ require(!(cursor<0) && cursor<1000000000001 && len(confirmed)<129 && len(uniqueList(confirmed))==len(confirmed) && all(confirmed,fn(n:Int)->Bool{0<n && n<1000000000001}),"invalid checkpoint")
+ let fresh=sortBy(filter(confirmed,fn(n:Int)->Bool{cursor<n}),fn(n:Int)->Int{n})
+ let gaps=filter(range(0,len(fresh)),fn(i:Int)->Bool{fresh[i]!=cursor+i+1})
+ let count=if len(gaps)==0{len(fresh)}else{gaps[0]}
+ record{cursor:cursor+count,pending:slice(fresh,count,len(fresh)),missing:if count<len(fresh){some(cursor+count+1)}else{none(Int)},ignored:len(confirmed)-len(fresh)}
+}
+export fn botJobTimeout(start:Int,deadline:Int,now:Int,completed:Bool)->Record{status:String,remainingMs:Int} {
+ require(clock(start) && clock(deadline) && clock(now) && start<deadline && !(now<start),"invalid job clock")
+ record{status:if completed{"completed"}else{if now<deadline{"running"}else{"timed-out"}},remainingMs:if !completed && now<deadline{deadline-now}else{0}}
+}
+type Subscription=Record{id:String,topic:String,enabled:Bool}
+export fn botWebhookTopicPlan(allowedEvents:List[String],subscriptions:List[Subscription],event:String)->List[String] {
+ require(uniqueIDs(allowedEvents) && len(intersectList([event],allowedEvents))==1 && len(subscriptions)<65 && uniqueIDs(for s in subscriptions{s.id}) && all(subscriptions,fn(s:Subscription)->Bool{len(intersectList([s.topic],allowedEvents))==1}),"invalid event subscription")
+ for s in filter(subscriptions,fn(s:Subscription)->Bool{s.enabled && s.topic==event}){s.id}
+}
+type QueueMetric=Record{state:String,readyAt:Int}
+export fn botQueueMetrics(jobs:List[QueueMetric],now:Int)->Record{ready:Int,delayed:Int,running:Int,succeeded:Int,failed:Int,uncertain:Int,nextDue:Option[Int]} {
+ require(clock(now) && len(jobs)<129 && all(jobs,fn(j:QueueMetric)->Bool{clock(j.readyAt) && len(intersectList([j.state],["queued","running","succeeded","failed","uncertain"]))==1}),"invalid queue metrics")
+ let delayed=filter(jobs,fn(j:QueueMetric)->Bool{j.state=="queued" && now<j.readyAt})
+ let counts=countBy(jobs,fn(j:QueueMetric)->String{j.state})
+ record{ready:unwrapOr(lookup(counts,"queued"),0)-len(delayed),delayed:len(delayed),running:unwrapOr(lookup(counts,"running"),0),succeeded:unwrapOr(lookup(counts,"succeeded"),0),failed:unwrapOr(lookup(counts,"failed"),0),uncertain:unwrapOr(lookup(counts,"uncertain"),0),nextDue:if len(delayed)==0{none(Int)}else{some(unwrapOr(minBy(delayed,fn(j:QueueMetric)->Int{j.readyAt}),delayed[0]).readyAt)}}
+}
+type Worker=Record{id:String,busy:Int,capacity:Int,enabled:Bool}
+export fn botWorkerCapacity(workers:List[Worker],need:Int)->Option[String] {
+ require(0<need && need<10001 && len(workers)<65 && uniqueIDs(for w in workers{w.id}) && all(workers,fn(w:Worker)->Bool{!(w.busy<0) && 0<w.capacity && w.capacity<10001 && !(w.capacity<w.busy)}),"invalid worker capacity")
+ let candidates=filter(workers,fn(w:Worker)->Bool{w.enabled && !(w.capacity-w.busy<need)})
+ if len(candidates)==0{none(String)}else{let best=fold(candidates,candidates[0],fn(a:Worker,b:Worker)->Worker{if b.busy*a.capacity<a.busy*b.capacity{b}else{a}});some(best.id)}
+}
+export fn botScheduleWindow(now:Int,start:Int,end:Int,enabled:Bool)->Record{status:String,delayMs:Int} {
+ require(clock(now) && clock(start) && clock(end) && start<end,"invalid schedule window")
+ record{status:if !enabled{"disabled"}else{if now<start{"waiting"}else{if now<end{"open"}else{"closed"}}},delayMs:if enabled && now<start{start-now}else{0}}
+}
+export fn botJobStateTransition(state:String,action:String,authorized:Bool,idempotent:Bool)->Record{allowed:Bool,state:String,reason:String} {
+ require(len(intersectList([state],["queued","running","succeeded","failed","uncertain","cancelled"]))==1 && len(intersectList([action],["start","success","fail","uncertain","retry","cancel"]))==1,"invalid job transition")
+ let possible=(state=="queued" && (action=="start" || action=="cancel")) || (state=="running" && len(intersectList([action],["success","fail","uncertain"]))==1) || (state=="failed" && action=="retry" && idempotent)
+ let reason=if !authorized{"permission"}else{if state=="uncertain" && action=="retry"{"manual-review"}else{if possible{"allowed"}else{"invalid-transition"}}}
+ let states=dictFromPairs(["start","success","fail","uncertain","retry","cancel"],["running","succeeded","failed","uncertain","queued","cancelled"])
+ record{allowed:reason=="allowed",state:if reason=="allowed"{states[action]}else{state},reason:reason}
+}
+# module engagement.ebb public
+# Fictional community points, quests and transactional plans; never handle money.
+fn validID(s:String)->Bool {trim(s)==s && s!="" && textLength(s)<81 && isPrintable(s) && len(split(s," "))==1}
+fn uniqueIDs(xs:List[String])->Bool {len(xs)<65 && all(xs,validID) && len(uniqueList(xs))==len(xs)}
+fn amount(n:Int)->Bool {!(n<0) && n<1000000000001}
+fn clock(n:Int)->Bool {!(n<0) && n<253402300800000}
+export fn botAchievementProgress(goal:Int,progress:Int,reward:Int,claimed:Bool)->Record{status:String,progressBps:Int,reward:Int} {
+ require(0<goal && goal<1000000001 && amount(progress) && amount(reward),"invalid achievement")
+ let complete=!(progress<goal);let rate=if complete{10000}else{progress*10000/goal}
+ record{status:if claimed{"claimed"}else{if complete{"claimable"}else{"in-progress"}},progressBps:rate,reward:if complete && !claimed{reward}else{0}}
+}
+type QuestTask=Record{id:String,current:Int,target:Int}
+export fn botQuestProgress(tasks:List[QuestTask])->Record{complete:Int,total:Int,unfinished:List[String],progressBps:Int} {
+ require(0<len(tasks) && len(tasks)<33 && uniqueIDs(for t in tasks{t.id}) && all(tasks,fn(t:QuestTask)->Bool{!(t.current<0) && t.current<1000000001 && 0<t.target && t.target<1000000001}),"invalid quest")
+ let unfinished=for t in filter(tasks,fn(t:QuestTask)->Bool{t.current<t.target}){t.id}
+ let points=sum(tasks,fn(t:QuestTask)->Int{if t.current<t.target{t.current*10000/t.target}else{10000}})
+ record{complete:len(tasks)-len(unfinished),total:len(tasks),unfinished:unfinished,progressBps:points/len(tasks)}
+}
+type LevelRole=Record{level:Int,role:String}
+export fn botLevelRolePlan(level:Int,tiers:List[LevelRole],allowedRoles:List[String],current:List[String])->Record{allowed:Bool,add:List[String],remove:List[String],preserve:List[String]} {
+ let roles=for t in tiers{t.role}
+ require(!(level<0) && level<1000001 && len(tiers)<33 && uniqueIDs(roles) && uniqueIDs(allowedRoles) && uniqueIDs(current) && len(diffList(roles,allowedRoles))==0 && all(tiers,fn(t:LevelRole)->Bool{0<t.level && t.level<1000001}) && all(range(0,len(tiers)),fn(i:Int)->Bool{i==0 || tiers[i-1].level<tiers[i].level}),"invalid level role policy")
+ let reached=filter(tiers,fn(t:LevelRole)->Bool{!(level<t.level)})
+ let chosen=if len(reached)==0{empty(String)}else{[reached[len(reached)-1].role]}
+ record{allowed:true,add:diffList(chosen,current),remove:diffList(intersectList(current,roles),chosen),preserve:diffList(current,roles)}
+}
+type InventoryItem=Record{id:String,quantity:Int}
+export fn botInventoryChange(items:List[InventoryItem],id:String,delta:Int,cap:Int)->Record{allowed:Bool,before:Int,after:Int,reason:String} {
+ require(validID(id) && len(items)<65 && uniqueIDs(for i in items{i.id}) && amount(cap) && -1000000000001<delta && delta<1000000000001 && all(items,fn(i:InventoryItem)->Bool{amount(i.quantity) && !(cap<i.quantity)}),"invalid inventory")
+ let quantities=dictFromPairs(for i in items{i.id},for i in items{i.quantity})
+ let before=unwrapOr(lookup(quantities,id),0);let after=before+delta
+ let reason=if after<0{"insufficient"}else{if cap<after{"capacity"}else{"allowed"}}
+ record{allowed:reason=="allowed",before:before,after:if reason=="allowed"{after}else{before},reason:reason}
+}
+type CartItem=Record{id:String,unitPrice:Int,quantity:Int,stock:Int}
+export fn botCartPurchase(balance:Int,cart:List[CartItem],cap:Int)->Record{allowed:Bool,balance:Int,total:Int,reason:String,stock:List[InventoryItem]} {
+ require(amount(balance) && amount(cap) && !(cap<balance) && 0<len(cart) && len(cart)<33 && uniqueIDs(for i in cart{i.id}) && all(cart,fn(i:CartItem)->Bool{!(i.unitPrice<0) && i.unitPrice<1000000001 && 0<i.quantity && i.quantity<10001 && !(i.stock<0) && i.stock<1000001}),"invalid cart")
+ let cost=sum(cart,fn(i:CartItem)->Int{i.unitPrice*i.quantity})
+ let reason=if any(cart,fn(i:CartItem)->Bool{i.stock<i.quantity}){"stock"}else{if balance<cost{"insufficient"}else{"allowed"}}
+ record{allowed:reason=="allowed",balance:if reason=="allowed"{balance-cost}else{balance},total:cost,reason:reason,stock:for i in cart{record{id:i.id,quantity:if reason=="allowed"{i.stock-i.quantity}else{i.stock}}}}
+}
+export fn botTradeQuote(fromItems:List[InventoryItem],toItems:List[InventoryItem])->Record{fromItems:Int,toItems:Int,fromKinds:Int,toKinds:Int} {
+ require(0<len(fromItems) && 0<len(toItems) && len(fromItems)<33 && len(toItems)<33 && uniqueIDs(for i in fromItems{i.id}) && uniqueIDs(for i in toItems{i.id}) && all(fromItems,fn(i:InventoryItem)->Bool{0<i.quantity && i.quantity<1000001}) && all(toItems,fn(i:InventoryItem)->Bool{0<i.quantity && i.quantity<1000001}),"invalid virtual trade")
+ record{fromItems:sum(fromItems,fn(i:InventoryItem)->Int{i.quantity}),toItems:sum(toItems,fn(i:InventoryItem)->Int{i.quantity}),fromKinds:len(fromItems),toKinds:len(toItems)}
+}
+type Account=Record{id:String,balance:Int}
+type Posting=Record{id:String,delta:Int}
+export fn botEconomyTransaction(accounts:List[Account],postings:List[Posting],cap:Int)->Record{allowed:Bool,reason:String,balances:List[Account]} {
+ let ids=for a in accounts{a.id};let postingIDs=for p in postings{p.id}
+ require(0<len(accounts) && len(accounts)<65 && 0<len(postings) && len(postings)<65 && amount(cap) && uniqueIDs(ids) && uniqueIDs(postingIDs) && len(diffList(postingIDs,ids))==0 && all(accounts,fn(a:Account)->Bool{amount(a.balance) && !(cap<a.balance)}) && all(postings,fn(p:Posting)->Bool{-1000000000001<p.delta && p.delta<1000000000001}) && sum(postings,fn(p:Posting)->Int{p.delta})==0,"invalid or unbalanced transaction")
+ let changes=dictFromPairs(postingIDs,for p in postings{p.delta})
+ let next=for a in accounts{record{id:a.id,balance:a.balance+unwrapOr(lookup(changes,a.id),0)}}
+ let reason=if any(next,fn(a:Account)->Bool{a.balance<0}){"insufficient"}else{if any(next,fn(a:Account)->Bool{cap<a.balance}){"capacity"}else{"allowed"}}
+ record{allowed:reason=="allowed",reason:reason,balances:if reason=="allowed"{next}else{accounts}}
+}
+export fn botReputationLedgerDecision(actor:String,target:String,now:Int,last:Option[Int],cooldown:Int,eligible:Bool)->Record{allowed:Bool,reason:String,nextAt:Int} {
+ let before=unwrapOr(last,now)
+ require(validID(actor) && validID(target) && clock(now) && clock(before) && !(now<before) && 0<cooldown && cooldown<604800001 && clock(now+cooldown),"invalid reputation ledger")
+ let reason=if actor==target{"self-vote"}else{if !eligible{"ineligible"}else{if isSome(last) && now-before<cooldown{"cooldown"}else{"allowed"}}}
+ record{allowed:reason=="allowed",reason:reason,nextAt:if reason=="allowed"{now+cooldown}else{if isSome(last){before+cooldown}else{now}}}
+}
+export fn botStreakProgress(previous:Int,last:Option[Int],now:Int,period:Int,grace:Int)->Record{allowed:Bool,streak:Int,nextAt:Int} {
+ let before=unwrapOr(last,now)
+ require(!(previous<0) && previous<1000000 && (isSome(last) || previous==0) && clock(now) && clock(before) && !(now<before) && 0<period && period<604800001 && !(grace<0) && grace<604800001 && clock(now+period),"invalid streak")
+ let elapsed=now-before;let allowed=!isSome(last) || !(elapsed<period)
+ record{allowed:allowed,streak:if !allowed{previous}else{if !isSome(last) || period+grace<elapsed{1}else{previous+1}},nextAt:if allowed{now+period}else{before+period}}
+}
+type QuizQuestion=Record{id:String,correct:String}
+type QuizAnswer=Record{id:String,selected:String}
+export fn botQuizScore(questions:List[QuizQuestion],answers:List[QuizAnswer])->Record{total:Int,correct:Int,incorrect:Int,unanswered:Int,scoreBps:Int} {
+ let ids=for q in questions{q.id};let answerIDs=for a in answers{a.id}
+ require(0<len(questions) && len(questions)<65 && len(answers)<65 && uniqueIDs(ids) && uniqueIDs(answerIDs) && len(diffList(answerIDs,ids))==0 && all(questions,fn(q:QuizQuestion)->Bool{q.correct!="" && textLength(q.correct)<129 && isPrintable(q.correct)}) && all(answers,fn(a:QuizAnswer)->Bool{a.selected!="" && textLength(a.selected)<129 && isPrintable(a.selected)}),"invalid quiz")
+ let correct=dictFromPairs(ids,for q in questions{q.correct})
+ let good=countWhere(answers,fn(a:QuizAnswer)->Bool{correct[a.id]==a.selected})
+ record{total:len(questions),correct:good,incorrect:len(answers)-good,unanswered:len(questions)-len(answers),scoreBps:good*10000/len(questions)}
+}
+# module providers.ebb public
+# Validated payloads for manual provider adapters; no implicit network.
+fn pxText(s:String,cap:Int)->Bool{trim(s)!="" && !(cap<textLength(s)) && isPrintable(replaceText(s,"\n"," "))}
+fn pxPattern(s:String,p:String)->Bool{matchResult(regexFindAll(s,p,1),fn(xs:List[String])->Bool{len(xs)==1},fn(e:String)->Bool{false})}
+fn pxID(s:String)->Bool{pxPattern(s,"^[1-9][0-9]{0,19}$")}
+fn pxChat(n:Int)->Bool{n!=0 && -4503599627370496<n && n<4503599627370496}
+fn pxKey(s:String)->Bool{pxPattern(s,"^[A-Za-z0-9_:-]{1,64}$")}
+type Callback=Record{text:String,data:String}
+export fn telegramCallbackKeyboard(buttons:List[Callback])->String{
+ require(0<len(buttons) && len(buttons)<9 && all(buttons,fn(b:Callback)->Bool{pxText(b.text,64)&&pxKey(b.data)}) && len(distinctBy(buttons,fn(b:Callback)->String{b.data}))==len(buttons),"invalid callback buttons")
+ jsonEncode(record{inline_keyboard:for b in buttons{[record{text:b.text,callback_data:b.data}]}})
+}
+export fn telegramReplyKeyboard(labels:List[String],oneTime:Bool)->String{
+ require(0<len(labels) && len(labels)<17 && all(labels,fn(s:String)->Bool{pxText(s,64)}) && len(uniqueList(labels))==len(labels),"invalid reply keyboard")
+ jsonEncode(record{keyboard:for s in labels{[record{text:s}]},resize_keyboard:true,one_time_keyboard:oneTime})
+}
+export fn telegramRemoveKeyboard(selective:Bool)->String{jsonEncode(record{remove_keyboard:true,selective:selective})}
+export fn telegramPollPayload(chat:Int,question:String,options:List[String],anonymous:Bool,multiple:Bool)->String{
+ require(pxChat(chat) && pxText(question,300) && 1<len(options) && len(options)<13 && all(options,fn(s:String)->Bool{pxText(s,100)}) && len(uniqueList(options))==len(options),"invalid Telegram poll")
+ jsonEncode(record{chat_id:chat,question:question,options:for s in options{record{text:s}},is_anonymous:anonymous,allows_multiple_answers:multiple})
+}
+export fn telegramCallbackAnswer(id:String,text:String,alert:Bool)->String{
+ require(pxKey(id) && textLength(text)<201 && isPrintable(text),"invalid callback response")
+ jsonEncode(record{callback_query_id:id,text:text,show_alert:alert})
+}
+export fn telegramFilePhoto(chat:Int,fileId:String,caption:String)->String{
+ require(pxChat(chat) && textLength(fileId)<513 && pxPattern(fileId,"^[A-Za-z0-9_-]+$") && textLength(caption)<1025 && isPrintable(replaceText(caption,"\n"," ")),"invalid stored photo")
+ jsonEncode(record{chat_id:chat,photo:fileId,caption:caption})
+}
+type TelegramCommand=Record{command:String,description:String}
+export fn telegramCommandList(commands:List[TelegramCommand])->String{
+ require(0<len(commands) && len(commands)<101 && all(commands,fn(c:TelegramCommand)->Bool{pxPattern(c.command,"^[a-z0-9_]{1,32}$")&&pxText(c.description,256)}) && len(distinctBy(commands,fn(c:TelegramCommand)->String{c.command}))==len(commands),"invalid Telegram commands")
+ jsonEncode(record{commands:commands})
+}
+export fn twitchChatSubscription(broadcaster:String,user:String,session:String)->String{
+ require(pxID(broadcaster)&&pxID(user)&&pxKey(session),"invalid Twitch chat subscription")
+ jsonEncode(record{type:"channel.chat.message",version:"1",condition:record{broadcaster_user_id:broadcaster,user_id:user},transport:record{method:"websocket",session_id:session}})
+}
+export fn twitchFollowSubscription(broadcaster:String,moderator:String,session:String)->String{
+ require(pxID(broadcaster)&&pxID(moderator)&&pxKey(session),"invalid Twitch follow subscription")
+ jsonEncode(record{type:"channel.follow",version:"2",condition:record{broadcaster_user_id:broadcaster,moderator_user_id:moderator},transport:record{method:"websocket",session_id:session}})
+}
+export fn twitchRaidSubscription(broadcaster:String,session:String)->String{
+ require(pxID(broadcaster)&&pxKey(session),"invalid Twitch raid subscription")
+ jsonEncode(record{type:"channel.raid",version:"1",condition:record{to_broadcaster_user_id:broadcaster},transport:record{method:"websocket",session_id:session}})
+}
+export fn discordForumPost(name:String,text:String,tags:List[String])->String{
+ require(pxText(name,100)&&pxText(text,2000)&&len(tags)<6&&all(tags,pxID)&&len(uniqueList(tags))==len(tags),"invalid forum post")
+ jsonEncode(record{name:name,message:record{content:text,allowed_mentions:record{parse:empty(String)}},applied_tags:tags})
+}
+export fn discordContextCommand(name:String,kind:Int)->String{
+ require(pxText(name,32)&&(kind==2||kind==3),"invalid context command")
+ jsonEncode(record{name:name,type:kind})
+}
+export fn discordThreadEdit(name:String,archived:Bool,locked:Bool)->String{
+ require(pxText(name,100),"invalid thread name")
+ jsonEncode(record{name:name,archived:archived,locked:locked})
+}
+export fn discordTimeoutPayload(until:String)->String{
+ require(pxPattern(until,"^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"),"expected UTC ISO timestamp")
+ jsonEncode(record{communication_disabled_until:until})
+}
+export fn discordVoiceLimits(name:String,users:Int,bitrate:Int)->String{
+ require(pxText(name,100)&&!(users<0)&&users<100&&!(bitrate<8000)&&!(96000<bitrate),"invalid voice channel")
+ jsonEncode(record{name:name,type:2,user_limit:users,bitrate:bitrate})
+}
+export fn telegramEditText(chat:Int,message:Int,text:String)->String{
+ require(pxChat(chat)&&0<message&&message<2147483648&&pxText(text,4096),"invalid edit")
+ jsonEncode(record{chat_id:chat,message_id:message,text:text})
+}
+
+# module communitynext.ebb public
+# Pure, bounded policies. Host performs authorization and atomic writes.
+export fn botRaidWindow(joins:List[Int],now:Int,window:Int,threshold:Int)->Record{count:Int,review:Bool}{
+ require(!(now<0)&&now<253402300800000&&0<window&&window<86400001&&0<threshold&&threshold<1001&&len(joins)<1001&&all(joins,fn(t:Int)->Bool{!(t<0)&&!(now<t)}),"invalid raid review")
+ let count=len(filter(joins,fn(t:Int)->Bool{now-t<window}))
+ record{count:count,review:!(count<threshold)}
+}
+export fn botMentionBudget(users:Int,roles:Int,everyone:Int,limit:Int,exempt:Bool)->Record{used:Int,review:Bool,reason:String}{
+ require(!(users<0)&&users<10001&&!(roles<0)&&roles<10001&&!(everyone<0)&&everyone<10001&&0<limit&&limit<10001,"invalid mention counts")
+ let used=users+roles+everyone
+ record{used:used,review:!exempt&&limit<used,reason:if exempt{"exempt"}else{if limit<used{"mention-budget"}else{"allowed"}}}
+}
+export fn botClanJoin(members:Int,capacity:Int,alreadyMember:Bool,permitted:Bool)->Record{allowed:Bool,reason:String}{
+ require(!(members<0)&&0<capacity&&capacity<100001&&!(capacity<members),"invalid clan capacity")
+ let reason=if !permitted{"denied"}else{if alreadyMember{"already-member"}else{if capacity==members{"full"}else{"allowed"}}}
+ record{allowed:reason=="allowed",reason:reason}
+}
+export fn botCraftQuote(stock:Int,perItem:Int,quantity:Int)->Record{allowed:Bool,remaining:Int,required:Int}{
+ require(!(stock<0)&&stock<1000000001&&0<perItem&&perItem<1000001&&0<quantity&&quantity<1000001,"invalid crafting quantity")
+ let required=perItem*quantity
+ record{allowed:!(stock<required),remaining:if stock<required{stock}else{stock-required},required:required}
+}
+# module moderationnext.ebb public
+# Defensive policy decisions, not provider-side moderation actions.
+fn mxID(s:String)->Bool {0<textLength(s)&&textLength(s)<81&&trim(s)==s&&isPrintable(s)&&len(split(s," "))==1}
+fn mxIDs(xs:List[String])->Bool{len(xs)<129&&all(xs,mxID)}
+type SpamSample=Record{actor:String,fingerprint:String,at:Int}
+export fn botSpamReview(history:List[SpamSample],actor:String,fingerprint:String,now:Int,window:Int,threshold:Int)->Record{repeats:Int,review:Bool}{
+ require(mxID(actor)&&mxID(fingerprint)&&!(now<0)&&now<253402300800000&&0<window&&window<86400001&&0<threshold&&threshold<129&&len(history)<129&&all(history,fn(s:SpamSample)->Bool{mxID(s.actor)&&mxID(s.fingerprint)&&!(s.at<0)&&!(now<s.at)}),"invalid spam history")
+ let repeats=len(filter(history,fn(s:SpamSample)->Bool{s.actor==actor&&s.fingerprint==fingerprint&&now-s.at<window}))
+ record{repeats:repeats,review:!(repeats<threshold)}
+}
+fn hostPart(p:String)->Bool{0<textLength(p)&&textLength(p)<64&&!startsWith(p,"-")&&!endsWith(p,"-")&&matchResult(regexFindAll(p,"^[a-z0-9-]+$",1),fn(xs:List[String])->Bool{len(xs)==1},fn(e:String)->Bool{false})}
+fn hostOK(s:String)->Bool{textLength(s)<254&&1<len(split(s,"."))&&all(split(s,"."),hostPart)}
+export fn botLinkHostReview(observed:List[String],allowlist:List[String])->Record{allowed:List[String],review:List[String]}{
+ require(len(observed)<65&&len(allowlist)<65,"too many hosts")
+ let hosts=uniqueList(for s in observed{lower(s)})
+ let allowed=uniqueList(for s in allowlist{lower(s)})
+ require(all(hosts,hostOK)&&all(allowed,hostOK),"expected normalized exact host names, not URLs")
+ record{allowed:intersectList(hosts,allowed),review:diffList(hosts,allowed)}
+}
+export fn botStrikeEscalation(strikes:Int,warnAt:Int,reviewAt:Int,eligible:Bool)->String{
+ require(!(strikes<0)&&strikes<100001&&0<warnAt&&warnAt<reviewAt&&reviewAt<100001,"invalid strike policy")
+ if !eligible{"denied"}else{if !(strikes<reviewAt){"staff-review"}else{if !(strikes<warnAt){"warning"}else{"none"}}}
+}
+export fn botStaffRoute(authorized:List[String],eligible:List[String],available:List[String])->List[String]{
+ require(mxIDs(authorized)&&mxIDs(eligible)&&mxIDs(available),"invalid staff lists")
+ intersectList(intersectList(uniqueList(available),authorized),eligible)
+}
+export fn botServiceHours(minute:Int,open:Int,close:Int,enabled:Bool)->Bool{
+ require(!(minute<0)&&minute<1440&&!(open<0)&&open<1440&&!(close<0)&&close<1440&&open!=close,"invalid service hours")
+ enabled&&(if open<close{!(minute<open)&&minute<close}else{!(minute<open)||minute<close})
+}
+
+# module communityplus.ebb public
+fn cxID(s:String)->Bool{0<textLength(s)&&textLength(s)<81&&trim(s)==s&&isPrintable(s)&&len(split(s," "))==1}
+fn cxList(xs:List[String])->Bool{len(xs)<129&&all(xs,cxID)}
+fn cxUnique(xs:List[String])->Bool{cxList(xs)&&len(uniqueList(xs))==len(xs)}
+export fn botWaitlistPromotion(waiting:List[String],registered:List[String],capacity:Int)->List[String]{
+ require(cxUnique(waiting)&&cxUnique(registered)&&0<capacity&&capacity<129&&!(capacity<len(registered)),"invalid waitlist capacity")
+ let eligible=diffList(waiting,registered)
+ let take=capacity-len(registered)
+ slice(eligible,0,if take<len(eligible){take}else{len(eligible)})
+}
+export fn botAttendanceReport(registered:List[String],checkIns:List[String])->Record{present:List[String],absent:List[String],unexpected:List[String]}{
+ require(cxUnique(registered)&&cxList(checkIns),"invalid participants")
+ let arrived=uniqueList(checkIns)
+ record{present:intersectList(registered,arrived),absent:diffList(registered,arrived),unexpected:diffList(arrived,registered)}
+}
+export fn botBankInterestQuote(balance:Int,bps:Int,rewardCap:Int,balanceCap:Int)->Record{reward:Int,balance:Int}{
+ require(!(balance<0)&&balance<1000000001&&!(bps<0)&&bps<10001&&!(rewardCap<0)&&rewardCap<1000000001&&!(balanceCap<balance)&&balanceCap<1000000001,"invalid virtual bank balance")
+ let raw=balance*bps/10000
+ let capped=if rewardCap<raw{rewardCap}else{raw}
+ let space=balanceCap-balance
+ let reward=if space<capped{space}else{capped}
+ record{reward:reward,balance:balance+reward}
+}
+type LedgerAccumulator=Record{balance:Int,valid:Bool}
+export fn botLedgerReconcile(initial:Int,changes:List[Int],observed:Int)->Record{expected:Int,difference:Int,balanced:Bool}{
+ require(!(initial<0)&&initial<1000000001&&!(observed<0)&&observed<1000000001&&len(changes)<129&&all(changes,fn(n:Int)->Bool{-1000000001<n&&n<1000000001}),"invalid virtual ledger")
+ let end=fold(changes,record{balance:initial,valid:true},fn(a:LedgerAccumulator,n:Int)->LedgerAccumulator{let value=a.balance+n;record{balance:value,valid:a.valid&&!(value<0)&&value<1000000001}})
+ require(end.valid,"negative or over-limit ledger balance")
+ record{expected:end.balance,difference:observed-end.balance,balanced:observed==end.balance}
+}
+type SeasonTier=Record{level:Int,reward:Int}
+export fn botSeasonReward(level:Int,tiers:List[SeasonTier])->Int{
+ require(!(level<0)&&level<1000001&&len(tiers)<65&&all(tiers,fn(t:SeasonTier)->Bool{0<t.level&&t.level<1000001&&!(t.reward<0)&&t.reward<1000000001})&&len(distinctBy(tiers,fn(t:SeasonTier)->String{toText(t.level)}))==len(tiers),"invalid season tiers")
+ let reached=sortBy(filter(tiers,fn(t:SeasonTier)->Bool{!(level<t.level)}),fn(t:SeasonTier)->Int{0-t.level})
+ if len(reached)==0{0}else{reached[0].reward}
+}
+export fn botCommunityReport(participants:List[String],members:List[String])->Record{participants:Int,activeMembers:Int,unexpected:Int}{
+ require(cxList(participants)&&cxUnique(members),"invalid community members")
+ let people=uniqueList(participants)
+ record{participants:len(people),activeMembers:len(intersectList(people,members)),unexpected:len(diffList(people,members))}
+}
+
+# module supportplus.ebb public
+fn sxID(s:String)->Bool{0<textLength(s)&&textLength(s)<81&&trim(s)==s&&isPrintable(s)&&len(split(s," "))==1}
+fn sxList(xs:List[String])->Bool{len(xs)<65&&all(xs,sxID)}
+type Knowledge=Record{id:String,terms:List[String]}
+type KnowledgeScore=Record{id:String,score:Int}
+export fn botKnowledgeRank(query:List[String],documents:List[Knowledge],limit:Int)->List[String]{
+ require(sxList(query)&&len(documents)<33&&0<limit&&limit<33&&all(documents,fn(d:Knowledge)->Bool{sxID(d.id)&&sxList(d.terms)})&&len(distinctBy(documents,fn(d:Knowledge)->String{d.id}))==len(documents),"invalid knowledge index")
+ let terms=uniqueList(for q in query{lower(q)})
+ let scores=for doc in documents{let words=uniqueList(for k in doc.terms{lower(k)});record{id:doc.id,score:len(intersectList(terms,words))}}
+ let ranked=sortBy(filter(scores,fn(x:KnowledgeScore)->Bool{0<x.score}),fn(x:KnowledgeScore)->Int{0-x.score})
+ for x in slice(ranked,0,if limit<len(ranked){limit}else{len(ranked)}){x.id}
+}
+export fn botPromptBudget(cap:Int,used:Int,input:Int,reserve:Int)->Record{allowed:Bool,remaining:Int,requested:Int}{
+ require(0<cap&&cap<1000000001&&!(used<0)&&used<1000000001&&!(input<0)&&input<1000000001&&!(reserve<0)&&reserve<1000000001,"invalid AI budget")
+ let remaining=if cap<used{0}else{cap-used}
+ let requested=input+reserve
+ record{allowed:!(remaining<requested),remaining:remaining,requested:requested}
+}
+export fn botPanelAccess(role:String,section:String,moderatorSections:List[String],adminSections:List[String],authenticated:Bool)->Bool{
+ require(sxID(section)&&sxList(moderatorSections)&&sxList(adminSections)&&len(intersectList([role],["owner","admin","moderator","member"]))==1,"invalid panel policy")
+ authenticated&&(role=="owner"||role=="admin"&&len(intersectList([section],adminSections))==1||((role=="moderator"||role=="admin")&&len(intersectList([section],moderatorSections))==1))
+}
+export fn botProviderHealth(status:Int,latency:Int,target:Int,consecutiveFailures:Int)->String{
+ require(99<status&&status<600&&!(latency<0)&&latency<86400001&&0<target&&target<86400001&&!(consecutiveFailures<0)&&consecutiveFailures<1001,"invalid provider sample")
+ if 499<status||status==429{"unavailable"}else{if 399<status{"rejected"}else{if target<latency||3<consecutiveFailures{"degraded"}else{"healthy"}}}
+}
+export fn botIntegrationEventGate(provider:String,event:String,resource:String,providers:List[String],events:List[String],resources:List[String],authenticated:Bool)->Bool{
+ require(sxID(provider)&&sxID(event)&&sxID(resource)&&sxList(providers)&&sxList(events)&&sxList(resources),"invalid integration scope")
+ authenticated&&len(intersectList([provider],providers))==1&&len(intersectList([event],events))==1&&len(intersectList([resource],resources))==1
+}
+
+# module operationsplus.ebb public
+fn oxID(s:String)->Bool{0<textLength(s)&&textLength(s)<81&&trim(s)==s&&isPrintable(s)&&len(split(s," "))==1}
+fn oxTime(n:Int)->Bool{!(n<0)&&n<253402300800000}
+export fn botJobLeaseRenew(owner:String,requester:String,expires:Int,now:Int,extension:Int,maximum:Int)->Record{allowed:Bool,expires:Int}{
+ require(oxID(owner)&&oxID(requester)&&oxTime(expires)&&oxTime(now)&&oxTime(maximum)&&!(maximum<expires)&&0<extension&&extension<86400001,"invalid worker lease")
+ let allowed=owner==requester&&now<expires&&now<maximum
+ let next=if maximum<now+extension{maximum}else{now+extension}
+ record{allowed:allowed,expires:if allowed&&expires<next{next}else{expires}}
+}
+export fn botQueuePartition(key:Int,shards:Int)->Int{
+ require(!(key<0)&&key<9007199254740992&&0<shards&&shards<257,"invalid shard partition")
+ key-(key/shards)*shards
+}
+export fn botHealthSLO(success:Int,total:Int,targetBps:Int)->Record{availabilityBps:Int,targetBps:Int,met:Bool,errors:Int}{
+ require(!(success<0)&&0<total&&total<1000000001&&!(total<success)&&!(targetBps<0)&&targetBps<10001,"invalid availability sample")
+ let bps=success*10000/total
+ record{availabilityBps:bps,targetBps:targetBps,met:!(bps<targetBps),errors:total-success}
+}
+type BackupCandidate=Record{id:String,at:Int,protected:Bool}
+export fn botBackupRetentionPlan(entries:List[BackupCandidate],cutoff:Int)->List[String]{
+ require(oxTime(cutoff)&&len(entries)<129&&all(entries,fn(x:BackupCandidate)->Bool{oxID(x.id)&&oxTime(x.at)})&&len(distinctBy(entries,fn(x:BackupCandidate)->String{x.id}))==len(entries),"invalid backup retention candidates")
+ for e in sortBy(filter(entries,fn(x:BackupCandidate)->Bool{!x.protected&&x.at<cutoff}),fn(x:BackupCandidate)->Int{x.at}){e.id}
+}
+export fn botNotificationDigest(topics:List[String],subscribed:List[String])->Record{total:Int,selected:Int,skipped:Int}{
+ require(len(topics)<129&&len(subscribed)<65&&all(topics,oxID)&&all(subscribed,oxID),"invalid notification digest")
+ let selected=len(filter(topics,fn(t:String)->Bool{len(intersectList([t],subscribed))==1}))
+ record{total:len(topics),selected:selected,skipped:len(topics)-selected}
+}
+
+# module interactionflow.ebb public
+# Local structural and policy helpers. The host authenticates the interaction,
+# atomically persists the outcome, and independently authorizes any action.
+fn flowPattern(s:String,pattern:String)->Bool {matchResult(regexFindAll(s,pattern,1),fn(xs:List[String])->Bool{len(xs)==1},fn(message:String)->Bool{false})}
+fn flowID(s:String)->Bool {0<textLength(s)&&textLength(s)<81&&flowPattern(s,"^[A-Za-z0-9_-]+$")}
+fn flowPart(s:String)->Bool {textLength(s)<33&&flowID(s)}
+fn flowTime(t:Int)->Bool {!(t<0)&&t<253402300800000}
+fn flowFingerprint(s:String)->Bool {textLength(s)==64&&flowPattern(s,"^[a-f0-9]{64}$")}
+export fn botComponentKey(scope:String,action:String,revision:Int)->String{
+ require(flowPart(scope)&&flowPart(action)&&!(revision<0)&&revision<1000000000,"invalid component route")
+ scope+":"+action+":"+jsonEncode(revision)
+}
+export fn botComponentActionDecision(scope:String,action:String,revision:Int,submitted:String,actor:String,owner:String,expires:Int,now:Int,authenticated:Bool,consumed:Bool)->Record{allowed:Bool,reason:String}{
+ let expected=botComponentKey(scope,action,revision)
+ require(flowID(actor)&&flowID(owner)&&flowTime(expires)&&flowTime(now)&&textLength(submitted)<101&&isPrintable(submitted),"invalid component interaction")
+ let reason=if !authenticated{"unauthenticated"}else{if actor!=owner{"actor"}else{if !(now<expires){"expired"}else{if consumed{"consumed"}else{if submitted!=expected{"stale"}else{"allowed"}}}}}
+ record{allowed:reason=="allowed",reason:reason}
+}
+type FlowModalSpec=Record{id:String,required:Bool,min:Int,max:Int}
+type FlowModalValue=Record{id:String,value:String}
+fn flowSpec(s:FlowModalSpec)->Bool {flowID(s.id)&&!(s.min<0)&&!(s.max<s.min)&&s.max<4001}
+fn flowValue(v:FlowModalValue)->Bool {flowID(v.id)&&textLength(v.value)<4001}
+export fn botModalFieldReview(specs:List[FlowModalSpec],values:List[FlowModalValue])->Record{allowed:Bool,missing:List[String],invalid:List[String],unknown:List[String]}{
+ require(0<len(specs)&&len(specs)<26&&len(values)<26&&all(specs,flowSpec)&&all(values,flowValue)&&len(distinctBy(specs,fn(s:FlowModalSpec)->String{s.id}))==len(specs)&&len(distinctBy(values,fn(v:FlowModalValue)->String{v.id}))==len(values),"invalid modal fields")
+ fn present(s:FlowModalSpec)->Bool {len(filter(values,fn(v:FlowModalValue)->Bool{v.id==s.id}))==1}
+ fn invalid(s:FlowModalSpec)->Bool {
+  let matches=filter(values,fn(v:FlowModalValue)->Bool{v.id==s.id})
+  if len(matches)==0{false}else{
+   let value=matches[0].value
+   let size=textLength(value)
+   if value==""&&!s.required{false}else{(s.required&&trim(value)=="")||size<s.min||s.max<size||!isPrintable(replaceText(value,"\n"," "))}
+  }
+ }
+ let missing=for s in filter(specs,fn(s:FlowModalSpec)->Bool{s.required&&!present(s)}){s.id}
+ let bad=for s in filter(specs,invalid){s.id}
+ let unknown=for v in filter(values,fn(v:FlowModalValue)->Bool{len(filter(specs,fn(s:FlowModalSpec)->Bool{s.id==v.id}))==0}){v.id}
+ record{allowed:len(missing)==0&&len(bad)==0&&len(unknown)==0,missing:missing,invalid:bad,unknown:unknown}
+}
+type FlowReceipt=Record{id:String,fingerprint:String}
+export fn botReceiptDedup(receipts:List[FlowReceipt],id:String,fingerprint:String)->String{
+ require(flowID(id)&&flowFingerprint(fingerprint)&&len(receipts)<257&&all(receipts,fn(r:FlowReceipt)->Bool{flowID(r.id)&&flowFingerprint(r.fingerprint)})&&len(distinctBy(receipts,fn(r:FlowReceipt)->String{r.id}))==len(receipts),"invalid receipt history")
+ let matches=filter(receipts,fn(r:FlowReceipt)->Bool{r.id==id})
+ if len(matches)==0{"new"}else{if matches[0].fingerprint==fingerprint{"duplicate"}else{"conflict"}}
+}
+export fn botOutboxLeaseAck(job:String,receivedJob:String,worker:String,receivedWorker:String,expires:Int,now:Int,attempt:Int,receivedAttempt:Int,status:String)->Record{allowed:Bool,reason:String}{
+ require(flowID(job)&&flowID(receivedJob)&&flowID(worker)&&flowID(receivedWorker)&&flowTime(expires)&&flowTime(now)&&0<attempt&&attempt<101&&0<receivedAttempt&&receivedAttempt<101&&len(intersectList([status],["sent","failed","retryable"]))==1,"invalid outbox acknowledgement")
+ let reason=if job!=receivedJob{"job"}else{if worker!=receivedWorker{"worker"}else{if !(now<expires){"expired"}else{if attempt!=receivedAttempt{"stale-attempt"}else{"acknowledge"}}}}
+ record{allowed:reason=="acknowledge",reason:reason}
+}
+type FlowShard=Record{id:String,heartbeat:Int,healthy:Bool}
+export fn botShardHealthSummary(shards:List[FlowShard],now:Int,maximumAge:Int)->Record{total:Int,healthy:Int,stale:List[String],unhealthy:List[String]}{
+ require(flowTime(now)&&0<maximumAge&&maximumAge<86400001&&len(shards)<129&&all(shards,fn(s:FlowShard)->Bool{flowID(s.id)&&flowTime(s.heartbeat)&&!(now<s.heartbeat)})&&len(distinctBy(shards,fn(s:FlowShard)->String{s.id}))==len(shards),"invalid shard observation")
+ let stale=for s in filter(shards,fn(s:FlowShard)->Bool{maximumAge<now-s.heartbeat}){s.id}
+ let unhealthy=for s in filter(shards,fn(s:FlowShard)->Bool{!(maximumAge<now-s.heartbeat)&&!s.healthy}){s.id}
+ record{total:len(shards),healthy:len(shards)-len(stale)-len(unhealthy),stale:stale,unhealthy:unhealthy}
+}
+
+
+# module approvalflow.ebb public
+# Offline workflow decisions only. The caller must authenticate identities,
+# store approvals atomically and authorize the actual external action.
+fn approvalPattern(s:String,pattern:String)->Bool{matchResult(regexFindAll(s,pattern,1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn approvalID(s:String)->Bool{0<textLength(s)&&textLength(s)<81&&approvalPattern(s,"^[A-Za-z0-9_-]+$")}
+fn approvalFingerprint(s:String)->Bool{textLength(s)==64&&approvalPattern(s,"^[a-f0-9]{64}$")}
+fn approvalRevision(n:Int)->Bool{!(n<0)&&n<1000000001}
+fn approvalTime(n:Int)->Bool{!(n<0)&&n<253402300800000}
+type ApprovalVote=Record{actor:String,decision:String,request:String,revision:Int,fingerprint:String}
+type ApprovalDecision=Record{status:String,approved:Int,rejected:Int,ignored:Int,remaining:Int,required:Int}
+type ApprovalReceipt=Record{request:String,revision:Int,fingerprint:String,actor:String,at:Int,outcome:String}
+export fn botApprovalActionKey(scope:String,action:String,requester:String,revision:Int,payloadDigest:String)->String{
+ require(approvalID(scope)&&approvalID(action)&&approvalID(requester)&&approvalRevision(revision)&&approvalFingerprint(payloadDigest),"invalid action intent")
+ sha256Text(jsonEncodeCanonical([scope,action,requester,toText(revision),payloadDigest]))
+}
+fn validApprovalVote(v:ApprovalVote)->Bool{approvalID(v.actor)&&approvalID(v.request)&&approvalRevision(v.revision)&&approvalFingerprint(v.fingerprint)&&(v.decision=="approve"||v.decision=="deny")}
+export fn botApprovalQuorum(request:String,revision:Int,fingerprint:String,owner:String,eligible:List[String],votes:List[ApprovalVote],threshold:Int,expires:Int,now:Int,denyVeto:Bool)->ApprovalDecision{
+ require(approvalID(request)&&approvalRevision(revision)&&approvalFingerprint(fingerprint)&&approvalID(owner)&&approvalTime(expires)&&approvalTime(now),"invalid approval request")
+ require(len(eligible)<33&&all(eligible,approvalID)&&len(uniqueList(eligible))==len(eligible)&&len(votes)<33&&all(votes,validApprovalVote),"invalid approval voters")
+ let allowed=filter(eligible,fn(id:String)->Bool{id!=owner})
+ require(0<threshold&&!(len(allowed)<threshold),"invalid approval threshold")
+ let allowedByID=dictFromPairs(allowed,for id in allowed{true})
+ let active=filter(votes,fn(v:ApprovalVote)->Bool{v.request==request&&v.revision==revision&&v.fingerprint==fingerprint&&isSome(lookup(allowedByID,v.actor))})
+ require(len(distinctBy(active,fn(v:ApprovalVote)->String{v.actor}))==len(active),"duplicate current approval vote")
+ let yes=countWhere(active,fn(v:ApprovalVote)->Bool{v.decision=="approve"})
+ let no=len(active)-yes
+ let remaining=len(allowed)-len(active)
+ let status=if !(now<expires){"expired"}else{if denyVeto&&0<no{"rejected"}else{if !(yes<threshold){"approved"}else{if yes+remaining<threshold{"rejected"}else{"pending"}}}}
+ record{status:status,approved:yes,rejected:no,ignored:len(votes)-len(active),remaining:remaining,required:threshold}
+}
+# Records an outcome only if it matches the caller's already-approved intent.
+# An accepted failure is not a successful execution. No external receipt
+# authenticity is implied; the provider/host must validate it first.
+export fn botApprovalReceiptReview(request:String,revision:Int,fingerprint:String,executor:String,notBefore:Int,expires:Int,approved:Bool,receipt:ApprovalReceipt)->Record{accepted:Bool,executed:Bool,reason:String}{
+ require(approvalID(request)&&approvalRevision(revision)&&approvalFingerprint(fingerprint)&&approvalID(executor)&&approvalTime(notBefore)&&approvalTime(expires)&&notBefore<expires,"invalid approved receipt policy")
+ require(approvalID(receipt.request)&&approvalRevision(receipt.revision)&&approvalFingerprint(receipt.fingerprint)&&approvalID(receipt.actor)&&approvalTime(receipt.at)&&(receipt.outcome=="success"||receipt.outcome=="failure"),"invalid action receipt")
+ let reason=if !approved{"not-approved"}else{if receipt.request!=request{"request"}else{if receipt.revision!=revision{"revision"}else{if receipt.fingerprint!=fingerprint{"fingerprint"}else{if receipt.actor!=executor{"actor"}else{if receipt.at<notBefore||!(receipt.at<expires){"time"}else{"record"}}}}}}
+ record{accepted:reason=="record",executed:reason=="record"&&receipt.outcome=="success",reason:reason}
+}
+
+
+# module supportflow.ebb public
+# Pure support workflow plans. The host independently authenticates identities,
+# approves any real action and atomically checks the current ticket revision.
+fn supportPattern(s:String,pattern:String)->Bool {matchResult(regexFindAll(s,pattern,1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn supportID(s:String)->Bool{0<textLength(s)&&textLength(s)<81&&supportPattern(s,"^[A-Za-z0-9_-]+$")}
+fn supportTime(n:Int)->Bool{!(n<0)&&n<253402300800000}
+fn supportMin(a:Int,b:Int)->Int{if a<b{a}else{b}}
+fn supportMax(a:Int,b:Int)->Int{if a<b{b}else{a}}
+type SupportPause=Record{begin:Int,end:Int}
+export fn botTicketActiveSLA(created:Int,now:Int,firstReply:Option[Int],sla:Int,pauses:List[SupportPause])->Record{status:String,wallMs:Int,pausedMs:Int,activeMs:Int,remainingMs:Int}{
+ require(supportTime(created)&&supportTime(now)&&created<=now&&0<sla&&sla<604800001&&len(pauses)<33&&all(pauses,fn(p:SupportPause)->Bool{supportTime(p.begin)&&supportTime(p.end)&&p.begin<p.end&&p.end<=now}),"invalid active SLA or pause evidence")
+ let endpoint=unwrapOr(firstReply,now)
+ require(created<=endpoint&&endpoint<=now,"reply outside observation window")
+ let clipped=for p in pauses{record{begin:supportMax(created,p.begin),end:supportMin(endpoint,p.end)}}
+ let union=mergeIntervals(filter(clipped,fn(p:SupportPause)->Bool{p.begin<p.end}))
+ let paused=sum(union,fn(p:SupportPause)->Int{p.end-p.begin})
+ let wall=endpoint-created;let active=wall-paused
+ let status=if isSome(firstReply){if active<=sla{"answered-on-time"}else{"answered-late"}}else{if sla<=active{"overdue"}else{"pending"}}
+ record{status:status,wallMs:wall,pausedMs:paused,activeMs:active,remainingMs:if !isSome(firstReply)&&active<sla{sla-active}else{0}}
+}
+type DueSupportTicket=Record{id:String,created:Int,deadline:Int,priority:Int,eligible:Bool}
+export fn botTicketDueQueue(tickets:List[DueSupportTicket],now:Int,limit:Int)->Record{ready:List[String],overdue:Int,deferred:Int}{
+ require(len(tickets)<33&&0<limit&&limit<33&&supportTime(now)&&all(tickets,fn(t:DueSupportTicket)->Bool{supportID(t.id)&&supportTime(t.created)&&supportTime(t.deadline)&&t.created<=now&&t.created<=t.deadline&&0<t.priority&&t.priority<5})&&len(distinctBy(tickets,fn(t:DueSupportTicket)->String{t.id}))==len(tickets),"invalid support queue")
+ let active=filter(tickets,fn(t:DueSupportTicket)->Bool{t.eligible})
+ let ordered=sortBy(sortBy(sortBy(active,fn(t:DueSupportTicket)->Int{t.created}),fn(t:DueSupportTicket)->Int{0-t.priority}),fn(t:DueSupportTicket)->Int{t.deadline})
+ let count=supportMin(len(ordered),limit)
+ record{ready:for t in slice(ordered,0,count){t.id},overdue:countWhere(active,fn(t:DueSupportTicket)->Bool{t.deadline<=now}),deferred:len(active)-count}
+}
+export fn botTicketHandoffPlan(state:String,revision:Int,expectedRevision:Int,currentAssignee:String,observedAssignee:String,targetAssignee:String,authorized:Bool,targetEligible:Bool)->Record{allowed:Bool,reason:String,revision:Int,assignee:String}{
+ require(len(intersectList([state],["open","claimed","resolved","closed"]))==1&&!(revision<0)&&revision<1000000000&&!(expectedRevision<0)&&expectedRevision<1000000000&&supportID(currentAssignee)&&supportID(observedAssignee)&&supportID(targetAssignee),"invalid ticket handoff observation")
+ let reason=if !authorized{"permission"}else{if state!="claimed"{"state"}else{if revision!=expectedRevision{"stale-revision"}else{if currentAssignee!=observedAssignee{"stale-assignee"}else{if !targetEligible{"ineligible"}else{if targetAssignee==currentAssignee{"unchanged"}else{"allowed"}}}}}}
+ record{allowed:reason=="allowed",reason:reason,revision:if reason=="allowed"{revision+1}else{revision},assignee:if reason=="allowed"{targetAssignee}else{currentAssignee}}
+}
+
+
+
+# Review retention eligibility only; the host checks real authorization,
+# current revision, legal obligations and export integrity before any action.
+type RetentionTicket=Record{id:String,state:String,revision:Int,closedAt:Option[Int],hold:Bool,exportConfirmed:Bool,authorized:Bool}
+type RetentionDecision=Record{status:String,due:Option[Int]}
+type RetentionCandidate=Record{id:String,revision:Int,due:Int}
+type RetentionQueue=Record{tickets:Int,unauthorized:Int,active:Int,held:Int,missing:Int,upcoming:Int,awaitingExport:Int,eligible:Int,deferred:Int,ready:List[RetentionCandidate]}
+fn retentionTimeValid(now:Int,retention:Int)->Bool{supportTime(now)&&0<retention&&retention<=31536000000}
+fn retentionTicketValid(t:RetentionTicket,now:Int)->Bool{
+ supportID(t.id)&&0<=t.revision&&t.revision<=1000000000&&(t.state=="open"||t.state=="waiting"||t.state=="closed"||t.state=="archived")&&(if isSome(t.closedAt){supportTime(unwrapOr(t.closedAt,0))&&unwrapOr(t.closedAt,0)<=now&&(t.state=="closed"||t.state=="archived")}else{true})
+}
+fn reviewedRetention(t:RetentionTicket,now:Int,retention:Int)->RetentionDecision{
+ if !t.authorized{record{status:"unauthorized",due:none(Int)}}else{
+  if t.hold{record{status:"held",due:none(Int)}}else{
+   if t.state=="open"||t.state=="waiting"{record{status:"active",due:none(Int)}}else{
+    if !isSome(t.closedAt){record{status:"missing",due:none(Int)}}else{
+     let due=unwrapOr(t.closedAt,0)+retention
+     record{status:if now<due{"upcoming"}else{if !t.exportConfirmed{"awaiting-export"}else{"review-ready"}},due:some(due)}
+    }
+   }
+  }
+ }
+}
+export fn botTicketRetentionDecision(ticket:RetentionTicket,now:Int,retention:Int)->RetentionDecision{
+ require(retentionTimeValid(now,retention)&&retentionTicketValid(ticket,now),"invalid ticket retention evidence")
+ reviewedRetention(ticket,now,retention)
+}
+export fn botTicketRetentionQueue(tickets:List[RetentionTicket],now:Int,retention:Int,limit:Int)->RetentionQueue{
+ require(retentionTimeValid(now,retention)&&len(tickets)<=32&&0<limit&&limit<=32&&all(tickets,fn(t:RetentionTicket)->Bool{retentionTicketValid(t,now)})&&len(distinctBy(tickets,fn(t:RetentionTicket)->String{t.id}))==len(tickets),"invalid ticket retention queue")
+ let reviewed=for i in range(0,len(tickets)){record{ticket:tickets[i],decision:reviewedRetention(tickets[i],now,retention)}}
+ let statuses=countBy(reviewed,fn(r){r.decision.status})
+ let candidates=for r in filter(reviewed,fn(x){x.decision.status=="review-ready"}){record{id:r.ticket.id,revision:r.ticket.revision,due:unwrapOr(r.decision.due,0)}}
+ let ordered=sortBy(candidates,fn(c:RetentionCandidate)->Int{c.due})
+ let count=supportMin(len(ordered),limit)
+ record{tickets:len(tickets),unauthorized:unwrapOr(lookup(statuses,"unauthorized"),0),active:unwrapOr(lookup(statuses,"active"),0),held:unwrapOr(lookup(statuses,"held"),0),missing:unwrapOr(lookup(statuses,"missing"),0),upcoming:unwrapOr(lookup(statuses,"upcoming"),0),awaitingExport:unwrapOr(lookup(statuses,"awaiting-export"),0),eligible:len(ordered),deferred:len(ordered)-count,ready:slice(ordered,0,count)}
+}
+
+# module workflowplan.ebb public
+# Offline workflow planning. Real authorization, persistence, execution and
+# revision comparison must happen atomically in the host or provider.
+type WorkflowNode=Record{id:String,requires:List[String]}
+type WorkflowObservation=Record{id:String,status:String}
+fn workflowID(s:String)->Bool{matchResult(regexFindAll(s,"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$",1),fn(xs:List[String])->Bool{len(xs)==1},fn(e:String)->Bool{false})}
+fn workflowStatus(s:String)->Bool{s=="queued"||s=="running"||s=="succeeded"||s=="failed"||s=="cancelled"}
+export fn botWorkflowPlan(nodes:List[WorkflowNode])->Record{order:List[String],missing:List[Record{id:String,required:String}],blocked:List[String],complete:Bool}{
+ require(len(nodes)<33&&all(nodes,fn(n:WorkflowNode)->Bool{workflowID(n.id)&&len(n.requires)<17&&all(n.requires,workflowID)}),"invalid bot workflow graph")
+ dependencyPlan(nodes)
+}
+export fn botWorkflowDispatch(nodes:List[WorkflowNode],observations:List[WorkflowObservation],limit:Int)->Record{ready:List[String],deferred:Int,waiting:Int,blocked:Int,running:Int,succeeded:Int,failed:Int,cancelled:Int,complete:Bool}{
+ let graph=botWorkflowPlan(nodes)
+ let ids=for n in nodes{n.id}
+ require(0<limit&&limit<17&&len(observations)==len(nodes)&&all(observations,fn(o:WorkflowObservation)->Bool{workflowID(o.id)&&workflowStatus(o.status)})&&len(distinctBy(observations,fn(o:WorkflowObservation)->String{o.id}))==len(observations),"invalid workflow observations")
+ let states=dictFromPairs(for o in observations{o.id},for o in observations{o.status})
+ require(len(diffList(ids,keys(states)))==0,"workflow observations do not cover the graph")
+ let structural=dictFromPairs(graph.blocked,for k in graph.blocked{true})
+ fn satisfied(n:WorkflowNode)->Bool{all(n.requires,fn(k:String)->Bool{unwrapOr(lookup(states,k),"missing")=="succeeded"})}
+ require(all(nodes,fn(n:WorkflowNode)->Bool{let state=states[n.id];state=="queued"||state=="cancelled"||(!has(structural,n.id)&&satisfied(n))}),"inconsistent executed workflow observation")
+ let surviving=filter(nodes,fn(n:WorkflowNode)->Bool{states[n.id]!="failed"&&states[n.id]!="cancelled"})
+ let remaining=dependencyPlan(surviving)
+ let impossible=dictFromPairs(remaining.blocked,for k in remaining.blocked{true})
+ let queue=filter(nodes,fn(n:WorkflowNode)->Bool{states[n.id]=="queued"})
+ let blocked=countWhere(queue,fn(n:WorkflowNode)->Bool{has(impossible,n.id)})
+ let ready=filter(queue,fn(n:WorkflowNode)->Bool{!has(impossible,n.id)&&satisfied(n)})
+ let count=if len(ready)<limit{len(ready)}else{limit}
+ let succeeded=countWhere(observations,fn(o:WorkflowObservation)->Bool{o.status=="succeeded"})
+ record{ready:for n in slice(ready,0,count){n.id},deferred:len(ready)-count,waiting:len(queue)-blocked-len(ready),blocked:blocked,running:countWhere(observations,fn(o:WorkflowObservation)->Bool{o.status=="running"}),succeeded:succeeded,failed:countWhere(observations,fn(o:WorkflowObservation)->Bool{o.status=="failed"}),cancelled:countWhere(observations,fn(o:WorkflowObservation)->Bool{o.status=="cancelled"}),complete:succeeded==len(nodes)}
+}
+export fn botWorkflowTransition(state:String,revision:Int,expectedRevision:Int,target:String,authorized:Bool,dependenciesComplete:Bool)->Record{allowed:Bool,reason:String,state:String,revision:Int}{
+ require(workflowStatus(state)&&workflowStatus(target)&&0<=revision&&revision<1000000000&&0<=expectedRevision&&expectedRevision<1000000000,"invalid workflow transition")
+ let valid=(state=="queued"&&(target=="running"||target=="cancelled"))||(state=="running"&&(target=="succeeded"||target=="failed"||target=="cancelled"))||(state=="failed"&&target=="queued")
+ let reason=if !authorized{"permission"}else{if revision!=expectedRevision{"stale-revision"}else{if revision==999999999{"revision-limit"}else{if !valid{"invalid-transition"}else{if target=="running"&&!dependenciesComplete{"dependencies"}else{"allowed"}}}}}
+ record{allowed:reason=="allowed",reason:reason,state:if reason=="allowed"{target}else{state},revision:if reason=="allowed"{revision+1}else{revision}}
+}
+
+
+# module eventroster.ebb public
+# Local event decisions. Host authenticates participants, checks eligibility and
+# consent from trusted state, compares revisions and commits seat allocations
+# atomically. No reminders are delivered by these functions.
+type EventSeat=Record{id:String,joined:Int,state:String,eligible:Bool}
+type EventReminder=Record{id:String,consented:Bool,delivered:Bool,registered:Bool}
+fn eventRosterID(id:String)->Bool{matchResult(regexFindAll(id,"^[A-Za-z0-9_-]{1,80}$",1),fn(xs:List[String])->Bool{len(xs)==1},fn(e:String)->Bool{false})}
+fn eventRosterTime(n:Int)->Bool{0<=n&&n<253402300800000}
+fn eventSeatState(s:String)->Bool{s=="waiting"||s=="confirmed"||s=="checked-in"||s=="cancelled"}
+fn eventRosterMin(a:Int,b:Int)->Int{if a<b{a}else{b}}
+fn eventRosterMax(a:Int,b:Int)->Int{if a<b{b}else{a}}
+export fn botEventSeatPlan(rows:List[EventSeat],capacity:Int,limit:Int)->Record{occupied:Int,available:Int,overCapacity:Int,promote:List[String],remaining:Int,ineligible:Int,reviewRequired:Bool}{
+ require(0<capacity&&capacity<33&&0<limit&&limit<17&&len(rows)<33&&all(rows,fn(r:EventSeat)->Bool{eventRosterID(r.id)&&eventRosterTime(r.joined)&&eventSeatState(r.state)})&&len(distinctBy(rows,fn(r:EventSeat)->String{r.id}))==len(rows),"invalid event roster")
+ let seats=filter(rows,fn(r:EventSeat)->Bool{r.state=="confirmed"||r.state=="checked-in"})
+ let waiting=filter(rows,fn(r:EventSeat)->Bool{r.state=="waiting"})
+ let eligible=sortBy(filter(waiting,fn(r:EventSeat)->Bool{r.eligible}),fn(r:EventSeat)->Int{r.joined})
+ let available=eventRosterMax(0,capacity-len(seats))
+ let review=countWhere(seats,fn(r:EventSeat)->Bool{!r.eligible})>0
+ let count=if review{0}else{eventRosterMin(len(eligible),eventRosterMin(available,limit))}
+ record{occupied:len(seats),available:available,overCapacity:eventRosterMax(0,len(seats)-capacity),promote:for r in slice(eligible,0,count){r.id},remaining:len(eligible)-count,ineligible:len(waiting)-len(eligible),reviewRequired:review}
+}
+export fn botEventRegistrationTransition(state:String,action:String,revision:Int,expected:Int,authenticated:Bool,eligible:Bool,registrationOpen:Bool,checkinOpen:Bool)->Record{allowed:Bool,reason:String,state:String,revision:Int}{
+ require((state=="none"||eventSeatState(state))&&(action=="join"||action=="cancel"||action=="check-in")&&0<=revision&&revision<1000000000&&0<=expected&&expected<1000000000,"invalid registration transition")
+ let valid=(action=="join"&&(state=="none"||state=="cancelled"))||(action=="cancel"&&(state=="waiting"||state=="confirmed"))||(action=="check-in"&&state=="confirmed")
+ let reason=if !authenticated{"unauthenticated"}else{if revision!=expected{"stale-revision"}else{if revision==999999999{"revision-limit"}else{if !valid{"invalid-transition"}else{if action!="cancel"&&!eligible{"ineligible"}else{if action=="join"&&!registrationOpen{"registration-closed"}else{if action=="check-in"&&!checkinOpen{"check-in-closed"}else{"allowed"}}}}}}}
+ let target=if action=="join"{"waiting"}else{if action=="cancel"{"cancelled"}else{"checked-in"}}
+ record{allowed:reason=="allowed",reason:reason,state:if reason=="allowed"{target}else{state},revision:if reason=="allowed"{revision+1}else{revision}}
+}
+export fn botEventReminderBatch(rows:List[EventReminder],due:Int,now:Int,expires:Int,limit:Int,enabled:Bool)->Record{status:String,ready:List[String],deferred:Int,eligible:Int,suppressed:Int,delayMs:Int}{
+ require(eventRosterTime(due)&&eventRosterTime(now)&&eventRosterTime(expires)&&due<expires&&0<limit&&limit<17&&len(rows)<33&&all(rows,fn(r:EventReminder)->Bool{eventRosterID(r.id)})&&len(distinctBy(rows,fn(r:EventReminder)->String{r.id}))==len(rows),"invalid event reminder batch")
+ let pending=filter(rows,fn(r:EventReminder)->Bool{r.consented&&r.registered&&!r.delivered})
+ let status=if !enabled{"disabled"}else{if now<due{"scheduled"}else{if expires<=now{"expired"}else{"due"}}}
+ let count=if status=="due"{eventRosterMin(len(pending),limit)}else{0}
+ record{status:status,ready:for r in slice(pending,0,count){r.id},deferred:if status=="due"{len(pending)-count}else{0},eligible:len(pending),suppressed:len(rows)-len(pending),delayMs:if status=="scheduled"{due-now}else{0}}
+}
+
+# module commandregistry.ebb public
+# Pure slash-command synchronization plan for one already authenticated scope.
+# Hosts must derive the hashes from validated canonical command definitions,
+# persist/recheck the observation on apply, and separately approve removals.
+type DesiredCommand=Record{name:String,digest:String}
+type ObservedCommand=Record{name:String,id:String,digest:String}
+type CommandSyncPlan=Record{create:List[String],update:List[String],unchanged:List[String],manualRemove:List[String],digest:String}
+fn syncMatches(value:String,pattern:String)->Bool {matchResult(regexFindAll(value,pattern,1),fn(xs:List[String])->Bool{len(xs)==1},fn(e:String)->Bool{false})}
+fn syncName(name:String)->Bool{syncMatches(name,"^[a-z0-9_-]{1,32}$")}
+fn syncHash(hash:String)->Bool{syncMatches(hash,"^[0-9a-f]{64}$")}
+fn syncID(id:String)->Bool{syncMatches(id,"^[A-Za-z0-9_-]{1,80}$")}
+export fn botCommandSyncPlan(desired:List[DesiredCommand],observed:List[ObservedCommand])->CommandSyncPlan {
+ require(len(desired)<=32 && len(observed)<=32 && all(desired,fn(d:DesiredCommand)->Bool{syncName(d.name)&&syncHash(d.digest)}) && all(observed,fn(o:ObservedCommand)->Bool{syncName(o.name)&&syncID(o.id)&&syncHash(o.digest)}) && len(distinctBy(desired,fn(d:DesiredCommand)->String{d.name}))==len(desired) && len(distinctBy(observed,fn(o:ObservedCommand)->String{o.name}))==len(observed) && len(distinctBy(observed,fn(o:ObservedCommand)->String{o.id}))==len(observed),"invalid command registry snapshot")
+ let want=sortBy(desired,fn(d:DesiredCommand)->String{d.name})
+ let actual=sortBy(observed,fn(o:ObservedCommand)->String{o.name})
+ let w=for d in want{d.name};let a=for o in actual{o.name}
+ let hashes=dictFromPairs(a,for o in actual{o.digest})
+ let missing=diffList(w,a);let extra=diffList(a,w)
+ let shared=filter(want,fn(d:DesiredCommand)->Bool{has(hashes,d.name)})
+ let update=for d in filter(shared,fn(d:DesiredCommand)->Bool{hashes[d.name]!=d.digest}){d.name}
+ let unchanged=for d in filter(shared,fn(d:DesiredCommand)->Bool{hashes[d.name]==d.digest}){d.name}
+ let digest=sha256Text(jsonEncodeCanonical(record{desired:want,observed:actual}))
+ record{create:missing,update:update,unchanged:unchanged,manualRemove:extra,digest:digest}
+}
+export fn botCommandSyncGate(desired:List[DesiredCommand],observed:List[ObservedCommand],approvedDigest:String,authorized:Bool)->Record{allowedToCreateOrUpdate:Bool,reason:String,manualRemovalCount:Int,digest:String} {
+ require(syncHash(approvedDigest),"invalid approval digest")
+ let plan=botCommandSyncPlan(desired,observed)
+ let reason=if !authorized{"permission"}else{if plan.digest!=approvedDigest{"stale-snapshot"}else{"allowed"}}
+ record{allowedToCreateOrUpdate:reason=="allowed",reason:reason,manualRemovalCount:len(plan.manualRemove),digest:plan.digest}
+}
+
+# module deliverypolicy.ebb public
+# Timings and delivery evidence are supplied by the authenticated host.
+# This code does not contact a provider or decide that a remote write happened.
+fn deliveryMillis(n:Int)->Bool{0<=n&&n<=253402300800000}
+export fn botInteractionResponsePlan(phase:String,action:String,authenticated:Bool,received:Int,now:Int,ackBy:Int,expires:Int)->Record{allowed:Bool,reason:String,remainingMs:Int}{
+ require((phase=="pending"||phase=="deferred"||phase=="responded"||phase=="unknown")&&(action=="initial"||action=="defer"||action=="edit"||action=="followup")&&deliveryMillis(received)&&deliveryMillis(now)&&deliveryMillis(ackBy)&&deliveryMillis(expires)&&received<=now&&received<ackBy&&ackBy<=expires,"invalid interaction evidence")
+ let initial=action=="initial"||action=="defer"
+ let deadline=if initial{ackBy}else{expires}
+ let remaining=if now<deadline{deadline-now}else{0}
+ let reason=if !authenticated{"unauthenticated"}else{if phase=="unknown"{"reconcile-delivery"}else{if expires<=now{"expired"}else{if initial&&phase!="pending"{"already-acknowledged"}else{if !initial&&phase=="pending"{"ack-required"}else{if initial&&ackBy<=now{"ack-deadline"}else{"allowed"}}}}}}
+ record{allowed:reason=="allowed",reason:reason,remainingMs:remaining}
+}
+
+# No implicit retry of a possibly delivered operation. Host-provided
+# idempotency evidence must describe the actual remote request, not just a local key.
+# Delays are bounded milliseconds and remote Retry-After is never shortened.
+fn retryMin(a:Int,b:Int)->Int{if a<b{a}else{b}}
+fn retryMax(a:Int,b:Int)->Int{if a>b{a}else{b}}
+export fn botDeliveryBackoff(outcome:String,attempt:Int,maximumAttempts:Int,now:Int,deadline:Int,baseMs:Int,capMs:Int,retryAfterMs:Option[Int],remoteIdempotency:Bool)->Record{retry:Bool,reason:String,delayMs:Int}{
+ require((outcome=="success"||outcome=="permanent"||outcome=="rate-limited"||outcome=="not-sent"||outcome=="uncertain")&&1<=attempt&&attempt<=20&&1<=maximumAttempts&&maximumAttempts<=20&&deliveryMillis(now)&&deliveryMillis(deadline)&&1<=baseMs&&baseMs<=capMs&&capMs<=86400000&&0<=unwrapOr(retryAfterMs,0)&&unwrapOr(retryAfterMs,0)<=604800000,"invalid delivery retry evidence")
+ let capped=fold(range(1,attempt),baseMs,fn(delay:Int,i:Int)->Int{retryMin(capMs,delay*2)})
+ let delay=retryMax(capped,unwrapOr(retryAfterMs,0))
+ let reason=if outcome=="success"{"delivered"}else{if outcome=="permanent"{"permanent-failure"}else{if outcome=="uncertain"&&!remoteIdempotency{"reconcile-delivery"}else{if maximumAttempts<=attempt{"attempt-limit"}else{if deadline<=now||deadline-now<=delay{"deadline"}else{"retryable"}}}}}
+ record{retry:reason=="retryable",reason:reason,delayMs:if reason=="retryable"{delay}else{0}}
+}

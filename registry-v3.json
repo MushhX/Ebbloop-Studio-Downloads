@@ -3127,6 +3127,186 @@
       "license": "MIT",
       "minengine": "0.6.9",
       "notes": "Adds exact signer pin-set review, certificate validity windows, distinct multi-signature quorum and artifact identity comparison. Retains the 1.0 API."
+    },
+    {
+      "reference": "botkit@1.27.0",
+      "sha256": "0a336c142e8fa94ce88c1a468f625b71224e2375c663f2c8d8b1d727a5517965",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Offline command snapshot synchronization with create/update lists, manual removal review and revision-like approval digest; no provider writes."
+    },
+    {
+      "reference": "botops@1.15.0",
+      "sha256": "7acff728473a68e616f2dee38a6f60db96f14660506c437da97ac68f07a9150c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Offline command snapshot synchronization with create/update lists, manual removal review and revision-like approval digest; no provider writes."
+    },
+    {
+      "reference": "modelmetrics@1.13.0",
+      "sha256": "5db7ce623eebc9e3a8970784b797957c3a47c9ec2e7bea0947bef4fd385261bc",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact bounded binned distribution drift and basis-point threshold; no model access."
+    },
+    {
+      "reference": "dependencyaudit@1.2.0",
+      "sha256": "7a266f770757e1f98562d5be1f745d16a866e6d300e5f77d01e19c2b7a42e2ab",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Freshness, exact scan coverage and severity budget gate based only on supplied evidence."
+    },
+    {
+      "reference": "mcgrid@1.12.0",
+      "sha256": "a632ff66ca6de9e3e18c02b1513d15e3e9af407b289a86ea2ad133c90bcb7beb",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bounded unique player-view chunk estimates, simulation and forced chunks, without live server access."
+    },
+    {
+      "reference": "modelmetrics@1.14.0",
+      "sha256": "d00a1fa0fe2f130039373fb2e072f1f5a84d1d2e7be0e98771be4357575f4b15",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bounded per-slice binary quality metrics with explicit minimum sample coverage."
+    },
+    {
+      "reference": "dataquality@1.10.0",
+      "sha256": "ac7e3e5b35ff63467bd450903b4095091cddccf22a90091a93e72ac1ec91fc38",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Exact inner/left join cardinality estimates, blank and ambiguous row diagnostics without exposing key values."
+    },
+    {
+      "reference": "cutkit@1.5.0",
+      "sha256": "39fbd76654e9fe0bd2192decb1ed6a45c54245e43a27371babba2de64b5b02fc",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Synchronized multicamera interval availability and full coverage before cut planning."
+    },
+    {
+      "reference": "botkit@1.28.0",
+      "sha256": "e5569930cc1f2d0da69153c570631450fedc705f4cd6f8f634be2809600f71d7",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Local interaction response deadlines and evidence-based delivery retry planning; never retries uncertain remote writes without idempotency evidence."
+    },
+    {
+      "reference": "botops@1.16.0",
+      "sha256": "b42479806f4a7607deb829405b3f72aef42808de191f665295feedf77f3fee4a",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Local interaction response deadlines and evidence-based delivery retry planning; never retries uncertain remote writes without idempotency evidence."
+    },
+    {
+      "reference": "securitysuite@1.4.0",
+      "sha256": "c40210331eaffc4e1fdc3df94d4f7c470fd7e11e02c83282c852c7b03cdf4864",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Restore drill RPO/RTO, isolation, content digest and validation coverage gate; supplied evidence only."
+    },
+    {
+      "reference": "statskit@1.11.0",
+      "sha256": "b42dbae7215d02eced0ed3a4705a229acfdedafe7a51d377697dacccd791573c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Scientific single and paired reports with explicit undefined statistics; exact decimal review."
+    },
+    {
+      "reference": "replaykit@1.3.0",
+      "sha256": "29b3b84ea615cd107bc312dea616ffdc91c20f9486efbeb0f7e7ddfdcfbae9d7",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Deterministic virtual-clock seek and schedule comparison; no dispatch or external side effects."
+    },
+    {
+      "reference": "dataquality@1.11.0",
+      "sha256": "f5ab6983cb4611bad128804f953a324db872c15c9c8144fb33f10bd3d3746e91",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Read-only column profiles from CSV with distinct blank and invalid row indices; does not expose raw private cells."
+    },
+    {
+      "reference": "botkit@1.29.0",
+      "sha256": "68ab0ea9eee082798379efb5d93b661f666b7dfd9eea8f9975e704c0712c26a6",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Verified provider receipt reconciliation for uncertain sends, exact destination and digest, retry candidate only with remote idempotency and proven absence."
+    },
+    {
+      "reference": "botops@1.17.0",
+      "sha256": "5af15900341f13024f990c00226ec60b4fc14e2c9f90f681142e37d09610e115",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Verified provider receipt reconciliation for uncertain sends, exact destination and digest, retry candidate only with remote idempotency and proven absence."
+    },
+    {
+      "reference": "agentkit@1.5.0",
+      "sha256": "0d2a35fe9f1bcece70d73d0a750210f3845416ad8141ad434a78a224e2489415",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Bounded preview and fingerprint-bound local memory merge without overwriting conflicting IDs or changing private scope."
+    },
+    {
+      "reference": "configaudit@1.10.0",
+      "sha256": "47d2f96b2831708c57385f46ee2358010ca9ac6160c6b7f74e983f951ad91971",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Count-only typed schema review of parsed configuration settings with missing and invalid rule indexes."
+    },
+    {
+      "reference": "mcpack@1.9.0",
+      "sha256": "69b6271d54250fadd3803edca1df430c415f87bb0d6e525be2102665b5eec562",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.6.9",
+      "notes": "Deterministic Bedrock UUID and exact-version dependency planning, missing and version mismatch evidence, transitive blockers."
+    },
+    {
+      "reference": "dataquality@1.12.0",
+      "sha256": "8aff42a75c6580badc65a45130f075549611fec23beeb057754021c80cc9ea4f",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.7.0",
+      "notes": "Composite CSV reference integrity audit, exact matched/orphan/blank/ambiguous/unused row indices; no private key values."
     }
   ]
 }

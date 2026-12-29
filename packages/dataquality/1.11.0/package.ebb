@@ -1,0 +1,281 @@
+import {labelKey, duplicateLabels} from "pkg:textkit@1.3.0"
+
+export fn auditKeys(values: List[String]) -> Record{total: Int, blankRows: List[Int], repeatedKeys: List[String], repeatedRows: List[Int]} {
+  require(len(values) < 4097, "key audit is limited to 4096 rows")
+  let repeated = duplicateLabels(values)
+  let indexed = countBy(repeated, labelKey)
+  let rows = range(0, len(values))
+  fn blank(i: Int) -> Bool { labelKey(values[i]) == "" }
+  fn dupe(i: Int) -> Bool { has(indexed, labelKey(values[i])) }
+  record{total: len(values), blankRows: filter(rows, blank), repeatedKeys: repeated, repeatedRows: filter(rows, dupe)}
+}
+
+export fn irregularRows(rows: List[List[String]], width: Int) -> List[Int] {
+  require(!(width < 0) && width < 1025 && len(rows) < 4097, "invalid table size")
+  fn irregular(i: Int) -> Bool { len(rows[i]) != width }
+  filter(range(0, len(rows)), irregular)
+}
+
+type MissingCell = Record{row: Int, column: Int}
+export fn requiredCells(rows: List[List[String]], columns: List[Int]) -> List[MissingCell] {
+  require(len(rows)<257 && len(columns)<17, "audit supports 256 rows and 16 required columns")
+  fn valid(c: Int) -> Bool { !(c < 0) && c < 1024 }
+  require(all(columns,valid) && len(uniqueList(columns))==len(columns), "invalid or repeated required column")
+  if len(columns)==0 { empty(MissingCell) }
+  else {
+    let count = len(columns)
+    fn coords(i: Int) -> MissingCell { record{row:i/count,column:columns[floorMod(i,count)]} }
+    fn missing(i: Int) -> Bool {
+      let cell = coords(i)
+      let row = rows[cell.row]
+      if len(row) < cell.column+1 { true } else { labelKey(row[cell.column])=="" }
+    }
+    for i in filter(range(0,len(rows)*count),missing) { coords(i) }
+  }
+}
+
+fn qualityLimit(values: List[String]) -> Bool { require(len(values)<513,"quality audit supports at most 512 values"); true }
+
+export fn blankValueIndices(values: List[String]) -> List[Int] {
+  require(qualityLimit(values),"invalid value list")
+  fn blank(i: Int) -> Bool { labelKey(values[i])=="" }
+  filter(range(0,len(values)),blank)
+}
+export fn nonPrintableIndices(values: List[String]) -> List[Int] {
+  require(qualityLimit(values),"invalid value list")
+  fn invalid(i: Int) -> Bool { values[i]!="" && !isPrintable(values[i]) }
+  filter(range(0,len(values)),invalid)
+}
+export fn unknownCategoryIndices(values: List[String],allowed: List[String]) -> List[Int] {
+  require(qualityLimit(values) && qualityLimit(allowed),"invalid category list")
+  let known=countBy(allowed,labelKey)
+  fn unknown(i: Int) -> Bool { labelKey(values[i])=="" || !has(known,labelKey(values[i])) }
+  filter(range(0,len(values)),unknown)
+}
+export fn missingDictionaryKeys(expected: List[String],provided: List[String]) -> List[String] {
+  require(qualityLimit(expected) && qualityLimit(provided),"invalid dictionary key list")
+  let index=countBy(provided,labelKey)
+  let clean=uniqueList(for s in expected { labelKey(s) })
+  fn absent(key: String) -> Bool { key!="" && !has(index,key) }
+  filter(clean,absent)
+}
+export fn inconsistentCaseRows(values: List[String]) -> List[Int] {
+  require(qualityLimit(values),"invalid value list")
+  let keysFound=for s in values { labelKey(s) }
+  require(len(values)<129,"case audit supports at most 128 values")
+  let original=range(0,len(values))
+  fn differs(i: Int) -> Bool {
+    let current=trim(values[i])
+    fn hasVariant(j: Int) -> Bool { keysFound[i]!="" && keysFound[j]==keysFound[i] && trim(values[j])!=current }
+    isSome(findIndex(original,hasVariant,0,i))
+  }
+  filter(original,differs)
+}
+export fn overlengthRows(values: List[String],maxGraphemes: Int) -> List[Int] {
+  require(qualityLimit(values) && !(maxGraphemes < 0) && maxGraphemes<4097,"invalid length bound")
+  fn tooLong(i: Int) -> Bool { maxGraphemes<graphemeLength(values[i]) }
+  filter(range(0,len(values)),tooLong)
+}
+export fn numericOutlierRows(values: List[Int],minimum: Int,maximum: Int) -> List[Int] {
+  require(len(values)<513 && !(maximum<minimum),"invalid numeric bounds")
+  fn invalid(i: Int) -> Bool { values[i]<minimum || maximum<values[i] }
+  filter(range(0,len(values)),invalid)
+}
+export fn nonIntegerRows(values: List[String]) -> List[Int] {
+  require(qualityLimit(values),"invalid integer list")
+  fn invalid(i: Int) -> Bool { !isSome(tryParseInt(trim(values[i]))) }
+  filter(range(0,len(values)),invalid)
+}
+export fn widthSummary(rows: List[List[String]]) -> Record{shortest: Option[Int],longest: Option[Int],uniform: Bool} {
+  require(len(rows)<513,"width audit supports at most 512 rows")
+  fn size(row: List[String]) -> Int { len(row) }
+  let shortest=mapOption(minBy(rows,size),size)
+  let longest=mapOption(maxBy(rows,size),size)
+  record{shortest:shortest,longest:longest,uniform:unwrapOr(shortest,0)==unwrapOr(longest,0)}
+}
+export fn completenessBps(values: List[String]) -> Option[Int] {
+  require(qualityLimit(values),"invalid value list")
+  fn blank(value: String)->Bool {labelKey(value)==""}
+  let count=countWhere(values,blank)
+  let n=len(values)
+  if n==0 { none(Int) } else { some(((n-count)*10000+n/2)/n) }
+}
+
+export fn repeatedHeaderRows(headers: List[String]) -> List[Int] {
+  require(qualityLimit(headers),"invalid header list")
+  let keysFound=for h in headers {labelKey(h)}
+  fn repeated(i: Int)->Bool {
+    let candidate=keysFound[i]
+    fn occurs(k: String)->Bool {k==candidate}
+    candidate!="" && isSome(findIndex(keysFound,occurs,0,i))
+  }
+  require(len(headers)<129,"header audit supports at most 128 columns")
+  filter(range(0,len(headers)),repeated)
+}
+
+export fn untrimmedValueRows(values: List[String])->List[Int] {
+  require(qualityLimit(values),"invalid value list")
+  fn padded(i: Int)->Bool { trim(values[i])!=values[i] }
+  filter(range(0,len(values)),padded)
+}
+export fn normalizedMismatchRows(left: List[String],right: List[String])->List[Int] {
+  require(qualityLimit(left) && qualityLimit(right) && len(left)==len(right),"value lists must have equal length")
+  fn differs(i: Int)->Bool { labelKey(left[i])!=labelKey(right[i]) }
+  filter(range(0,len(left)),differs)
+}
+type IntegerAudit = Record{blank: List[Int], invalid: List[Int], below: List[Int], above: List[Int], valid: Int}
+
+export fn auditIntegerValues(values: List[String],minimum: Int,maximum: Int)->IntegerAudit {
+  require(qualityLimit(values) && !(maximum<minimum),"invalid audit integer bounds")
+  fn classify(i: Int)->String {
+    let raw=trim(values[i])
+    if raw=="" {"blank"} else {
+      let number=tryParseInt(raw)
+      if !isSome(number) {"invalid"} else {
+        let n=unwrapOr(number,0)
+        if n<minimum {"below"} else {if maximum<n {"above"} else {"valid"}}
+      }
+    }
+  }
+  let groups=groupBy(range(0,len(values)),classify)
+  fn rows(key: String)->List[Int] {unwrapOr(lookup(groups,key),empty(Int))}
+  record{blank:rows("blank"),invalid:rows("invalid"),below:rows("below"),above:rows("above"),valid:len(rows("valid"))}
+}
+
+type VocabularyAudit = Record{blank: List[Int], unexpected: List[Int], valid: Int}
+export fn auditVocabulary(values: List[String],accepted: List[String])->VocabularyAudit {
+  require(qualityLimit(values) && qualityLimit(accepted),"invalid vocabulary input")
+  let known=countBy(accepted,labelKey)
+  require(len(known)==len(accepted) && !has(known,""),"blank or duplicate vocabulary item")
+  fn classify(i: Int)->String {
+    let canonical=labelKey(values[i])
+    if canonical=="" {"blank"} else {if has(known,canonical) {"valid"} else {"unexpected"}}
+  }
+  let groups=groupBy(range(0,len(values)),classify)
+  fn rows(k: String)->List[Int] {unwrapOr(lookup(groups,k),empty(Int))}
+  record{blank:rows("blank"),unexpected:rows("unexpected"),valid:len(rows("valid"))}
+}
+
+type ColumnRule = Record{column: Int, kind: String, minimum: Int, maximum: Int, choices: List[String]}
+type TableIssue = Record{row: Int, column: Int, reason: String}
+type PreparedRule = Record{rule: ColumnRule, allowed: Dict[Int]}
+
+export fn auditColumns(rows: List[List[String]], width: Int, rules: List[ColumnRule])->List[TableIssue] {
+  require(0 < width && width < 65 && len(rows)<65 && len(rules)<9 && len(rows)*len(rules)<65,"table audit limit exceeded")
+  fn prepare(rule: ColumnRule)->PreparedRule {
+    require(!(rule.column<0) && rule.column<width,"rule column is outside table width")
+    require(rule.kind=="required" || rule.kind=="integer" || rule.kind=="vocabulary","unknown column rule")
+    require(!(rule.maximum<rule.minimum) && len(rule.choices)<33,"invalid column rule limits")
+    let allowed=countBy(rule.choices,labelKey)
+    require(len(allowed)==len(rule.choices) && !has(allowed,"") &&
+      ((rule.kind=="vocabulary" && 0<len(allowed)) || (rule.kind!="vocabulary" && len(allowed)==0)),"invalid column vocabulary")
+    record{rule:rule,allowed:allowed}
+  }
+  let prepared=for rule in rules {prepare(rule)}
+  fn issue(i: Int,p: PreparedRule)->Option[TableIssue] {
+    let c=p.rule.column
+    let value=rows[i][c]
+    let failure=if p.rule.kind=="required" {if trim(value)=="" {"required"} else {""}}
+      else {if p.rule.kind=="vocabulary" {if has(p.allowed,labelKey(value)) {""} else {"vocabulary"}}
+      else {match tryParseInt(trim(value)) {
+        some(n) {if n<p.rule.minimum || p.rule.maximum<n {"range"} else {""}}
+        none {"integer"}
+      }}}
+    if failure=="" {none(TableIssue)} else {some(record{row:i,column:c,reason:failure})}
+  }
+  fn issuesFor(i: Int)->List[TableIssue] {
+    if len(rows[i])!=width {[record{row:i,column:-1,reason:"width"}]}
+    else {
+      fn project(p: PreparedRule)->Option[TableIssue] {issue(i,p)}
+      filterMap(prepared,project)
+    }
+  }
+  flatMap(range(0,len(rows)),issuesFor)
+}
+
+# Privacy-safe per-column completeness: short rows count as missing cells.
+type ColumnCompleteness = Record{column: Int, present: Int, missing: Int, completenessBps: Option[Int]}
+export fn columnCompletenessAudit(rows: List[List[String]],width: Int)->List[ColumnCompleteness] {
+  require(0<width && width<17 && len(rows)<257 && len(rows)*width<513,"audit supports at most 512 inspected cells")
+  fn summarize(c: Int)->ColumnCompleteness {
+    fn filled(row: List[String])->Bool {if c<len(row) {labelKey(row[c])!=""}else{false}}
+    let n=countWhere(rows,filled)
+    record{column:c,present:n,missing:len(rows)-n,completenessBps:if len(rows)==0 {none(Int)}else{some(n*10000/len(rows))}}
+  }
+  for i in range(0,width) {summarize(i)}
+}
+
+export fn rowCompletenessBps(rows: List[List[String]],width: Int)->List[Int] {
+  require(0<width && width<17 && len(rows)<257 && len(rows)*width<513,"audit supports at most 512 inspected cells")
+  fn coverage(row: List[String])->Int {
+    fn filled(i: Int)->Bool {if i<len(row){labelKey(row[i])!=""}else{false}}
+    countWhere(range(0,width),filled)*10000/width
+  }
+  for row in rows {coverage(row)}
+}
+
+
+# Compare exact caller-supplied keys. Blank means trim-to-empty; nonblank
+# values are never silently trimmed, case-folded or rewritten.
+fn relationshipCell(s:String)->Bool{textLength(s)<129&&isPrintable(s)}
+export fn dataRelationshipAudit(children:List[String],parents:List[String],allowBlank:Bool)->Record{children:Int,parents:Int,matched:Int,blankChildRows:List[Int],blankParentRows:List[Int],duplicateParentRows:List[Int],orphanChildRows:List[Int],ok:Bool}{
+ require(len(children)<65&&len(parents)<65&&all(children,relationshipCell)&&all(parents,relationshipCell),"invalid relationship evidence")
+ let counts=countBy(parents,fn(x:String)->String{x})
+ let parentRows=range(0,len(parents));let childRows=range(0,len(children))
+ let pb=filter(parentRows,fn(i:Int)->Bool{trim(parents[i])==""})
+ let pd=filter(parentRows,fn(i:Int)->Bool{trim(parents[i])!=""&&1<counts[parents[i]]})
+ let cb=filter(childRows,fn(i:Int)->Bool{trim(children[i])==""})
+ let orphan=filter(childRows,fn(i:Int)->Bool{trim(children[i])!=""&&!has(counts,children[i])})
+ record{children:len(children),parents:len(parents),matched:len(children)-len(cb)-len(orphan),blankChildRows:cb,blankParentRows:pb,duplicateParentRows:pd,orphanChildRows:orphan,ok:len(pb)+len(pd)+len(orphan)==0&&(allowBlank||len(cb)==0)}
+}
+type DriftField=Record{name:String,kind:String,required:Bool}
+fn driftFieldOK(x:DriftField)->Bool{x.name!=""&&trim(x.name)==x.name&&textLength(x.name)<129&&isPrintable(x.name)&&len(intersectList([x.kind],["text","integer","decimal","bool","date","timestamp","bytes","json"]))==1}
+export fn dataSchemaDrift(expected:List[DriftField],observed:List[DriftField])->Record{added:List[String],missing:List[String],typeChanged:List[String],requiredChanged:List[String],orderChanged:Bool,identical:Bool}{
+ require(len(expected)<33&&len(observed)<33&&all(expected,driftFieldOK)&&all(observed,driftFieldOK)&&len(distinctBy(expected,fn(x:DriftField)->String{x.name}))==len(expected)&&len(distinctBy(observed,fn(x:DriftField)->String{x.name}))==len(observed),"invalid data schema comparison")
+ let a=for x in expected{x.name};let b=for x in observed{x.name}
+ let x=dictFromPairs(a,expected);let y=dictFromPairs(b,observed)
+ let added=diffList(b,a);let missing=diffList(a,b)
+ let common=intersectList(a,b)
+ let kinds=filter(common,fn(k:String)->Bool{x[k].kind!=y[k].kind})
+ let required=filter(common,fn(k:String)->Bool{x[k].required!=y[k].required})
+ let reordered=common!=intersectList(b,a)
+ record{added:added,missing:missing,typeChanged:kinds,requiredChanged:required,orderChanged:reordered,identical:len(added)+len(missing)+len(kinds)+len(required)==0&&!reordered}
+}
+export fn dataCompositeKeyAudit(rows:List[List[String]],columns:List[Int])->Record{rows:Int,valid:Int,unique:Int,raggedRows:List[Int],blankRows:List[Int],duplicateRows:List[Int],ok:Bool}{
+ compositeKeyAudit(rows,columns)
+}
+
+# Estimate exact inner and left join output cardinality before materializing
+# rows. Blanks never match, and only row numbers (not key values) are returned.
+export fn dataJoinCardinality(left:List[String],right:List[String],maximumRows:Int)->Record{leftRows:Int,rightRows:Int,matchedLeftRows:Int,innerRows:Int,leftJoinRows:Int,unmatchedLeftRows:List[Int],ambiguousLeftRows:List[Int],blankLeftRows:List[Int],blankRightRows:List[Int],overBudget:Bool}{
+ require(len(left)<=64&&len(right)<=64&&all(left,relationshipCell)&&all(right,relationshipCell)&&1<=maximumRows&&maximumRows<=4096,"invalid join evidence")
+ let counts=countBy(right,fn(s:String)->String{s})
+ let leftIndices=range(0,len(left))
+ let matches=for v in left{if trim(v)==""{0}else{unwrapOr(lookup(counts,v),0)}}
+ let unmatched=filter(leftIndices,fn(i:Int)->Bool{matches[i]==0})
+ let ambiguous=filter(leftIndices,fn(i:Int)->Bool{1<matches[i]})
+ let blankLeft=filter(leftIndices,fn(i:Int)->Bool{trim(left[i])==""})
+ let blankRight=filter(range(0,len(right)),fn(i:Int)->Bool{trim(right[i])==""})
+ let inner=sum(matches)
+ let joined=inner+len(unmatched)
+ record{leftRows:len(left),rightRows:len(right),matchedLeftRows:len(left)-len(unmatched),innerRows:inner,leftJoinRows:joined,unmatchedLeftRows:unmatched,ambiguousLeftRows:ambiguous,blankLeftRows:blankLeft,blankRightRows:blankRight,overBudget:maximumRows<joined}
+}
+
+# Read-only numeric profile of a selected CSV column. Missing and malformed
+# cells are distinct; reported indexes are zero-based after an optional header.
+# Neither the header nor raw cell contents are included in the report.
+type CSVIntObservation=Record{row:Int,blank:Bool,value:Option[Int]}
+export fn dataCsvIntegerProfile(raw:String,separator:String,column:Int,header:Bool)->Record{rows:Int,width:Int,blankRows:List[Int],invalidRows:List[Int],valid:Int,distinct:Int,min:Option[Int],max:Option[Int]} {
+ require(0<=column&&column<8&&textLength(raw,"bytes")<=8192,"invalid CSV profiling input")
+ let table=csvDecode(raw,separator)
+ require(0<len(table)&&len(table)<=65&&0<len(table[0])&&len(table[0])<=8&&column<len(table[0]),"CSV profiling requires 1..8 columns and at most 64 data rows")
+ let rows=if header{slice(table,1,len(table))}else{table}
+ require(len(rows)<=64,"CSV profiling supports at most 64 data rows")
+ let observations=for i in range(0,len(rows)){
+  let value=trim(rows[i][column]);record{row:i,blank:value=="",value:if value==""{none(Int)}else{tryParseInt(value)}}
+ }
+ let profile=profileInts(for item in observations{item.value})
+ let blankRows=for item in filter(observations,fn(x:CSVIntObservation)->Bool{x.blank}){item.row}
+ let invalidRows=for item in filter(observations,fn(x:CSVIntObservation)->Bool{!x.blank&&!isSome(x.value)}){item.row}
+ record{rows:profile.rows,width:len(table[0]),blankRows:blankRows,invalidRows:invalidRows,valid:profile.present,distinct:profile.distinct,min:profile.min,max:profile.max}
+}

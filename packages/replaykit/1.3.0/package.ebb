@@ -1,0 +1,84 @@
+# Pure event playback: returns a virtual schedule, without waiting or dispatch.
+type ReplayEvent = Record{id: String,kind: String,atMs: Int}
+type ReplayStep = Record{eventID: String,kind: String,sourceIndex: Int,sourceMs: Int,tickMs: Int}
+fn replayLabel(s: String)->Bool {trim(s)==s && s!="" && textLength(s)<65 && isPrintable(s)}
+
+export fn replayRows(rows: List[List[String]])->List[ReplayEvent] {
+  require(len(rows)<49,"replay event limit exceeded")
+  for i in range(0,len(rows)) {
+    let row=rows[i]
+    require(len(row)==3,"replay row must have three columns at index "+toText(i))
+    let ms=tryParseInt(row[2])
+    require(isSome(ms),"invalid replay timestamp at index "+toText(i))
+    record{id:row[0],kind:row[1],atMs:unwrapOr(ms,0)}
+  }
+}
+
+export fn planReplay(events: List[ReplayEvent],startMs: Int,stopMs: Int,speed: Int)->List[ReplayStep] {
+  require(len(events)<49,"replay event limit exceeded")
+  require(!(startMs<0) && startMs<stopMs && stopMs<1000000001,"invalid replay window")
+  require(0<speed && speed<65,"invalid replay speed")
+  let ids=for i in range(0,len(events)) {
+    let e=events[i]
+    require(replayLabel(e.id) && replayLabel(e.kind) && !(e.atMs<0) && e.atMs<1000000000,
+      "invalid replay event at index "+toText(i))
+    e.id
+  }
+  require(len(uniqueList(ids))==len(ids),"duplicate replay event ID")
+  let selected=filter(range(0,len(events)),fn(i: Int){!(events[i].atMs<startMs) && events[i].atMs<stopMs})
+  let ordered=sortBy(selected,fn(i: Int){events[i].atMs})
+  for i in ordered {
+    let e=events[i]
+    record{eventID:e.id,kind:e.kind,sourceIndex:i,sourceMs:e.atMs,tickMs:(e.atMs-startMs)/speed}
+  }
+}
+
+type TickBundle=Record{tickMs:Int,ids:List[String]}
+export fn replayTickBundles(events:List[ReplayEvent],startMs:Int,stopMs:Int,speed:Int)->List[TickBundle] {
+  let steps=planReplay(events,startMs,stopMs,speed)
+  let ticks=uniqueList(for s in steps{s.tickMs})
+  fn bundle(t:Int)->TickBundle {
+    fn same(s:ReplayStep)->Bool{s.tickMs==t}
+    record{tickMs:t,ids:for s in filter(steps,same){s.eventID}}
+  }
+  for t in ticks {bundle(t)}
+}
+
+# Bounded deterministic cursor pages. The fingerprint detects stale replay
+# input/options; it is not an authenticated delivery receipt or external action.
+type ReplayCursor=Record{fingerprint:String,offset:Int}
+type ReplayPage=Record{fingerprint:String,total:Int,offset:Int,items:List[ReplayStep],next:Option[ReplayCursor],complete:Bool}
+export fn replayCursorPage(events:List[ReplayEvent],startMs:Int,stopMs:Int,speed:Int,pageSize:Int,cursor:Option[ReplayCursor])->ReplayPage {
+ replaySchedulePage(events,record{startMs:startMs,stopMs:stopMs,speed:speed,pageSize:pageSize},cursor)
+}
+
+# Seek on a virtual clock. All events sharing a tick remain in the same
+# partition. Rebuilding the prefix is caller-owned; nothing is dispatched.
+type ReplaySeek=Record{elapsedMs:Int,total:Int,consumed:List[ReplayStep],remaining:List[ReplayStep],nextTick:Option[Int],complete:Bool}
+export fn seekReplay(events:List[ReplayEvent],startMs:Int,stopMs:Int,speed:Int,elapsedMs:Int)->ReplaySeek {
+  require(0<=elapsedMs&&elapsedMs<=1000000000,"invalid virtual replay seek")
+  let steps=planReplay(events,startMs,stopMs,speed)
+  let groups=partition(steps,fn(s:ReplayStep)->Bool{s.tickMs<=elapsedMs})
+  let consumed=groups.matched
+  let remaining=groups.rejected
+  record{elapsedMs:elapsedMs,total:len(steps),consumed:consumed,remaining:remaining,nextTick:if len(remaining)>0{some(remaining[0].tickMs)}else{none(Int)},complete:len(remaining)==0}
+}
+
+# Compare recorded schedules by event ID, retaining stable caller order.
+# Identical IDs with different type/time are reported, even at the same tick.
+export fn compareReplaySchedules(before:List[ReplayEvent],after:List[ReplayEvent],startMs:Int,stopMs:Int,speed:Int)->Record{added:List[String],removed:List[String],changed:List[String],reordered:Bool,identical:Bool} {
+  require(len(before)<=24&&len(after)<=24,"replay comparison supports up to 24 events per revision")
+  let a=planReplay(before,startMs,stopMs,speed)
+  let b=planReplay(after,startMs,stopMs,speed)
+  let ai=for s in a{s.eventID}
+  let bi=for s in b{s.eventID}
+  let am=dictFromPairs(ai,a)
+  let bm=dictFromPairs(bi,b)
+  let added=filter(bi,fn(id:String)->Bool{!has(am,id)})
+  let removed=filter(ai,fn(id:String)->Bool{!has(bm,id)})
+  let commonA=filter(ai,fn(id:String)->Bool{has(bm,id)})
+  let commonB=filter(bi,fn(id:String)->Bool{has(am,id)})
+  let changed=filter(commonA,fn(id:String)->Bool{am[id].sourceMs!=bm[id].sourceMs||am[id].kind!=bm[id].kind})
+  let reordered=commonA!=commonB
+  record{added:added,removed:removed,changed:changed,reordered:reordered,identical:len(added)+len(removed)+len(changed)==0&&!reordered}
+}

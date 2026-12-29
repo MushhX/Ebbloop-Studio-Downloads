@@ -1,0 +1,147 @@
+# Combine bounded defensive results; absent evidence never implies that a system is safe.
+type AreaEvidence=Record{area:String,checks:Int,warnings:Int,critical:Int}
+type SecurityReport=Record{format:String,areas:List[AreaEvidence],checks:Int,warnings:Int,critical:Int,coverage:String,status:String}
+fn validArea(a:AreaEvidence)->Bool {
+ let names=["netwatch","webaudit","fileguard","logguard","dependencyaudit","configaudit"]
+ isSome(find(names,fn(n){n==a.area})) && 0<a.checks && a.checks<1000001 && !(a.warnings<0) && !(a.critical<0) && !(a.checks<a.warnings+a.critical)
+}
+export fn securityReport(areas:List[AreaEvidence])->SecurityReport {
+ require(len(areas)<7 && all(areas,validArea) && len(distinctBy(areas,fn(a){a.area}))==len(areas),"invalid or duplicate security evidence")
+ let checks=fold(for a in areas {a.checks},0,fn(a:Int,b:Int){a+b})
+ let warnings=fold(for a in areas {a.warnings},0,fn(a:Int,b:Int){a+b})
+ let critical=fold(for a in areas {a.critical},0,fn(a:Int,b:Int){a+b})
+ let coverage=if len(areas)==6{"complete"}else{"partial"}
+ let status=if 0<critical+warnings{"review"}else{if coverage=="complete"{"clear-in-scope"}else{"unknown"}}
+ record{format:"ebbloop-security-report-v1",areas:areas,checks:checks,warnings:warnings,critical:critical,coverage:coverage,status:status}
+}
+
+# Compare ordered aggregate snapshots; timestamps are explicit and evidence stays local.
+type SecuritySnapshot=Record{time:Int,checks:Int,warnings:Int,critical:Int,complete:Bool}
+export fn compareSecurityHistory(rows:List[SecuritySnapshot])->Record{samples:Int,latestWarnings:Int,latestCritical:Int,warningDelta:Int,criticalDelta:Int,partialSamples:Int} {
+ fn valid(x:SecuritySnapshot)->Bool {!(x.time<0) && x.time<253402300800 && !(x.checks<0) && x.checks<11000001 && !(x.warnings<0) && !(x.critical<0) && !(x.checks<x.warnings+x.critical)}
+ require(0<len(rows) && len(rows)<33 && all(rows,valid) && len(distinctBy(rows,fn(x){jsonEncodeCanonical(x.time)}))==len(rows) && rows==sortBy(rows,fn(x){x.time}),"invalid security history")
+ let latest=rows[len(rows)-1]
+ record{samples:len(rows),latestWarnings:latest.warnings,latestCritical:latest.critical,warningDelta:latest.warnings-rows[0].warnings,criticalDelta:latest.critical-rows[0].critical,partialSamples:countWhere(rows,fn(x){!x.complete})}
+}
+
+# Extended report covers eleven defensive evidence domains; v1 remains unchanged.
+export fn securityReportPro(areas:List[AreaEvidence])->SecurityReport {
+ let names=["netwatch","webaudit","fileguard","logguard","dependencyaudit","configaudit","vulnerabilitykit","secretguard","containerguard","cloudguard","incidentkit"]
+ fn valid(x:AreaEvidence)->Bool {isSome(find(names,fn(n){n==x.area})) && 0<x.checks && x.checks<1000001 && !(x.warnings<0) && !(x.critical<0) && !(x.checks<x.warnings+x.critical)}
+ require(len(areas)<12 && all(areas,valid) && len(distinctBy(areas,fn(a){a.area}))==len(areas),"invalid or duplicate pro security evidence")
+ let checks=fold(for a in areas {a.checks},0,fn(a:Int,b:Int){a+b})
+ let warnings=fold(for a in areas {a.warnings},0,fn(a:Int,b:Int){a+b})
+ let critical=fold(for a in areas {a.critical},0,fn(a:Int,b:Int){a+b})
+ let coverage=if len(areas)==11{"complete"}else{"partial"}
+ let status=if 0<critical+warnings{"review"}else{if coverage=="complete"{"clear-in-scope"}else{"unknown"}}
+ record{format:"ebbloop-security-report-v2",areas:areas,checks:checks,warnings:warnings,critical:critical,coverage:coverage,status:status}
+}
+
+
+# Explicit release gate: only facts supplied by the caller are evaluated.
+type AreaRequirement=Record{area:String,minChecks:Int}
+type EvidenceGate=Record{allowed:Bool,missing:List[String],insufficient:List[String],criticalAreas:List[String],warnings:Int}
+fn policyAreaName(name:String)->Bool {
+ let names=["netwatch","webaudit","fileguard","logguard","dependencyaudit","configaudit","vulnerabilitykit","secretguard","containerguard","cloudguard","incidentkit"]
+ isSome(find(names,fn(n){n==name}))
+}
+fn validPolicyEvidence(x:AreaEvidence)->Bool {
+ policyAreaName(x.area) && 0<x.checks && x.checks<1000001 && !(x.warnings<0) && !(x.critical<0) && x.warnings<=x.checks && x.critical<=x.checks && x.warnings+x.critical<=x.checks
+}
+export fn securityEvidenceGate(areas:List[AreaEvidence],required:List[AreaRequirement],maxWarnings:Int)->EvidenceGate {
+ fn validReq(r:AreaRequirement)->Bool {policyAreaName(r.area) && 0<r.minChecks && r.minChecks<1000001}
+ require(len(areas)<12 && all(areas,validPolicyEvidence) && len(distinctBy(areas,fn(a){a.area}))==len(areas),"invalid or duplicate security evidence")
+ require(0<len(required) && len(required)<12 && all(required,validReq) && len(distinctBy(required,fn(r){r.area}))==len(required) && !(maxWarnings<0) && maxWarnings<11000001,"invalid evidence policy")
+ let byArea=groupBy(areas,fn(a){a.area})
+ let missing=for r in filter(required,fn(r){!isSome(lookup(byArea,r.area))}) {r.area}
+ fn tooFew(r:AreaRequirement)->Bool {if isSome(lookup(byArea,r.area)){byArea[r.area][0].checks<r.minChecks}else{false}}
+ let insufficient=for r in filter(required,tooFew) {r.area}
+ let critical=for a in filter(areas,fn(a){0<a.critical}) {a.area}
+ let warnings=fold(for a in areas {a.warnings},0,fn(a:Int,b:Int){a+b})
+ record{allowed:len(missing)+len(insufficient)+len(critical)==0 && warnings<=maxWarnings,missing:missing,insufficient:insufficient,criticalAreas:critical,warnings:warnings}
+}
+
+type EvidenceClock=Record{area:String,checkedAt:Int}
+type EvidenceFreshness=Record{missing:List[String],stale:List[String],fresh:Bool}
+export fn securityEvidenceFreshness(stamps:List[EvidenceClock],required:List[String],now:Int,maxAge:Int)->EvidenceFreshness {
+ require(!(now<0) && now<253402300800 && !(maxAge<0) && maxAge<31536001,"invalid evidence clock")
+ fn validStamp(s:EvidenceClock)->Bool {policyAreaName(s.area) && !(s.checkedAt<0) && s.checkedAt<=now}
+ require(len(stamps)<12 && all(stamps,validStamp) && len(distinctBy(stamps,fn(s){s.area}))==len(stamps),"invalid or duplicate evidence clocks")
+ require(0<len(required) && len(required)<12 && all(required,policyAreaName) && len(distinctBy(required,fn(x:String){x}))==len(required),"invalid evidence scope")
+ let byArea=groupBy(stamps,fn(s){s.area})
+ let missing=filter(required,fn(a){!isSome(lookup(byArea,a))})
+ fn tooOld(a:String)->Bool {if isSome(lookup(byArea,a)){maxAge<now-byArea[a][0].checkedAt}else{false}}
+ let stale=filter(required,tooOld)
+ record{missing:missing,stale:stale,fresh:len(missing)+len(stale)==0}
+}
+
+
+# Scope-bound evidence decisions. A digest identifies caller-supplied metadata,
+# not authenticity, authority to deploy, or proof of a real security posture.
+fn scopePattern(s:String,pattern:String)->Bool{matchResult(regexFindAll(s,pattern,1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn scopeDigest(s:String)->Bool{textLength(s)==64&&scopePattern(s,"^[a-f0-9]{64}$")}
+fn scopeLabel(s:String)->Bool{0<textLength(s)&&textLength(s)<81&&scopePattern(s,"^[A-Za-z0-9_-]+$")}
+fn scopeClock(n:Int)->Bool{!(n<0)&&n<253402300800}
+export fn securityScopeKey(project:String,artifactDigest:String,environment:String)->String{
+ require(scopeLabel(project)&&scopeDigest(artifactDigest)&&scopeLabel(environment),"invalid security scope labels or artifact digest")
+ sha256Text(jsonEncodeCanonical([project,artifactDigest,environment]))
+}
+type ScopedEvidence=Record{area:String,scope:String,checkedAt:Int,checks:Int,warnings:Int,critical:Int}
+type ScopedRequirement=Record{area:String,minChecks:Int,maxWarnings:Int,maxAge:Int}
+type ScopedDecision=Record{area:String,status:String,ageSeconds:Option[Int],checks:Int}
+fn scopedFactValid(x:ScopedEvidence,now:Int)->Bool{
+ validPolicyEvidence(record{area:x.area,checks:x.checks,warnings:x.warnings,critical:x.critical})&&scopeDigest(x.scope)&&scopeClock(x.checkedAt)&&x.checkedAt<=now
+}
+fn scopedFacts(rows:List[ScopedEvidence],now:Int)->Bool{
+ len(rows)<12&&all(rows,fn(x){scopedFactValid(x,now)})&&len(distinctBy(rows,fn(x){x.area}))==len(rows)
+}
+fn scopedReqValid(x:ScopedRequirement)->Bool{
+ policyAreaName(x.area)&&0<x.minChecks&&x.minChecks<1000001&&!(x.maxWarnings<0)&&x.maxWarnings<1000001&&!(x.maxAge<0)&&x.maxAge<31536001
+}
+export fn securityScopedGate(areas:List[ScopedEvidence],required:List[ScopedRequirement],scope:String,now:Int)->Record{allowed:Bool,decisions:List[ScopedDecision],criticalAreas:List[String],receiptDigest:String}{
+ require(scopeDigest(scope)&&scopeClock(now)&&scopedFacts(areas,now)&&0<len(required)&&len(required)<12&&all(required,scopedReqValid)&&len(distinctBy(required,fn(x){x.area}))==len(required),"invalid scoped evidence or policy")
+ let facts=sortBy(areas,fn(x){x.area});let policy=sortBy(required,fn(x){x.area})
+ let byArea=groupBy(facts,fn(x){x.area})
+ fn review(r:ScopedRequirement)->ScopedDecision{
+  if !has(byArea,r.area){record{area:r.area,status:"missing",ageSeconds:none(Int),checks:0}}else{
+   let x=byArea[r.area][0]
+   if x.scope!=scope{record{area:r.area,status:"wrong-scope",ageSeconds:none(Int),checks:0}}else{
+    let age=now-x.checkedAt
+    let status=if r.maxAge<age{"stale"}else{if x.checks<r.minChecks{"insufficient"}else{if 0<x.critical{"critical"}else{if r.maxWarnings<x.warnings{"warning-budget"}else{"clear"}}}}
+    record{area:r.area,status:status,ageSeconds:some(age),checks:x.checks}
+   }
+  }
+ }
+ let decisions=for r in policy{review(r)}
+ let critical=for x in filter(facts,fn(x){x.scope==scope&&0<x.critical}){x.area}
+ let digest=sha256Text(jsonEncodeCanonical(record{areas:facts,required:policy,scope:scope,now:now}))
+ record{allowed:len(critical)==0&&all(decisions,fn(x){x.status=="clear"}),decisions:decisions,criticalAreas:critical,receiptDigest:digest}
+}
+type ScopedDelta=Record{area:String,checksDelta:Int,warningsDelta:Int,criticalDelta:Int,clockRegressed:Bool}
+export fn securityScopedCompare(before:List[ScopedEvidence],after:List[ScopedEvidence],scope:String,now:Int)->Record{status:String,missingAfter:List[String],newAreas:List[String],comparableAreas:Int,changes:List[ScopedDelta]}{
+ require(scopeDigest(scope)&&scopeClock(now)&&scopedFacts(before,now)&&scopedFacts(after,now),"invalid scoped history")
+ let first=sortBy(filter(before,fn(x){x.scope==scope}),fn(x){x.area});let second=sortBy(filter(after,fn(x){x.scope==scope}),fn(x){x.area})
+ let old=groupBy(first,fn(x){x.area});let current=groupBy(second,fn(x){x.area})
+ let oldNames=keys(old);let newNames=keys(current)
+ let missing=diffList(oldNames,newNames);let added=diffList(newNames,oldNames);let both=intersectList(oldNames,newNames)
+ fn delta(area:String)->ScopedDelta{
+  let a=old[area][0];let b=current[area][0]
+  record{area:area,checksDelta:b.checks-a.checks,warningsDelta:b.warnings-a.warnings,criticalDelta:b.critical-a.critical,clockRegressed:b.checkedAt<a.checkedAt}
+ }
+ let changes=for area in both{delta(area)}
+ let status=if 0<len(missing)||any(changes,fn(c){c.clockRegressed}){"incomplete"}else{if len(changes)==0{"unknown"}else{"comparable"}}
+ record{status:status,missingAfter:missing,newAreas:added,comparableAreas:len(changes),changes:changes}
+}
+
+# A restore drill is evidence only. No backup, restore, deletion or
+# production change is performed. Times are caller-supplied UTC seconds.
+type RestoreDrill=Record{backupAt:Int,incidentAt:Int,startedAt:Int,finishedAt:Int,expectedDigest:String,restoredDigest:String,isolated:Bool,checks:Int,passed:Int}
+export fn securityRestoreDrillGate(evidence:RestoreDrill,maxRpo:Int,maxRto:Int,minChecks:Int)->Record{allowed:Bool,reason:String,rpoSeconds:Int,rtoSeconds:Int,integrityMatches:Bool,checkCoverageBps:Int}{
+ require(scopeClock(evidence.backupAt)&&scopeClock(evidence.incidentAt)&&scopeClock(evidence.startedAt)&&scopeClock(evidence.finishedAt)&&evidence.backupAt<=evidence.incidentAt&&evidence.incidentAt<=evidence.startedAt&&evidence.startedAt<=evidence.finishedAt&&scopeDigest(evidence.expectedDigest)&&scopeDigest(evidence.restoredDigest)&&0<=evidence.passed&&evidence.passed<=evidence.checks&&evidence.checks<=1000000&&0<=maxRpo&&maxRpo<=31536000&&0<=maxRto&&maxRto<=31536000&&1<=minChecks&&minChecks<=1000000,"invalid restore drill evidence")
+ let rpo=evidence.incidentAt-evidence.backupAt
+ let rto=evidence.finishedAt-evidence.incidentAt
+ let integrity=evidence.expectedDigest==evidence.restoredDigest
+ let coverage=if evidence.checks==0{0}else{evidence.passed*10000/evidence.checks}
+ let reason=if !evidence.isolated{"not-isolated"}else{if !integrity{"digest-mismatch"}else{if evidence.checks<minChecks{"insufficient-checks"}else{if evidence.passed!=evidence.checks{"failed-checks"}else{if maxRpo<rpo{"rpo-exceeded"}else{if maxRto<rto{"rto-exceeded"}else{"ready"}}}}}}
+ record{allowed:reason=="ready",reason:reason,rpoSeconds:rpo,rtoSeconds:rto,integrityMatches:integrity,checkCoverageBps:coverage}
+}
