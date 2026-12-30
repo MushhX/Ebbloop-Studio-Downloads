@@ -2,7 +2,7 @@
 
 Descargas oficiales y documentación de Ebbloop para Windows y Linux x64. Ebbloop ejecuta programas `.ebb`; puedes usarlo para automatizar informes, procesar datos y crear aplicaciones y gráficos de ejemplo sin instalar Go.
 
-**Versión documentada: [v0.6.9-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.9-alpha)**. Es una versión preliminar, no estable. Distribución bajo licencia [MIT](LICENSE), con manifiestos firmados Ed25519.
+**Versión documentada: [v0.7.0-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.7.0-alpha)**. Es una versión preliminar, no estable. Distribución bajo licencia [MIT](LICENSE), con manifiestos firmados Ed25519.
 
 > **[Prueba Ebbloop online](https://mushhx.github.io/Ebbloop-Playground/)**. Ejecuta codigo real en tu navegador, sin instalar nada ni crear una cuenta. Incluye ejemplos interactivos de funciones, colecciones y CSV.
 
@@ -18,7 +18,7 @@ Descargas oficiales y documentación de Ebbloop para Windows y Linux x64. Ebbloo
 
 Para las funciones del catálogo de paquetes, usa [Ebbloop Studio v0.6.5-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.5-alpha) o posterior compatible.
 
-## Novedades de 0.6.9-alpha
+## Historial: novedades de 0.6.9-alpha
 
 - Lenguaje e intérprete ampliados: tipos, funciones, bytecode, concurrencia acotada, herramientas y compatibilidad.
 - 71 familias y 391 versiones de paquetes; el índice v3 está firmado y las 292 versiones anteriores conservan sus bytes.
