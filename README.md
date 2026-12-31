@@ -2,7 +2,7 @@
 
 Descargas oficiales y documentación de Ebbloop para Windows y Linux x64. Ebbloop ejecuta programas `.ebb`; puedes usarlo para automatizar informes, procesar datos y crear aplicaciones y gráficos de ejemplo sin instalar Go.
 
-**Versión documentada: [v0.7.0-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.7.0-alpha)**. Es una versión preliminar, no estable. Distribución bajo licencia [MIT](LICENSE), con manifiestos firmados Ed25519.
+**Versión documentada: [v0.8.0-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.8.0-alpha)**. Es una versión preliminar, no estable. Distribución bajo licencia [MIT](LICENSE), con manifiestos firmados Ed25519.
 
 > **[Prueba Ebbloop online](https://mushhx.github.io/Ebbloop-Playground/)**. Ejecuta codigo real en tu navegador, sin instalar nada ni crear una cuenta. Incluye ejemplos interactivos de funciones, colecciones y CSV.
 
@@ -17,6 +17,14 @@ Descargas oficiales y documentación de Ebbloop para Windows y Linux x64. Ebbloo
 | Crear y publicar mis propios paquetes | [Guía de autoría](docs/crear-paquetes.md) |
 
 Para las funciones del catálogo de paquetes, usa [Ebbloop Studio v0.6.5-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/tag/v0.6.5-alpha) o posterior compatible.
+
+## Novedades de 0.8.0-alpha
+
+- Compilación nativa AOT para el subconjunto estático y ejecución por lotes.
+- Backend SQLite concurrente, SQL tipado, colas persistentes, migraciones y planes PostgreSQL.
+- IA local ONNX ampliada, ciencia, IoT y juegos 2D/3D.
+- Cut, Android, VS Code 0.11.0, Playground, DevOps y herramientas de desarrollo.
+- 74 familias de paquetes y 421 versiones. Sigue siendo software experimental. [Notas y límites](docs/version-0.8.0.md).
 
 ## Historial: novedades de 0.6.9-alpha
 
