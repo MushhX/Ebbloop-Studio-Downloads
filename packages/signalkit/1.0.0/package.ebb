@@ -1,0 +1,41 @@
+# SignalKit 1.0.0: bounded numerical signal analysis, offline.
+# Frequencies are in Hz. Spectrum returns the one-sided normalized DFT;
+# magnitudes are not doubled and are not a calibrated power spectral density.
+
+type SignalBin=Record{bin:Int,frequencyHz:Float64,real:Float64,imaginary:Float64,magnitude:Float64}
+
+fn signalSampleValid(x:Float64)->Bool{Float64::abs(x)<=float64("1e100")}
+export fn signalSpectrum(values:List[Float64],sampleRateHz:Float64)->List[SignalBin]{
+ require(0<len(values)&&len(values)<=63&&all(values,signalSampleValid)&&float64("0")<sampleRateHz&&sampleRateHz<=float64("1000000000"),"invalid signal spectrum dimensions")
+ let n=len(values)
+ let d=float64FromInt(n)
+ let spectrum=Float64::spectrum(values)
+ for k in range(0,n/2+1){
+  record{bin:k,frequencyHz:sampleRateHz*float64FromInt(k)/d,real:matrixGet(spectrum,k,0),imaginary:matrixGet(spectrum,k,1),magnitude:matrixGet(spectrum,k,2)}
+ }
+}
+
+export fn signalRms(values:List[Float64])->Float64{
+ require(0<len(values)&&len(values)<=128&&all(values,signalSampleValid),"invalid RMS samples")
+ Float64::norm(values)/Float64::sqrt(float64FromInt(len(values)))
+}
+
+export fn signalMovingAverage(values:List[Float64],window:Int)->List[Float64]{
+ require(0<len(values)&&len(values)<=128&&0<window&&window<=32&&all(values,signalSampleValid),"invalid moving average dimensions")
+ Float64::movingAverage(values,window)
+}
+
+# Ignore DC and select the first lowest-index bin in a measured tie.
+# The result is absent if all non-DC bins are zero or below the threshold.
+export fn signalDominant(values:List[Float64],sampleRateHz:Float64,threshold:Float64)->Option[SignalBin]{
+ require(float64("0")<=threshold&&threshold<=float64("1e100"),"invalid signal threshold")
+ let bins=signalSpectrum(values,sampleRateHz)
+ if len(bins)<2{none(SignalBin)}else{
+  let tail=slice(bins,1,len(bins))
+  let best=Float64::maxOf(for bin in tail{bin.magnitude})
+  if best<=float64("0")||best<threshold{none(SignalBin)}else{
+   let winners=filter(tail,fn(bin:SignalBin)->Bool{bin.magnitude==best})
+   some(winners[0])
+  }
+ }
+}

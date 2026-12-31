@@ -1,0 +1,170 @@
+# PhysicsKit 1.2.0: deterministic, bounded 3D game simulation helpers.
+# World units are arbitrary; delta is displacement for one simulation step.
+type Vec3=Record{x:Float64,y:Float64,z:Float64}
+type Box3=Record{minimum:Vec3,maximum:Vec3}
+type SweepAxis=Record{valid:Bool,enter:Float64,exit:Float64,normal:Float64}
+type Impact=Record{fraction:Float64,normal:Vec3,initialOverlap:Bool}
+type Body=Record{position:Vec3,velocity:Vec3}
+
+fn validVec(v:Vec3)->Bool{Float64::abs(v.x)<=float64("1000000")&&Float64::abs(v.y)<=float64("1000000")&&Float64::abs(v.z)<=float64("1000000")}
+fn validBox(b:Box3)->Bool{validVec(b.minimum)&&validVec(b.maximum)&&b.minimum.x<b.maximum.x&&b.minimum.y<b.maximum.y&&b.minimum.z<b.maximum.z}
+fn plus(a:Vec3,b:Vec3)->Vec3{record{x:a.x+b.x,y:a.y+b.y,z:a.z+b.z}}
+fn times(a:Vec3,s:Float64)->Vec3{record{x:a.x*s,y:a.y*s,z:a.z*s}}
+fn zeroVec()->Vec3{record{x:float64("0"),y:float64("0"),z:float64("0")}}
+fn overlap(a:Box3,b:Box3)->Bool{a.minimum.x<b.maximum.x&&b.minimum.x<a.maximum.x&&a.minimum.y<b.maximum.y&&b.minimum.y<a.maximum.y&&a.minimum.z<b.maximum.z&&b.minimum.z<a.maximum.z}
+fn safeDelta(d:Float64)->Bool{d==float64("0")||Float64::abs(d)>=float64("0.000000001")}
+
+export fn aabbOverlap(a:Box3,b:Box3)->Bool{
+ require(validBox(a)&&validBox(b),"invalid 3D box")
+ overlap(a,b)
+}
+
+export fn aabbTranslate(box:Box3,delta:Vec3)->Box3{
+ require(validBox(box)&&validVec(delta),"invalid movement")
+ let result=record{minimum:plus(box.minimum,delta),maximum:plus(box.maximum,delta)}
+ require(validBox(result),"movement left supported world")
+ result
+}
+
+fn axis(aMin:Float64,aMax:Float64,bMin:Float64,bMax:Float64,d:Float64)->SweepAxis{
+ if d==float64("0"){
+  record{valid:!(aMax<bMin||bMax<aMin),enter:float64("-1e18"),exit:float64("1e18"),normal:float64("0")}
+ }else{
+  let near=(bMin-aMax)/d
+  let far=(bMax-aMin)/d
+  record{valid:true,enter:Float64::min(near,far),exit:Float64::max(near,far),normal:if d<float64("0"){float64("1")}else{float64("-1")}}
+ }
+}
+
+export fn sweepAabb(moving:Box3,solid:Box3,delta:Vec3)->Option[Impact]{
+ require(validBox(moving)&&validBox(solid)&&validVec(delta)&&safeDelta(delta.x)&&safeDelta(delta.y)&&safeDelta(delta.z),"invalid swept movement")
+ if overlap(moving,solid){some(record{fraction:float64("0"),normal:zeroVec(),initialOverlap:true})}else{
+  let x=axis(moving.minimum.x,moving.maximum.x,solid.minimum.x,solid.maximum.x,delta.x)
+  let y=axis(moving.minimum.y,moving.maximum.y,solid.minimum.y,solid.maximum.y,delta.y)
+  let z=axis(moving.minimum.z,moving.maximum.z,solid.minimum.z,solid.maximum.z,delta.z)
+  let entry=Float64::max(x.enter,Float64::max(y.enter,z.enter))
+  let leave=Float64::min(x.exit,Float64::min(y.exit,z.exit))
+  if !(x.valid&&y.valid&&z.valid)||entry<float64("0")||float64("1")<entry||leave<entry{none(Impact)}else{
+   let normal=if entry==x.enter{record{x:x.normal,y:float64("0"),z:float64("0")}}else{
+    if entry==y.enter{record{x:float64("0"),y:y.normal,z:float64("0")}}else{record{x:float64("0"),y:float64("0"),z:z.normal}}
+   }
+   some(record{fraction:entry,normal:normal,initialOverlap:false})
+  }
+ }
+}
+
+# Semi-implicit Euler: v'=v+a*dt, p'=p+v'*dt. Bounded step and world.
+export fn integrateBody(body:Body,acceleration:Vec3,seconds:Float64)->Body{
+ require(validVec(body.position)&&validVec(body.velocity)&&validVec(acceleration)&&float64("0")<=seconds&&seconds<=float64("0.25"),"invalid simulation step")
+ let velocity=plus(body.velocity,times(acceleration,seconds))
+ let position=plus(body.position,times(velocity,seconds))
+ require(validVec(position)&&validVec(velocity),"simulation left supported world")
+ record{position:position,velocity:velocity}
+}
+
+fn axisNormal(n:Vec3)->Bool{
+ let a=Float64::abs(n.x)
+ let b=Float64::abs(n.y)
+ let c=Float64::abs(n.z)
+ let one=float64("1")
+ let zero=float64("0")
+ (a==zero||a==one)&&(b==zero||b==one)&&(c==zero||c==one)&&a+b+c==one
+}
+
+# Reflect only the incoming component on a cardinal collision normal.
+export fn bounceVelocity(velocity:Vec3,normal:Vec3,restitution:Float64)->Vec3{
+ require(validVec(velocity)&&axisNormal(normal)&&float64("0")<=restitution&&restitution<=float64("1"),"invalid contact normal or restitution")
+ let projected=velocity.x*normal.x+velocity.y*normal.y+velocity.z*normal.z
+ if projected>=float64("0"){velocity}else{
+  plus(velocity,times(normal,(float64("0")-projected)*(float64("1")+restitution)))
+ }
+}
+
+type WorldImpact=Record{index:Int,fraction:Float64,normal:Vec3,initialOverlap:Bool}
+
+# First impact in a bounded group; lowest input index breaks equal-time ties.
+export fn sweepAabbWorld(moving:Box3,solids:List[Box3],delta:Vec3)->Option[WorldImpact]{
+ require(validBox(moving)&&validVec(delta)&&safeDelta(delta.x)&&safeDelta(delta.y)&&safeDelta(delta.z)&&len(solids)<=8,"invalid world sweep")
+ fn hit(index:Int)->Option[WorldImpact]{
+  match sweepAabb(moving,solids[index],delta){some(v){some(record{index:index,fraction:v.fraction,normal:v.normal,initialOverlap:v.initialOverlap})}none{none(WorldImpact)}}
+ }
+ let hits=filterMap(range(0,len(solids)),hit)
+ if len(hits)==0{none(WorldImpact)}else{
+  let first=Float64::minOf(for contact in hits{contact.fraction})
+  some(filter(hits,fn(contact:WorldImpact)->Bool{contact.fraction==first})[0])
+ }
+}
+
+# Exact rational clock: phase is a fractional tick numerator in [0,1e9).
+# The caller owns time and state; excess whole ticks are reported, not hidden.
+type FramePlan=Record{steps:Int,droppedSteps:Int,phase:Int,alpha:Float64}
+export fn fixedFramePlan(phase:Int,elapsedNanos:Int,hz:Int,maxSteps:Int)->FramePlan{
+ require(0<=phase&&phase<1000000000&&0<=elapsedNanos&&elapsedNanos<=10000000000&&1<=hz&&hz<=240&&1<=maxSteps&&maxSteps<=32,"invalid fixed simulation clock")
+ let accumulated=phase+elapsedNanos*hz
+ let due=accumulated/1000000000
+ let carry=accumulated%1000000000
+ let steps=if due<maxSteps{due}else{maxSteps}
+ record{steps:steps,droppedSteps:due-steps,phase:carry,alpha:float64FromInt(carry)/float64("1000000000")}
+}
+
+# Render interpolation only; never alters or advances simulation state.
+fn blendVec(a:Vec3,b:Vec3,alpha:Float64)->Vec3{
+ if alpha==float64("0"){a}else{if alpha==float64("1"){b}else{
+  plus(times(a,float64("1")-alpha),times(b,alpha))
+ }}
+}
+export fn interpolateBody(previous:Body,current:Body,alpha:Float64)->Body{
+ require(validVec(previous.position)&&validVec(previous.velocity)&&validVec(current.position)&&validVec(current.velocity)&&float64("0")<=alpha&&alpha<=float64("1"),"invalid interpolation")
+ record{position:blendVec(previous.position,current.position,alpha),velocity:blendVec(previous.velocity,current.velocity,alpha)}
+}
+
+# Integer 2D collision/sliding. X resolves before Y; there is no substep
+# approximation or floating-point precision loss. Coordinates are arbitrary
+# fixed-point units, with Y pointing upward.
+type Point2I=Record{x:Int,y:Int}
+type Box2I=Record{minX:Int,minY:Int,maxX:Int,maxY:Int}
+type AxisContact2=Record{index:Int,distance:Int}
+type Move2DResult=Record{box:Box2I,moved:Point2I,contactX:Option[Int],contactY:Option[Int],initialOverlap:Bool,grounded:Bool}
+
+fn bounded2(v:Int)->Bool{-1000000<=v&&v<=1000000}
+fn validBox2(b:Box2I)->Bool{bounded2(b.minX)&&bounded2(b.minY)&&bounded2(b.maxX)&&bounded2(b.maxY)&&b.minX<b.maxX&&b.minY<b.maxY}
+fn overlap2(a:Box2I,b:Box2I)->Bool{a.minX<b.maxX&&b.minX<a.maxX&&a.minY<b.maxY&&b.minY<a.maxY}
+fn translate2(b:Box2I,x:Int,y:Int)->Box2I{record{minX:b.minX+x,maxX:b.maxX+x,minY:b.minY+y,maxY:b.maxY+y}}
+fn magnitude2(n:Int)->Int{if n<0{0-n}else{n}}
+
+# Compute the gap to a static face in the direction of motion, provided the
+# other axis overlaps by positive length. Zero gap is a resting contact.
+fn faceGap2(a:Box2I,b:Box2I,xAxis:Bool,d:Int)->Option[Int]{
+ let cross=if xAxis{a.minY<b.maxY&&b.minY<a.maxY}else{a.minX<b.maxX&&b.minX<a.maxX}
+ let near=if xAxis{b.minX-a.maxX}else{b.minY-a.maxY}
+ let far=if xAxis{b.maxX-a.minX}else{b.maxY-a.minY}
+ if !cross||d==0{none(Int)}else{if d>0&&near>=0&&near<=d{some(near)}else{if d<0&&far<=0&&far>=d{some(far)}else{none(Int)}}}
+}
+
+fn resolveAxis2(a:Box2I,solids:List[Box2I],xAxis:Bool,d:Int)->AxisContact2{
+ let initial=record{index:(0-1),distance:d}
+ fn contact(i:Int)->Option[AxisContact2]{match faceGap2(a,solids[i],xAxis,d){some(gap){some(record{index:i,distance:gap})}none{none(AxisContact2)}}}
+ fold(filterMap(range(0,len(solids)),contact),initial,fn(best:AxisContact2,candidate:AxisContact2)->AxisContact2{
+  if best.index<0||magnitude2(candidate.distance)<magnitude2(best.distance){candidate}else{best}
+ })
+}
+
+fn contactIndex2(contact:AxisContact2)->Option[Int]{if contact.index<0{none(Int)}else{some(contact.index)}}
+
+# Movement stops at the nearest face and slides on the other axis. On ties,
+# the earliest obstacle in input order wins. Initially overlapping objects
+# are returned unchanged; caller must resolve penetration separately.
+export fn moveAabb2D(moving:Box2I,solids:List[Box2I],delta:Point2I)->Move2DResult{
+ require(validBox2(moving)&&bounded2(delta.x)&&bounded2(delta.y)&&len(solids)<=16&&all(solids,validBox2),"invalid integer 2D movement")
+ if any(solids,fn(s:Box2I)->Bool{overlap2(moving,s)}){
+  record{box:moving,moved:record{x:0,y:0},contactX:none(Int),contactY:none(Int),initialOverlap:true,grounded:false}
+ }else{
+  let cx=resolveAxis2(moving,solids,true,delta.x)
+  let horizontal=translate2(moving,cx.distance,0)
+  let cy=resolveAxis2(horizontal,solids,false,delta.y)
+  let result=translate2(horizontal,0,cy.distance)
+  require(validBox2(result),"2D movement left supported world")
+  let grounded=any(solids,fn(s:Box2I)->Bool{result.minY==s.maxY&&result.minX<s.maxX&&s.minX<result.maxX})
+  record{box:result,moved:record{x:cx.distance,y:cy.distance},contactX:contactIndex2(cx),contactY:contactIndex2(cy),initialOverlap:false,grounded:grounded}
+ }
+}

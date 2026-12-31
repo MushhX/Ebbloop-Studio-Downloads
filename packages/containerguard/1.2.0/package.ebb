@@ -1,0 +1,77 @@
+# Static review of an explicitly supplied container configuration inventory.
+type ContainerEvidence=Record{id:String,pinned:Bool,root:Bool,privileged:Bool,readOnly:Bool,hostNetwork:Bool,unrestrictedCapabilities:Bool}
+export fn reviewContainers(rows:List[ContainerEvidence])->Record{containers:Int,checks:Int,critical:Int,warnings:Int,affected:Int} {
+ require(len(rows)<129 && all(rows,fn(x){x.id!="" && textLength(x.id)<129 && trim(x.id)==x.id && isPrintable(x.id)}) && len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid container inventory")
+ let critical=fold(for x in rows{(if x.privileged{1}else{0})+(if x.unrestrictedCapabilities{1}else{0})},0,fn(a:Int,b:Int){a+b})
+ let warnings=fold(for x in rows{(if !x.pinned{1}else{0})+(if x.root{1}else{0})+(if !x.readOnly{1}else{0})+(if x.hostNetwork{1}else{0})},0,fn(a:Int,b:Int){a+b})
+ let affected=countWhere(rows,fn(x){!x.pinned || x.root || x.privileged || !x.readOnly || x.hostNetwork || x.unrestrictedCapabilities})
+ record{containers:len(rows),checks:len(rows)*6,critical:critical,warnings:warnings,affected:affected}
+}
+
+
+# Review caller-supplied offline metadata only. No live access or identifiers
+# in the result; approval/verification fields are observations, not proof.
+fn guardID(s:String)->Bool{s!=""&&textLength(s)<129&&trim(s)==s&&isPrintable(s)}
+fn guardTime(n:Int)->Bool{!(n<0)&&n<253402300800}
+fn guardObserved(t:Option[Int],now:Int)->Bool{!isSome(t)||(guardTime(unwrapOr(t,0))&&unwrapOr(t,0)<=now)}
+fn guardStale(t:Option[Int],now:Int,age:Int)->Bool{isSome(t)&&age<now-unwrapOr(t,now)}
+fn guardAge(n:Int)->Bool{0<n&&n<315360001}
+
+type MountFact=Record{id:String,bindHost:Bool,writable:Bool,sensitive:Bool,approved:Bool}
+export fn containerMountReview(rows:List[MountFact])->Record{mounts:Int,sensitiveWritable:Int,unapprovedWritable:Int,affected:Int,ok:Bool}{
+ require(len(rows)<49&&all(rows,fn(x){guardID(x.id)})&&len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid mount inventory")
+ let critical=countWhere(rows,fn(x){x.bindHost&&x.writable&&x.sensitive})
+ let warnings=countWhere(rows,fn(x){x.bindHost&&x.writable&&!x.sensitive&&!x.approved})
+ record{mounts:len(rows),sensitiveWritable:critical,unapprovedWritable:warnings,affected:critical+warnings,ok:critical+warnings==0}
+}
+type ImageFact=Record{id:String,pinned:Bool,verified:Bool,lastScan:Option[Int],critical:Int,high:Int}
+fn imageFactValid(x:ImageFact,now:Int)->Bool{guardID(x.id)&&guardObserved(x.lastScan,now)&&!(x.critical<0)&&x.critical<1000001&&!(x.high<0)&&x.high<1000001&&(isSome(x.lastScan)||x.critical+x.high==0)}
+export fn containerImageReview(rows:List[ImageFact],now:Int,maximumScanAge:Int)->Record{images:Int,unpinned:Int,unverified:Int,scanMissing:Int,scanStale:Int,critical:Int,high:Int,affected:Int,ok:Bool}{
+ require(len(rows)<49&&guardTime(now)&&guardAge(maximumScanAge)&&all(rows,fn(x){imageFactValid(x,now)})&&len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid image observations")
+ let unpinned=countWhere(rows,fn(x){!x.pinned});let unverified=countWhere(rows,fn(x){!x.verified})
+ let missing=countWhere(rows,fn(x){!isSome(x.lastScan)});let stale=countWhere(rows,fn(x){guardStale(x.lastScan,now,maximumScanAge)})
+ let affected=countWhere(rows,fn(x){!x.pinned||!x.verified||!isSome(x.lastScan)||guardStale(x.lastScan,now,maximumScanAge)||0<x.critical+x.high})
+ record{images:len(rows),unpinned:unpinned,unverified:unverified,scanMissing:missing,scanStale:stale,critical:sum(rows,fn(x){x.critical}),high:sum(rows,fn(x){x.high}),affected:affected,ok:affected==0}
+}
+type ResourceFact=Record{id:String,cpu:Option[Int],memory:Option[Int],pids:Option[Int]}
+fn validResourceLimit(v:Option[Int])->Bool{!isSome(v)||(0<unwrapOr(v,0)&&unwrapOr(v,0)<1000000001)}
+fn missingResource(v:Option[Int])->Int{if isSome(v){0}else{1}}
+fn exceededResource(v:Option[Int],max:Int)->Int{if max<unwrapOr(v,0){1}else{0}}
+type ResourceFinding=Record{missing:Int,exceeds:Int}
+export fn containerResourceReview(rows:List[ResourceFact],cpuMax:Int,memoryMax:Int,pidsMax:Int)->Record{containers:Int,missingLimits:Int,exceedingLimits:Int,affected:Int,ok:Bool}{
+ require(len(rows)<49&&all([cpuMax,memoryMax,pidsMax],fn(n:Int)->Bool{0<n&&n<1000000001})&&all(rows,fn(x){guardID(x.id)&&validResourceLimit(x.cpu)&&validResourceLimit(x.memory)&&validResourceLimit(x.pids)})&&len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid resource limit evidence")
+ let items=for x in rows{record{missing:missingResource(x.cpu)+missingResource(x.memory)+missingResource(x.pids),exceeds:exceededResource(x.cpu,cpuMax)+exceededResource(x.memory,memoryMax)+exceededResource(x.pids,pidsMax)}}
+ let affected=countWhere(items,fn(x){0<x.missing+x.exceeds})
+ record{containers:len(rows),missingLimits:sum(items,fn(x){x.missing}),exceedingLimits:sum(items,fn(x){x.exceeds}),affected:affected,ok:affected==0}
+}
+
+# Conservative, offline rolling replacement planner. Inputs are observations
+# from the caller, not proof of actual scheduler health. Never executes.
+type RolloutFacts=Record{desired:Int,oldRunning:Int,oldReady:Int,newRunning:Int,newReady:Int,maxSurge:Int,maxUnavailable:Int,freeCPU:Int,freeMemory:Int,requestCPU:Int,requestMemory:Int}
+type RolloutStep=Record{action:String,count:Int,minimumReady:Int,observedReady:Int,totalRunning:Int,maximumRunning:Int,capacityForNew:Int,safeReadyStops:Int,safeUnreadyStops:Int}
+fn rolloutMin(a:Int,b:Int)->Int{if a<b{a}else{b}}
+fn rolloutNonnegative(n:Int)->Int{if n<0{0}else{n}}
+export fn containerRolloutStep(f:RolloutFacts)->RolloutStep{
+ require(1<=f.desired&&f.desired<=128&&0<=f.oldRunning&&f.oldRunning<=f.desired&&0<=f.oldReady&&f.oldReady<=f.oldRunning&&0<=f.newRunning&&f.newRunning<=f.desired&&0<=f.newReady&&f.newReady<=f.newRunning&&0<=f.maxSurge&&f.maxSurge<=128&&0<=f.maxUnavailable&&f.maxUnavailable<f.desired&&0<f.maxSurge+f.maxUnavailable&&0<=f.freeCPU&&f.freeCPU<=1000000000&&0<=f.freeMemory&&f.freeMemory<=1000000000&&0<f.requestCPU&&f.requestCPU<=1000000000&&0<f.requestMemory&&f.requestMemory<=1000000000,"invalid rollout observations or limits")
+ let minimum=f.desired-f.maxUnavailable
+ let ready=f.oldReady+f.newReady
+ let total=f.oldRunning+f.newRunning
+ let maximum=f.desired+f.maxSurge
+ let canStart=rolloutMin(f.desired-f.newRunning,rolloutMin(rolloutNonnegative(maximum-total),rolloutMin(f.freeCPU/f.requestCPU,f.freeMemory/f.requestMemory)))
+ # Never stop any replica when already below availability floor.
+ let safeReady=if ready<minimum{0}else{rolloutMin(f.oldReady,ready-minimum)}
+ let safeUnready=if ready<minimum{0}else{f.oldRunning-f.oldReady}
+ let action=if f.oldRunning==0&&f.newReady==f.desired{"complete"}else{
+  if total>maximum{"review-capacity"}else{
+   if canStart>0{"start-one"}else{
+    if ready<minimum{"wait-unhealthy"}else{
+     if safeUnready>0{"retire-one-unready-old"}else{
+      if safeReady>0{"retire-one-ready-old"}else{"wait-readiness-or-capacity"}
+     }
+    }
+   }
+  }
+ }
+ let count=if action=="start-one"||action=="retire-one-unready-old"||action=="retire-one-ready-old"{1}else{0}
+ record{action:action,count:count,minimumReady:minimum,observedReady:ready,totalRunning:total,maximumRunning:maximum,capacityForNew:canStart,safeReadyStops:safeReady,safeUnreadyStops:safeUnready}
+}

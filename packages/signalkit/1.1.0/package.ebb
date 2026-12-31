@@ -1,0 +1,70 @@
+# SignalKit 1.1.0: bounded numerical signal analysis, offline.
+# Frequencies are in Hz. Spectrum returns the one-sided normalized DFT;
+# magnitudes are not doubled and are not a calibrated power spectral density.
+
+type SignalBin=Record{bin:Int,frequencyHz:Float64,real:Float64,imaginary:Float64,magnitude:Float64}
+
+fn signalSampleValid(x:Float64)->Bool{Float64::abs(x)<=float64("1e100")}
+export fn signalSpectrum(values:List[Float64],sampleRateHz:Float64)->List[SignalBin]{
+ require(0<len(values)&&len(values)<=63&&all(values,signalSampleValid)&&float64("0")<sampleRateHz&&sampleRateHz<=float64("1000000000"),"invalid signal spectrum dimensions")
+ let n=len(values)
+ let d=float64FromInt(n)
+ let spectrum=Float64::spectrum(values)
+ for k in range(0,n/2+1){
+  record{bin:k,frequencyHz:sampleRateHz*float64FromInt(k)/d,real:matrixGet(spectrum,k,0),imaginary:matrixGet(spectrum,k,1),magnitude:matrixGet(spectrum,k,2)}
+ }
+}
+
+export fn signalRms(values:List[Float64])->Float64{
+ require(0<len(values)&&len(values)<=128&&all(values,signalSampleValid),"invalid RMS samples")
+ Float64::norm(values)/Float64::sqrt(float64FromInt(len(values)))
+}
+
+export fn signalMovingAverage(values:List[Float64],window:Int)->List[Float64]{
+ require(0<len(values)&&len(values)<=128&&0<window&&window<=32&&all(values,signalSampleValid),"invalid moving average dimensions")
+ Float64::movingAverage(values,window)
+}
+
+# Ignore DC and select the first lowest-index bin in a measured tie.
+# The result is absent if all non-DC bins are zero or below the threshold.
+export fn signalDominant(values:List[Float64],sampleRateHz:Float64,threshold:Float64)->Option[SignalBin]{
+ require(float64("0")<=threshold&&threshold<=float64("1e100"),"invalid signal threshold")
+ let bins=signalSpectrum(values,sampleRateHz)
+ if len(bins)<2{none(SignalBin)}else{
+  let tail=slice(bins,1,len(bins))
+  let best=Float64::maxOf(for bin in tail{bin.magnitude})
+  if best<=float64("0")||best<threshold{none(SignalBin)}else{
+   let winners=filter(tail,fn(bin:SignalBin)->Bool{bin.magnitude==best})
+   some(winners[0])
+  }
+ }
+}
+
+# Symmetric windows, not gain-corrected. Preserve a bounded input vector.
+export fn signalWindow(values:List[Float64],mode:String)->List[Float64]{
+ let n=len(values)
+ require(0<n&&n<=63&&all(values,signalSampleValid)&&(mode=="rectangular"||mode=="hann"||mode=="hamming"||mode=="blackman"),"invalid window dimensions or kind")
+ if mode=="rectangular"{values}else{
+  require(3<=n,"window requires at least three samples")
+  for i in range(0,n){
+   let angle=float64("2")*Float64::pi()*float64FromInt(i)/float64FromInt(n-1)
+   let wave=Float64::cos(angle)
+   let weight=if mode=="hann"{float64("0.5")-float64("0.5")*wave}else{
+    if mode=="hamming"{float64("0.54")-float64("0.46")*wave}else{float64("0.42")-float64("0.5")*wave+float64("0.08")*Float64::cos(float64("2")*angle)}
+   }
+   values[i]*Float64::clamp(weight,float64("0"),float64("1"))
+  }
+ }
+}
+export fn signalWindowedSpectrum(values:List[Float64],sampleRateHz:Float64,mode:String)->List[SignalBin]{
+ require(len(values)<=31,"windowed spectrum supports at most 31 samples")
+ signalSpectrum(signalWindow(values,mode),sampleRateHz)
+}
+
+# Normalized biased, mean-centered autocorrelation. Each lag uses the same
+# full-vector energy. Scale first to avoid tiny/large intermediate energy.
+export fn signalAutocorrelation(values:List[Float64],maxLag:Int)->Option[List[Float64]]{
+ let n=len(values)
+ require(2<=n&&n<=128&&0<=maxLag&&maxLag<=16&&maxLag<n&&all(values,signalSampleValid),"invalid autocorrelation dimensions")
+ Float64::autocorrelation(values,maxLag)
+}

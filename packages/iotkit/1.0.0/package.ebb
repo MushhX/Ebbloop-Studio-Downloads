@@ -1,0 +1,32 @@
+# IoTKit 1.0.0: offline protocol parsing, sensor math and freshness.
+# No connection, device write, serial port, MQTT broker or Internet access.
+type ModbusRead=Record{unit:Int,function:Int,exception:Int,registers:List[Int]}
+type SensorStatus=Record{state:String,ageMs:Int,inRange:Bool}
+
+export fn mqttTopicMatches(topicFilter:String,topic:String)->Result[Bool,String]{String::mqttTopicMatch(topicFilter,topic)}
+export fn modbusCRC16(data:Bytes)->Result[Int,String]{Bytes::modbusCRC16(data)}
+export fn decodeModbusReadResponse(frame:Bytes)->Result[ModbusRead,String]{Bytes::modbusReadResponse(frame)}
+
+export fn registerSigned16(raw:Int)->Int{
+ require(0<=raw&&raw<=65535,"invalid unsigned register")
+ if raw>=32768{raw-65536}else{raw}
+}
+
+export fn registerPairUInt32(first:Int,second:Int,highFirst:Bool)->Int{
+ require(0<=first&&first<=65535&&0<=second&&second<=65535,"invalid register pair")
+ if highFirst{first*65536+second}else{second*65536+first}
+}
+
+export fn scaleRegister(raw:Int,rawMin:Int,rawMax:Int,outputMin:Float64,outputMax:Float64)->Float64{
+ require(-32768<=rawMin&&rawMin<rawMax&&rawMax<=65535&&rawMin<=raw&&raw<=rawMax&&Float64::abs(outputMin)<=float64("1e100")&&Float64::abs(outputMax)<=float64("1e100"),"invalid calibration limits")
+ let ratio=float64FromInt(raw-rawMin)/float64FromInt(rawMax-rawMin)
+ outputMin+ratio*(outputMax-outputMin)
+}
+
+export fn sensorStatus(value:Float64,sampledAtMs:Int,nowMs:Int,maxAgeMs:Int,low:Float64,high:Float64)->SensorStatus{
+ require(0<=sampledAtMs&&sampledAtMs<=253402300799999&&0<=nowMs&&nowMs<=253402300799999&&0<=maxAgeMs&&maxAgeMs<=86400000&&low<=high,"invalid sensor status input")
+ let age=nowMs-sampledAtMs
+ let rangeOk=low<=value&&value<=high
+ let state=if age<0{"future"}else{if age>maxAgeMs{"stale"}else{if rangeOk{"ok"}else{"outside-range"}}}
+ record{state:state,ageMs:age,inRange:rangeOk}
+}

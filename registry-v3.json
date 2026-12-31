@@ -3307,6 +3307,96 @@
       "license": "MIT",
       "minengine": "0.7.0",
       "notes": "Composite CSV reference integrity audit, exact matched/orphan/blank/ambiguous/unused row indices; no private key values."
+    },
+    {
+      "reference": "signalkit@1.0.0",
+      "sha256": "848a6734735942fb114ec9f1b0b32e493bcede6b1850d7f67f16044c65eebdef",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Bounded normalized one-sided DFT, RMS, causal moving average and thresholded dominant spectral bin; offline numeric data only."
+    },
+    {
+      "reference": "iotkit@1.0.0",
+      "sha256": "741467703f9e65a740c7470282e76a2800262c7b7a8970b7a3d7fcc926ea89da",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Read-only Modbus RTU register response and CRC validation, local MQTT 3.1.1 topic matching, calibration, signed and paired registers, freshness."
+    },
+    {
+      "reference": "iotkit@1.1.0",
+      "sha256": "de17055913cab309ea446e1f71a7138c08df2f88609b59011a8be5c625baca3b",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Offline Modbus read-request encoding, MQTT PUBLISH decoding, signed register pairs and bounded sensor batching. No connection or device write."
+    },
+    {
+      "reference": "physicskit@1.0.0",
+      "sha256": "aea3f4b07ac97e55070af50c0ccaa8394e3c74ca6b4f0c693e9f7f964d6065ad",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Bounded 3D AABB overlap, translation, continuous swept collision, integration and axial restitution; offline deterministic game simulation."
+    },
+    {
+      "reference": "modelmetrics@1.15.0",
+      "sha256": "1911f1d5143f095ba376f111281b66d0f3b19e7657016617985d8379e3676a7a",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Split conformal classification calibration, conservative prediction sets, held-out empirical coverage and set-size audit."
+    },
+    {
+      "reference": "containerguard@1.2.0",
+      "sha256": "c17aa5f4c4ac0ce5005f7cb2dc65bdaa1c8d89d476a32e939fb3c974227f3f96",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Conservative offline rolling replacement next-step planning with readiness floor, surge and CPU/memory headroom; no deployment."
+    },
+    {
+      "reference": "physicskit@1.1.0",
+      "sha256": "d07b33420c76df89b28c917707ab5a731c1ed5b501b5ddf7bfed5d0919599fbe",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Exact rational nanosecond fixed-step planning with explicit dropped ticks and bounded render interpolation; deterministic offline game loops."
+    },
+    {
+      "reference": "physicskit@1.2.0",
+      "sha256": "b23be12d896b63b3eed47627b127d5f7a38481e3080325224b1d67941e416377",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Bounded deterministic 2D swept collision/sliding with exact integer grid positions; preserves earlier 3D and fixed-step APIs."
+    },
+    {
+      "reference": "signalkit@1.1.0",
+      "sha256": "9a15d4188a137d67a4a1145c1feff6c73d6a6fec90cec86d430685cbae43ec16",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Symmetric Hann/Hamming/Blackman and rectangular windows, windowed DFT and scaled bounded normalized autocorrelation."
+    },
+    {
+      "reference": "signalkit@1.2.0",
+      "sha256": "6050a5396bcba8f6a5ae25b7653e31a1492979aa72e7a3d988bd8f2ed02585bd",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Float32/64 convolution, Cholesky, least squares, numerical rank and symmetric eigenvalues; bounded offline numerical operations."
     }
   ]
 }

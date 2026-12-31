@@ -22,3 +22,7 @@ El índice histórico registry.json permanece intacto para 0.6.6 y anteriores. E
 ## Ebbloop 0.6.9-alpha
 
 71 familias y 391 versiones; se conserva el contenido de las 292 versiones anteriores. SignKit 1.1.0 y el nuevo índice v3 requieren un motor compatible. Los índices antiguos se mantienen.
+
+## Ebbloop 0.8.0-alpha
+
+74 familias y 421 versiones; se preservan exactamente las 411 entradas anteriores, los índices v1/v2 y sus firmas. Las diez nuevas versiones requieren el motor 0.8.0. Índice v3 firmado Ed25519.
