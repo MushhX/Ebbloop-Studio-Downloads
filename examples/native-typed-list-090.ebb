@@ -1,0 +1,12 @@
+# Checked generic transforms, exact decimal aggregation and typed error recovery.
+type Row=Record{product:String,quantity:Int,price:Decimal}
+let rows=[record{product:"alpha",quantity:3,price:decimal("0.100")},
+ record{product:"beta",quantity:4,price:decimal("2.50")}]
+fn labels(x:Row,i:Int)->String{toText(i)+":"+x.product}
+print(jsonEncode(List::mapIndexed(rows,labels)))
+print(decimalText(sumDecimalBy(rows,fn(x:Row)->Decimal{x.price*decimalFromInt(x.quantity)})))
+fn parse(n:String)->Result[Int,String]{
+ match tryParseInt(n){some(v){ok(String,v)}none{err(Int,"bad:"+n)}}
+}
+print(match List::tryMap(["12","7"],parse){ok(v){jsonEncode(v)}err(e){e}})
+print(match List::tryMap(["12","oops","7"],parse){ok(v){jsonEncode(v)}err(e){e}})

@@ -1,0 +1,13 @@
+# Native worker bodies share the exact same nominal type declarations.
+enum Status {Ok(Int), Missing}
+type Entry=Record{status:Status}
+let messages=["{\"status\":{\"Ok\":3}}","{\"status\":{\"Ok\":5}}"]
+let entries=parallelMap(messages,2,fn(s:String)->Entry{jsonDecode(Entry,s)})
+print(entries[0].status==Status::Ok(3))
+print(jsonEncode(entries))
+let tasks=for x in entries{deferTask(fn()->Status{x.status})}
+let statuses=awaitTasks(tasks,4)
+print(statuses[1]==Status::Ok(5))
+let (a,b)=await(async {Status::Ok(7)},async {jsonDecode(Entry,"{\"status\":{\"Missing\":null}}")})
+print(a==Status::Ok(7))
+print(b.status==Status::Missing)

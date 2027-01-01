@@ -1,0 +1,15 @@
+type Order=Record{active:Bool,qty:Int,price:Int}
+let orders=[record{active:true,qty:3,price:25},record{active:false,qty:4,price:10},record{active:true,qty:8,price:7}]
+let weights=4
+let active=parallelFilter(orders,4,fn(x:Order)->Bool{x.active})
+let totals=parallelMap(active,4,fn(x:Order)->Int{x.qty*x.price*weights})
+print(jsonEncode(totals))
+print(sum(totals))
+print(jsonEncode(parallelMapIndexed(["a","b","c"],2,fn(x:String,i:Int)->String{toText(i)+x})))
+print(parallelCountWhere(orders,3,fn(x:Order)->Bool{x.active}))
+print(parallelAll(orders,2,fn(x:Order)->Bool{x.price>0}))
+print(jsonEncode(parallelFindFirst(orders,2,fn(x:Order)->Bool{x.qty==4})))
+
+print(jsonEncode(parallelPartition(orders,4,fn(x:Order)->Bool{x.active})))
+print(jsonEncode(parallelGroupBy(orders,4,fn(x:Order)->String{if x.active{"active"}else{"inactive"}})))
+print(jsonEncode(parallelCountBy(orders,4,fn(x:Order)->String{if x.active{"active"}else{"inactive"}})))
