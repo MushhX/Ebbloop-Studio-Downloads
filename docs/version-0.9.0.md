@@ -27,7 +27,7 @@ En cuatro pruebas locales de consola con las mismas entradas y resultados, los e
 
 ## Verificación del candidato
 
-Regresión completa de Windows: 4.952 pruebas aprobadas, 33 omitidas y 0 fallos, 29 paquetes de Go aprobados. Pruebas dirigidas del compilador, ejecución nativa Windows/Linux y race detector Linux. 40 contratos de compatibilidad con versiones anteriores, 500 versiones del catálogo verificadas y tres ejecutables nativos de ejemplo comparados con el intérprete. Instalación Windows mínima y actualización completa desde 0.8.0, actualización/rollback Linux y actualización Android en emulador con el mismo certificado y versionCode 2, verificadas. Extensión VS Code 0.12.0 probada en editor real. La validación no equivale a una certificación de producción.
+Regresión completa de Windows: 4.952 pruebas aprobadas, 33 omitidas y 0 fallos, 29 paquetes de Go aprobados. Pruebas dirigidas del compilador, ejecución nativa Windows/Linux y race detector Linux. 40 contratos de compatibilidad con versiones anteriores, 500 versiones del catálogo verificadas y tres ejecutables nativos de ejemplo comparados con el intérprete. Instalación Windows mínima y actualización completa desde 0.8.0, actualización/rollback Linux y actualización Android en emulador con el mismo certificado y versionCode 2, verificadas. Extensión VS Code 0.12.0 probada en editor real. Playground con WebAssembly 0.9 validado en Chrome real: diez ejecuciones a 390 y 1440 píxeles, sin solicitudes externas. La validación no equivale a una certificación de producción.
 
 ## Distribución y límites
 
