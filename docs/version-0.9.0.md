@@ -9,7 +9,7 @@ Esta versión preliminar amplía el lenguaje, compilador y ecosistema, con el fo
 - Genéricos, recursión no terminal y mutua, funciones estáticas con capturas independientes, valores nominales y nuevas transformaciones tipadas de listas: List::map, List::mapIndexed, List::tryMap y List::tryMapIndexed.
 - Task[T] nativo con deferTask, delayTask, awaitTask y awaitTasks; grupos await heterogéneos. Once operaciones paralelas compiladas directamente, con concurrencia acotada, cancelación y resultados en orden.
 - Aritmética Decimal exacta, agregaciones especializadas y optimización de rangos, secuencias, diccionarios, reducción de asignaciones y arranque.
-- Compilación directa Go AOT para el subconjunto estático soportado, artefactos Windows/Linux y WebAssembly/WASI. No todas las formas dinámicas están cubiertas.
+- Compilación directa Go AOT para el subconjunto estático soportado, artefactos Windows/Linux y WebAssembly/WASI. No todas las formas dinámicas están cubiertas. El modo AOT requiere un Go local y las fuentes coincidentes del motor; el intérprete distribuido se ejecuta sin instalar Go.
 
 ## Ecosistema
 
@@ -27,7 +27,7 @@ En cuatro pruebas locales de consola con las mismas entradas y resultados, los e
 
 ## Verificación del candidato
 
-Regresión completa de Windows: 4.952 pruebas aprobadas, 33 omitidas y 0 fallos, 29 paquetes de Go aprobados. Pruebas dirigidas del compilador, ejecución nativa Windows/Linux y race detector Linux. La validación no equivale a una certificación de producción.
+Regresión completa de Windows: 4.952 pruebas aprobadas, 33 omitidas y 0 fallos, 29 paquetes de Go aprobados. Pruebas dirigidas del compilador, ejecución nativa Windows/Linux y race detector Linux. 40 contratos de compatibilidad con versiones anteriores, 500 versiones del catálogo verificadas y tres ejecutables nativos de ejemplo comparados con el intérprete. Instalación Windows mínima y actualización completa desde 0.8.0, actualización/rollback Linux y actualización Android en emulador con el mismo certificado y versionCode 2, verificadas. Extensión VS Code 0.12.0 probada en editor real. La validación no equivale a una certificación de producción.
 
 ## Distribución y límites
 

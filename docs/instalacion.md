@@ -9,6 +9,11 @@ En [v0.9.0-alpha](https://github.com/MushhX/Ebbloop-Studio-Downloads/releases/ta
 | Windows x64, instalador | `Ebbloop-Setup.exe` | Intérprete, catálogo y Cut seleccionables; ejemplo y PATH opcionales. |
 | Windows x64, portátil | `Ebbloop-Studio-Windows-x64.zip` | Intérprete, módulos separados, guías y ejemplos. |
 | Linux x64, portátil | `Ebbloop-Studio-Linux-x64.zip` | Intérprete, módulos separados, guías y ejemplos. |
+| Linux x64, instalación gestionada | `Ebbloop-Linux-Managed-x64.zip` | Paquete verificado para instalación por usuario, actualización y rollback. |
+| Android | `Ebbloop-Mobile-0.1-alpha-0.9.0-runtime.apk` | App offline con el runtime 0.9.0-alpha; firmado con el certificado permanente. |
+| VS Code | `Ebbloop-Language-0.12.0.vsix` | Extensión del lenguaje, diagnósticos y herramientas de editor. |
+| Navegador | `Ebbloop-Playground-0.9.0-alpha.zip` | Playground local con WebAssembly. |
+| Pterodactyl | `Ebbloop-Pterodactyl-0.9.0-alpha.zip` | Kit opcional para servidor Linux x64. |
 
 No necesitas Go. Desde 0.6.7-alpha las sumas de toda la distribución llevan firma Ed25519 oficial. No es una firma Authenticode de Windows. Comprueba los archivos antes de ejecutarlos; no confundas una suma sin firma con una autenticación del editor.
 
