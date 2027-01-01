@@ -1,0 +1,106 @@
+type Batch = Record{begin: Int,end: Int}
+fn boundedBatchInt(n: Int) -> Bool { !(n < 0) && n < 1000000001 }
+fn validateBatch(total: Int,size: Int) -> Bool {
+  require(boundedBatchInt(total) && 0<size && boundedBatchInt(size),"invalid batch size or total")
+  true
+}
+export fn batchCount(total: Int,size: Int) -> Int {
+  require(validateBatch(total,size),"invalid batch")
+  (total+size-1)/size
+}
+export fn batchRange(total: Int,size: Int,index: Int) -> Batch {
+  let n=batchCount(total,size)
+  require(!(index<0) && index<n,"batch index out of range")
+  let first=index*size
+  record{begin:first,end:if total<first+size {total}else{first+size}}
+}
+export fn batchRanges(total: Int,size: Int) -> List[Batch] {
+  let n=batchCount(total,size)
+  require(n<129,"batch plan exceeds 128 ranges")
+  for i in range(0,n) {batchRange(total,size,i)}
+}
+export fn pendingBatches(total: Int,size: Int,done: Int) -> Int {
+  let n=batchCount(total,size)
+  require(!(done<0) && !(n<done),"invalid completed batch count")
+  n-done
+}
+
+type PendingRange = Record{index: Int,begin: Int,end: Int}
+export fn resumeBatchPlan(total: Int,size: Int,finished: List[Int],maximumNext: Int)->List[PendingRange] {
+  let n=batchCount(total,size)
+  require(n<129 && len(finished)<129 && 0<maximumNext && maximumNext<129,"invalid batch resume limits")
+  fn valid(i: Int)->Bool {!(i<0) && i<n}
+  require(all(finished,valid) && len(uniqueList(finished))==len(finished),"invalid or duplicate completed batch index")
+  let pending=diffList(range(0,n),finished)
+  let stopping=if len(pending)<maximumNext {len(pending)} else {maximumNext}
+  fn asRange(i: Int)->PendingRange {
+    let b=batchRange(total,size,i)
+    record{index:i,begin:b.begin,end:b.end}
+  }
+  for i in slice(pending,0,stopping) {asRange(i)}
+}
+
+export fn batchCompletionSummary(total:Int,size:Int,finished:List[Int])->Record{batches:Int,completedBatches:Int,completedItems:Int,pendingItems:Int,progressBps:Option[Int]} {
+  let n=batchCount(total,size)
+  fn valid(i:Int)->Bool {!(i<0) && i<n}
+  require(len(finished)<513 && all(finished,valid) && len(uniqueList(finished))==len(finished),"invalid or duplicate completed batch index")
+  fn items(i:Int)->Int {let b=batchRange(total,size,i);b.end-b.begin}
+  let done=sum(finished,items)
+  record{batches:n,completedBatches:len(finished),completedItems:done,pendingItems:total-done,progressBps:if total==0{none(Int)}else{some(done*10000/total)}}
+}
+export fn batchByItem(total:Int,size:Int,index:Int)->Record{index:Int,begin:Int,end:Int} {
+  require(validateBatch(total,size) && !(index<0) && index<total,"invalid batch item index")
+  let n=index/size
+  let b=batchRange(total,size,n)
+  record{index:n,begin:b.begin,end:b.end}
+}
+
+# Page potentially huge workloads without materializing every batch.
+# Keep the completion evidence unchanged when following nextIndex.
+type BatchPageOptions=Record{total:Int,size:Int,startIndex:Int,limit:Int}
+type BatchPageReport=Record{batches:Int,completedBatches:Int,completedItems:Int,pendingItems:Int,items:List[PendingRange],nextIndex:Option[Int],scanComplete:Bool}
+export fn resumeBatchPage(finished:List[Int],options:BatchPageOptions)->BatchPageReport{
+ batchResumePage(finished,options)
+}
+
+# Deterministic bounded full jitter. Seed is a lowercase SHA-256 digest of a
+# stable opaque operation identifier, never raw credentials. This is not a PRNG
+# for security and not actual scheduling or execution.
+fn batchDigest(s:String)->Bool{textLength(s)==64&&matchResult(regexFindAll(s,"^[a-f0-9]{64}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn batchMin(a:Int,b:Int)->Int{if a<b{a}else{b}}
+export fn deterministicRetryDelay(seed:String,attempt:Int,baseMs:Int,capMs:Int)->Record{attempt:Int,ceilingMs:Int,delayMs:Int}{
+ require(batchDigest(seed)&&0<=attempt&&attempt<=31&&1<=baseMs&&baseMs<=capMs&&capMs<=86400000,"invalid retry policy")
+ let ceiling=fold(range(0,attempt),baseMs,fn(a:Int,b:Int)->Int{batchMin(capMs,a*2)})
+ let hash=sha256Text(jsonEncodeCanonical(record{format:"ebb-retry-jitter-v1",seed:seed,attempt:attempt}))
+ let table=dictFromPairs(split("0123456789abcdef",""),range(0,16))
+ let prefix=slice(split(hash,""),0,8)
+ let value=fold(prefix,0,fn(a:Int,c:String)->Int{a*16+table[c]})
+ record{attempt:attempt,ceilingMs:ceiling,delayMs:1+floorMod(value,ceiling)}
+}
+# One ordered outbox partition. No delivery or mutation happens here; a real
+# sender must CAS the pinned state and coordinate downstream idempotency.
+type OutboxItem=Record{sequence:Int,id:String,digest:String,state:String,attempts:Int,dueAt:Int,leaseUntil:Option[Int]}
+type OutboxSnapshot=Record{partition:String,revision:Int,ackThrough:Int,items:List[OutboxItem]}
+type OutboxPolicy=Record{expectedDigest:String,now:Int,maxAttempts:Int,consumerDeduplicates:Bool}
+fn outboxName(s:String)->Bool{textLength(s)<=64&&matchResult(regexFindAll(s,"^[A-Za-z0-9_-]{1,64}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn outboxTime(n:Int)->Bool{0<=n&&n<253402300800}
+fn outboxItemValid(x:OutboxItem)->Bool{0<x.sequence&&x.sequence<=1000000000&&outboxName(x.id)&&batchDigest(x.digest)&&(x.state=="pending"||x.state=="sent"||x.state=="leased"||x.state=="dead"||x.state=="uncertain")&&0<=x.attempts&&x.attempts<=32&&outboxTime(x.dueAt)&&(if x.state=="leased"{isSome(x.leaseUntil)&&outboxTime(unwrapOr(x.leaseUntil,0))&&x.dueAt<unwrapOr(x.leaseUntil,0)&&0<x.attempts}else{!isSome(x.leaseUntil)})&&(if x.state=="sent"||x.state=="dead"||x.state=="uncertain"{0<x.attempts}else{true})}
+fn outboxValid(s:OutboxSnapshot)->Bool{outboxName(s.partition)&&0<=s.revision&&s.revision<=1000000000&&0<=s.ackThrough&&s.ackThrough<=1000000000&&len(s.items)<=12&&all(s.items,outboxItemValid)&&all(s.items,fn(x){s.ackThrough<x.sequence})&&len(uniqueList(for x in s.items{x.sequence}))==len(s.items)&&len(distinctBy(s.items,fn(x){x.id}))==len(s.items)}
+fn outboxCommit(s:OutboxSnapshot)->String{sha256Text(jsonEncodeCanonical(record{format:"ebb-outbox-snapshot-v1",partition:s.partition,revision:s.revision,ackThrough:s.ackThrough,items:sortBy(s.items,fn(x){x.sequence})}))}
+export fn outboxSnapshotHash(s:OutboxSnapshot)->String{require(outboxValid(s),"invalid outbox evidence");outboxCommit(s)}
+export fn outboxRecoveryReview(s:OutboxSnapshot,p:OutboxPolicy)->Record{action:String,snapshotDigest:String,ackThrough:Int,next:Option[OutboxItem],nextRevision:Option[Int]}{
+ require(outboxValid(s)&&batchDigest(p.expectedDigest)&&outboxTime(p.now)&&1<=p.maxAttempts&&p.maxAttempts<=32,"invalid outbox policy")
+ let hash=outboxCommit(s);let ordered=sortBy(s.items,fn(x){x.sequence})
+ # Acknowledgement advances only over an exact contiguous sent prefix. A page
+ # with a missing sequence cannot skip the unknown event.
+ let ack=fold(ordered,s.ackThrough,fn(a:Int,x:OutboxItem)->Int{if x.sequence==a+1&&x.state=="sent"{x.sequence}else{a}})
+ let pending=filter(ordered,fn(x){ack<x.sequence})
+ let first=if len(pending)==0{none(OutboxItem)}else{some(pending[0])}
+ let action=if hash!=p.expectedDigest{"snapshot-drift"}else{if s.revision==1000000000{"revision-exhausted"}else{if s.ackThrough<ack{"advance-ack"}else{if !isSome(first){"empty"}else{
+  let x=pending[0]
+  if x.sequence!=ack+1{"sequence-gap"}else{if x.state=="dead"{"dead-review"}else{if x.state=="leased"&&p.now<unwrapOr(x.leaseUntil,0){"lease-active"}else{if p.maxAttempts<=x.attempts{"attempts-exhausted"}else{if p.now<x.dueAt{"wait-due"}else{if x.state=="leased"||x.state=="uncertain"||x.attempts>0{if p.consumerDeduplicates{"retry-with-dedupe"}else{"uncertain-review"}}else{"claim-atomically"}}}}}}
+ }}}}
+ let claim=action=="claim-atomically"||action=="retry-with-dedupe"
+ let changed=claim||action=="advance-ack"
+ record{action:action,snapshotDigest:hash,ackThrough:if action=="advance-ack"{ack}else{s.ackThrough},next:if claim{first}else{none(OutboxItem)},nextRevision:if changed{some(s.revision+1)}else{none(Int)}}
+}

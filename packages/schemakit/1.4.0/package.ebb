@@ -1,0 +1,247 @@
+# Offline typed data validation; diagnostics never include source values.
+type Column=Record{name: String,kind: String,required: Bool}
+type CSVResult=Record{valid: Bool,code: String,row: Int,column: Int,line: Int,character: Int}
+type JSONResult=Record{valid: Bool,code: String,path: String,nearByte: Int}
+
+export fn csvSchema(text: String,separator: String,columns: List[Column])->CSVResult {
+  csvSchemaCheck(text,separator,columns)
+}
+export fn jsonIntegers(text: String)->JSONResult {jsonValidate(Dict[Int],text)}
+export fn jsonTexts(text: String)->JSONResult {jsonValidate(Dict[String],text)}
+export fn jsonIntRows(text: String)->JSONResult {jsonValidate(List[List[Int]],text)}
+
+export fn jsonNullableTextFields(text:String)->JSONResult {jsonValidate(Dict[Option[String]],text)}
+export fn jsonBooleanRows(text:String)->JSONResult {jsonValidate(List[List[Bool]],text)}
+
+
+# Private field and matrix policy reviews. Return schema labels, row indices
+# and counts; never echo source values or names of unknown input fields.
+type SchemaIntField=Record{name:String,required:Bool,min:Int,max:Int}
+type SchemaTextField=Record{name:String,required:Bool,min:Int,max:Int}
+type SchemaFieldReview=Record{valid:Bool,code:String,missing:List[String],invalid:List[String],unknown:Int}
+type SchemaMatrixReview=Record{valid:Bool,code:String,rows:Int,columns:Int,invalidRows:List[Int]}
+fn schemaName(s:String)->Bool {matchResult(regexFindAll(s,"^[A-Za-z_][A-Za-z0-9_]{0,63}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn schemaBody(raw:String)->Bool{textLength(raw)<8193}
+fn schemaIssue(code:String)->SchemaFieldReview{record{valid:false,code:code,missing:empty(String),invalid:empty(String),unknown:0}}
+fn schemaFieldReport(missing:List[String],bad:List[String],unknown:Int)->SchemaFieldReview{
+ let valid=len(missing)==0&&len(bad)==0&&unknown==0
+ record{valid:valid,code:if valid{"ok"}else{"field-policy"},missing:missing,invalid:bad,unknown:unknown}
+}
+export fn schemaIntegerFields(raw:String,specs:List[SchemaIntField])->SchemaFieldReview{
+ require(0<len(specs)&&len(specs)<33&&all(specs,fn(s:SchemaIntField)->Bool{schemaName(s.name)&&!(s.max<s.min)})&&len(distinctBy(specs,fn(s:SchemaIntField)->String{s.name}))==len(specs),"invalid integer field schema")
+ require(schemaBody(raw),"schema input too large")
+ if !jsonValidate(Dict[Int],raw).valid {schemaIssue("invalid-int-object")}else{
+  let data=jsonDecode(Dict[Int],raw)
+  let present=keys(data)
+  if 64<len(present){schemaIssue("too-many-fields")}else{
+   let names=for s in specs{s.name}
+   fn exists(s:SchemaIntField)->Bool{isSome(lookup(data,s.name))}
+   fn invalid(s:SchemaIntField)->Bool{if exists(s){data[s.name]<s.min||s.max<data[s.name]}else{false}}
+   let missing=for s in filter(specs,fn(s:SchemaIntField)->Bool{s.required&&!exists(s)}){s.name}
+   let bad=for s in filter(specs,invalid){s.name}
+   schemaFieldReport(missing,bad,len(diffList(present,names)))
+  }
+ }
+}
+export fn schemaTextFields(raw:String,specs:List[SchemaTextField])->SchemaFieldReview{
+ require(0<len(specs)&&len(specs)<33&&all(specs,fn(s:SchemaTextField)->Bool{schemaName(s.name)&&!(s.min<0)&&!(s.max<s.min)&&s.max<513})&&len(distinctBy(specs,fn(s:SchemaTextField)->String{s.name}))==len(specs),"invalid text field schema")
+ require(schemaBody(raw),"schema input too large")
+ if !jsonValidate(Dict[String],raw).valid {schemaIssue("invalid-text-object")}else{
+  let data=jsonDecode(Dict[String],raw)
+  let present=keys(data)
+  if 64<len(present){schemaIssue("too-many-fields")}else{
+   let names=for s in specs{s.name}
+   fn exists(s:SchemaTextField)->Bool{isSome(lookup(data,s.name))}
+   fn invalid(s:SchemaTextField)->Bool{if exists(s){let value=data[s.name];let n=textLength(value);n<s.min||s.max<n||(s.required&&trim(value)=="")||!isPrintable(value)}else{false}}
+   let missing=for s in filter(specs,fn(s:SchemaTextField)->Bool{s.required&&!exists(s)}){s.name}
+   let bad=for s in filter(specs,invalid){s.name}
+   schemaFieldReport(missing,bad,len(diffList(present,names)))
+  }
+ }
+}
+export fn schemaIntegerMatrix(raw:String,minRows:Int,maxRows:Int,minColumns:Int,maxColumns:Int,rectangular:Bool)->SchemaMatrixReview{
+ require(!(minRows<0)&&!(maxRows<minRows)&&maxRows<65&&!(minColumns<0)&&!(maxColumns<minColumns)&&maxColumns<65,"invalid matrix schema")
+ require(schemaBody(raw),"schema input too large")
+ if !jsonValidate(List[List[Int]],raw).valid{record{valid:false,code:"invalid-int-matrix",rows:0,columns:0,invalidRows:empty(Int)}}else{
+  let rows=jsonDecode(List[List[Int]],raw)
+  let count=len(rows)
+  let cols=if count==0{0}else{len(rows[0])}
+  if 128<count{record{valid:false,code:"too-many-rows",rows:count,columns:cols,invalidRows:empty(Int)}}else{
+   let bad=for i in filter(range(0,count),fn(i:Int)->Bool{let n=len(rows[i]);n<minColumns||maxColumns<n||(rectangular&&n!=cols)}){i+1}
+   let valid=!(count<minRows)&&!(maxRows<count)&&len(bad)==0
+   record{valid:valid,code:if valid{"ok"}else{"shape-policy"},rows:count,columns:cols,invalidRows:bad}
+  }
+ }
+}
+
+# Declarative migration evidence. Digests refer to immutable reviewed artifacts;
+# no SQL text or execution, and destructive migrations never receive a plan.
+type MigrationFact=Record{id:String,digest:String,dependsOn:List[String],risk:String}
+type MigrationApplied=Record{id:String,digest:String}
+type MigrationPolicy=Record{manifestPin:String,ledgerPin:String,maximumPending:Int}
+type MigrationEdge=Record{from:Int,to:Int,cost:Int}
+fn migrationHash(s:String)->Bool{textLength(s)==64&&matchResult(regexFindAll(s,"^[a-f0-9]{64}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn migrationName(s:String)->Bool{schemaName(s)}
+fn migrationValid(m:MigrationFact)->Bool{migrationName(m.id)&&migrationHash(m.digest)&&len(m.dependsOn)<=4&&all(m.dependsOn,migrationName)&&len(uniqueList(m.dependsOn))==len(m.dependsOn)&&len(intersectList(m.dependsOn,[m.id]))==0&&(m.risk=="safe"||m.risk=="review"||m.risk=="destructive")}
+fn migrationFactsValid(rows:List[MigrationFact])->Bool{0<len(rows)&&len(rows)<=12&&all(rows,migrationValid)&&len(distinctBy(rows,fn(x){x.id}))==len(rows)}
+fn migrationLedgerValid(rows:List[MigrationApplied])->Bool{len(rows)<=12&&all(rows,fn(x){migrationName(x.id)&&migrationHash(x.digest)})&&len(distinctBy(rows,fn(x){x.id}))==len(rows)}
+fn migrationManifestCommit(rows:List[MigrationFact])->String{
+ let ordered=sortBy(rows,fn(x){x.id});let canonical=for x in ordered{record{id:x.id,digest:x.digest,dependsOn:sortBy(x.dependsOn,fn(s:String){s}),risk:x.risk}}
+ sha256Text(jsonEncodeCanonical(record{format:"ebb-migration-manifest-v1",items:canonical}))
+}
+fn migrationLedgerCommit(rows:List[MigrationApplied])->String{sha256Text(jsonEncodeCanonical(record{format:"ebb-migration-ledger-v1",items:rows}))}
+export fn migrationManifestHash(rows:List[MigrationFact])->String{require(migrationFactsValid(rows),"invalid migration manifest");migrationManifestCommit(rows)}
+export fn migrationLedgerHash(rows:List[MigrationApplied])->String{require(migrationLedgerValid(rows),"invalid migration ledger");migrationLedgerCommit(rows)}
+# Pending order is deterministic for the canonical ID-sorted graph. The entire
+# plan is blocked by any ledger conflict, missing edge, cycle or unsafe pending step.
+export fn migrationPlanReview(rows:List[MigrationFact],ledger:List[MigrationApplied],p:MigrationPolicy)->Record{allowed:Bool,reason:String,manifestDigest:String,ledgerDigest:String,applied:Int,pending:Int,blocked:List[String],steps:List[MigrationApplied]}{
+ require(migrationFactsValid(rows)&&migrationLedgerValid(ledger)&&migrationHash(p.manifestPin)&&migrationHash(p.ledgerPin)&&0<=p.maximumPending&&p.maximumPending<=12,"invalid migration evidence or policy")
+ let canonical=sortBy(rows,fn(x){x.id});let names=for x in canonical{x.id};let positions=dictFromPairs(names,range(0,len(names)))
+ let appliedNames=for x in ledger{x.id};let appliedPositions=dictFromPairs(appliedNames,range(0,len(ledger)))
+ let manifest=migrationManifestCommit(rows);let snapshot=migrationLedgerCommit(ledger)
+ let missingEdges=filter(canonical,fn(x){len(diffList(x.dependsOn,names))!=0})
+ let conflicts=filter(ledger,fn(x){if !has(positions,x.id){true}else{canonical[positions[x.id]].digest!=x.digest}})
+ let prerequisiteConflicts=filter(ledger,fn(x){if !has(positions,x.id){true}else{let deps=canonical[positions[x.id]].dependsOn;any(deps,fn(s:String){!has(appliedPositions,s)||appliedPositions[x.id]<=appliedPositions[s]})}})
+ let edges=if len(missingEdges)!=0{empty(MigrationEdge)}else{flatMap(range(0,len(canonical)),fn(i:Int)->List[MigrationEdge]{for s in canonical[i].dependsOn{record{from:positions[s],to:i,cost:1}}})}
+ let sequence=if len(missingEdges)!=0{none(List[Int])}else{graphTopologicalOrder(len(canonical),edges)}
+ let pending=filter(canonical,fn(x){!has(appliedPositions,x.id)})
+ let blocked=for x in filter(pending,fn(x){x.risk!="safe"}){x.id}
+ let reason=if manifest!=p.manifestPin{"manifest-drift"}else{if snapshot!=p.ledgerPin{"ledger-drift"}else{if len(missingEdges)!=0{"unknown-dependency"}else{if !isSome(sequence){"dependency-cycle"}else{if len(conflicts)!=0{"ledger-conflict"}else{if len(prerequisiteConflicts)!=0{"ledger-order-conflict"}else{if len(blocked)!=0{"risk-review-required"}else{if p.maximumPending<len(pending){"pending-budget"}else{"ready"}}}}}}}}
+ let allowed=reason=="ready"
+ let order=if allowed{filter(unwrapOr(sequence,empty(Int)),fn(i:Int){!has(appliedPositions,canonical[i].id)})}else{empty(Int)}
+ record{allowed:allowed,reason:reason,manifestDigest:manifest,ledgerDigest:snapshot,applied:len(ledger),pending:len(pending),blocked:blocked,steps:for i in order{record{id:canonical[i].id,digest:canonical[i].digest}}}
+}
+
+# Compatibility for a caller-projected, bounded flat JSON/OpenAPI-like model.
+# No schema fetch, OpenAPI parser, nested validation, or behavioral guarantees.
+type CompatibilityProperty=Record{name:String,kind:String,required:Bool,nullable:Bool,lower:Int,upper:Int,enumValues:List[String],defaultDigest:Option[String]}
+type CompatibilityObject=Record{additionalProperties:Bool,properties:List[CompatibilityProperty]}
+type CompatibilityFinding=Record{section:String,field:String,severity:String,reason:String}
+type CompatibilityResponse=Record{status:Int,body:Option[CompatibilityObject]}
+type CompatibilityOperation=Record{method:String,path:String,parameters:CompatibilityObject,request:Option[CompatibilityObject],responses:List[CompatibilityResponse]}
+type CompatibilitySnapshot=Record{scope:String,version:Int,operations:List[CompatibilityOperation]}
+type CompatibilityOperationFinding=Record{method:String,path:String,section:String,field:String,severity:String,reason:String}
+fn compatibilityPattern(s:String,p:String)->Bool{matchResult(regexFindAll(s,p,1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn compatibilityName(s:String)->Bool{0<textLength(s)&&textLength(s)<=64&&compatibilityPattern(s,"^[A-Za-z_][A-Za-z0-9_.:-]*$")}
+fn compatibilityPin(s:String)->Bool{textLength(s)==64&&compatibilityPattern(s,"^[0-9a-f]{64}$")}
+fn compatibilityPropertyValid(x:CompatibilityProperty)->Bool{
+ compatibilityName(x.name)&&(!isSome(x.defaultDigest)||compatibilityPin(unwrapOr(x.defaultDigest,"")))&&x.lower<=x.upper&&len(x.enumValues)<=6&&len(uniqueList(x.enumValues))==len(x.enumValues)&&
+ (if x.kind=="integer"{len(x.enumValues)==0}else{if x.kind=="string"{0<=x.lower&&x.upper<=1000000&&all(x.enumValues,fn(v){textLength(v)<=256&&x.lower<=textLength(v)&&textLength(v)<=x.upper})}else{x.kind=="boolean"&&x.lower==0&&x.upper==0&&len(x.enumValues)==0}})
+}
+fn compatibilityObjectValid(x:CompatibilityObject)->Bool{len(x.properties)<=6&&all(x.properties,compatibilityPropertyValid)&&len(distinctBy(x.properties,fn(p){p.name}))==len(x.properties)}
+fn compatibilityObjectNormalize(x:CompatibilityObject)->CompatibilityObject{
+ record{additionalProperties:x.additionalProperties,properties:for p in sortBy(x.properties,fn(v){v.name}){record{name:p.name,kind:p.kind,required:p.required,nullable:p.nullable,lower:p.lower,upper:p.upper,enumValues:sortBy(p.enumValues,fn(v:String){v}),defaultDigest:p.defaultDigest}}}
+}
+fn compatibilityTextAccepts(x:CompatibilityProperty,s:String)->Bool{x.lower<=textLength(s)&&textLength(s)<=x.upper&&(len(x.enumValues)==0||len(intersectList(x.enumValues,[s]))==1)}
+fn compatibilityValueSubset(a:CompatibilityProperty,b:CompatibilityProperty)->Bool{
+ a.kind==b.kind&&(!a.nullable||b.nullable)&&
+ (if a.kind=="boolean"{true}else{if a.kind=="integer"{b.lower<=a.lower&&a.upper<=b.upper}else{
+  if len(a.enumValues)>0{all(a.enumValues,fn(s){compatibilityTextAccepts(b,s)})}else{if len(b.enumValues)>0{a.lower==0&&a.upper==0&&compatibilityTextAccepts(b,"")}else{b.lower<=a.lower&&a.upper<=b.upper}}
+ }})
+}
+fn compatibilityFinding(section:String,field:String,severity:String,reason:String)->CompatibilityFinding{record{section:section,field:field,severity:severity,reason:reason}}
+# Source represents all historically permitted values; target represents all
+# values the consumer must now accept. Request source=old, response source=new.
+fn compatibilityObjectFindings(source:CompatibilityObject,target:CompatibilityObject,section:String)->List[CompatibilityFinding]{
+ let a=dictFromPairs(for x in source.properties{x.name},source.properties)
+ let b=dictFromPairs(for x in target.properties{x.name},target.properties)
+ let names=sortBy(unionList(keys(a),keys(b)),fn(x:String){x})
+ let settings=if source.additionalProperties&&!target.additionalProperties{[compatibilityFinding(section,"","breaking","additional-properties-restricted")]}else{if source.additionalProperties!=target.additionalProperties{[compatibilityFinding(section,"","compatible","additional-properties-expanded")]}else{empty(CompatibilityFinding)}}
+ let rows=for k in names{
+  if !has(a,k){
+   let y=b[k]
+   if y.required{compatibilityFinding(section,k,"breaking","required-property-introduced")}else{if source.additionalProperties{compatibilityFinding(section,k,"breaking","previously-unconstrained-property-restricted")}else{if isSome(y.defaultDigest){compatibilityFinding(section,k,"review","default-introduced")}else{compatibilityFinding(section,k,"compatible","optional-property-introduced")}}}
+  }else{if !has(b,k){
+   if !target.additionalProperties{compatibilityFinding(section,k,"breaking","property-no-longer-accepted")}else{compatibilityFinding(section,k,"review","property-semantics-no-longer-declared")}
+  }else{
+   let x=a[k];let y=b[k]
+   if !x.required&&y.required{compatibilityFinding(section,k,"breaking","requiredness-tightened")}else{if !compatibilityValueSubset(x,y){compatibilityFinding(section,k,"breaking","value-set-restricted")}else{
+    if x.defaultDigest!=y.defaultDigest{compatibilityFinding(section,k,"review","default-changed")}else{
+     if x.required!=y.required||!compatibilityValueSubset(y,x){compatibilityFinding(section,k,"compatible","value-or-presence-expanded")}else{compatibilityFinding(section,k,"same","unchanged")}
+    }
+   }}
+  }}
+ }
+ flatMap([settings,filter(rows,fn(x){x.severity!="same"})],fn(xs:List[CompatibilityFinding])->List[CompatibilityFinding]{xs})
+}
+export fn schemaCompatibilityReview(previous:CompatibilityObject,current:CompatibilityObject,direction:String)->Record{compatible:Bool,breaking:Int,review:Int,compatibleChanges:Int,findings:List[CompatibilityFinding]}{
+ require(compatibilityObjectValid(previous)&&compatibilityObjectValid(current)&&(direction=="request"||direction=="response"),"invalid schema compatibility projection")
+ let findings=if direction=="request"{compatibilityObjectFindings(previous,current,direction)}else{compatibilityObjectFindings(current,previous,direction)}
+ let breaking=countWhere(findings,fn(x){x.severity=="breaking"});let review=countWhere(findings,fn(x){x.severity=="review"})
+ record{compatible:breaking+review==0,breaking:breaking,review:review,compatibleChanges:countWhere(findings,fn(x){x.severity=="compatible"}),findings:findings}
+}
+fn compatibilityMethod(s:String)->Bool{len(intersectList([s],["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"]))==1}
+fn compatibilityPathParts(path:String)->List[String]{if path=="/"{empty(String)}else{let p=split(path,"/");slice(p,1,len(p))}}
+fn compatibilityCapture(s:String)->Bool{startsWith(s,"{")&&endsWith(s,"}")&&textLength(s)>2&&compatibilityPattern(s,"^\\{[A-Za-z_][A-Za-z0-9_]*\\}$")}
+fn compatibilityPathValid(path:String)->Bool{
+ if !startsWith(path,"/")||textLength(path)>256{false}else{
+  let parts=compatibilityPathParts(path)
+  let captures=filter(parts,compatibilityCapture)
+  len(parts)<=8&&all(parts,fn(p){compatibilityCapture(p)||(p!="."&&p!=".."&&compatibilityPattern(p,"^[A-Za-z0-9._~-]+$"))})&&len(uniqueList(captures))==len(captures)
+ }
+}
+fn compatibilityOperationKey(o:CompatibilityOperation)->String{o.method+" "+o.path}
+fn compatibilityShape(o:CompatibilityOperation)->String{o.method+" /"+join(for p in compatibilityPathParts(o.path){if compatibilityCapture(p){"{}"}else{p}},"/")}
+fn compatibilityParamValid(x:CompatibilityProperty)->Bool{
+ let parts=split(x.name,":")
+ len(parts)==2&&len(intersectList([parts[0]],["query","path","header","cookie"]))==1&&compatibilityPattern(parts[1],"^[A-Za-z_][A-Za-z0-9_.-]*$")&&(parts[0]!="header"||lower(parts[1])==parts[1])&&(parts[0]!="path"||(x.required&&!x.nullable))
+}
+fn compatibilityParamsMatch(o:CompatibilityOperation)->Bool{
+ let pathKeys=for p in filter(compatibilityPathParts(o.path),compatibilityCapture){"path:"+sliceText(p,1,textLength(p)-1)}
+ let supplied=for x in filter(o.parameters.properties,fn(p){startsWith(p.name,"path:")}){x.name}
+ len(pathKeys)==len(supplied)&&len(diffList(pathKeys,supplied))==0
+}
+fn compatibilityOptionalValid(o:Option[CompatibilityObject])->Bool{match o{some(x){compatibilityObjectValid(x)}none{true}}}
+fn compatibilityFieldCount(o:Option[CompatibilityObject])->Int{match o{some(x){len(x.properties)}none{0}}}
+fn compatibilityOperationValid(o:CompatibilityOperation)->Bool{
+ compatibilityMethod(o.method)&&compatibilityPathValid(o.path)&&compatibilityObjectValid(o.parameters)&&all(o.parameters.properties,compatibilityParamValid)&&compatibilityParamsMatch(o)&&compatibilityOptionalValid(o.request)&&1<=len(o.responses)&&len(o.responses)<=2&&all(o.responses,fn(r){100<=r.status&&r.status<=599&&compatibilityOptionalValid(r.body)})&&len(uniqueList(for r in o.responses{r.status}))==len(o.responses)
+}
+fn compatibilityPathsOverlap(a:CompatibilityOperation,b:CompatibilityOperation)->Bool{
+ if a.method!=b.method{false}else{
+  let x=compatibilityPathParts(a.path);let y=compatibilityPathParts(b.path)
+  len(x)==len(y)&&all(range(0,len(x)),fn(i){x[i]==y[i]||compatibilityCapture(x[i])||compatibilityCapture(y[i])})
+ }
+}
+fn compatibilityRoutesDisjoint(ops:List[CompatibilityOperation])->Bool{
+ let n=len(ops)
+ all(range(0,n),fn(i){!any(range(i+1,n),fn(j){compatibilityPathsOverlap(ops[i],ops[j])})})
+}
+fn compatibilitySnapshotValid(s:CompatibilitySnapshot)->Bool{
+ compatibilityName(s.scope)&&0<=s.version&&s.version<=1000000000&&len(s.operations)<=3&&all(s.operations,compatibilityOperationValid)&&len(distinctBy(s.operations,compatibilityOperationKey))==len(s.operations)&&len(distinctBy(s.operations,compatibilityShape))==len(s.operations)&&compatibilityRoutesDisjoint(s.operations)&&
+ sum(s.operations,fn(o){len(o.parameters.properties)+compatibilityFieldCount(o.request)+sum(o.responses,fn(r){compatibilityFieldCount(r.body)})})<=8
+}
+fn compatibilityOptionalNormalize(o:Option[CompatibilityObject])->Option[CompatibilityObject]{match o{some(x){some(compatibilityObjectNormalize(x))}none{none(CompatibilityObject)}}}
+fn compatibilitySnapshotDigest(s:CompatibilitySnapshot)->String{
+ sha256Text(jsonEncodeCanonical(record{format:"ebb-api-compatibility-v1",scope:s.scope,version:s.version,operations:for o in sortBy(s.operations,compatibilityOperationKey){record{method:o.method,path:o.path,parameters:compatibilityObjectNormalize(o.parameters),request:compatibilityOptionalNormalize(o.request),responses:for r in sortBy(o.responses,fn(x){x.status}){record{status:r.status,body:compatibilityOptionalNormalize(r.body)}}}}}))
+}
+export fn apiCompatibilitySnapshotHash(s:CompatibilitySnapshot)->String{require(compatibilitySnapshotValid(s),"invalid API compatibility snapshot");compatibilitySnapshotDigest(s)}
+fn compatibilityBodyFindings(source:Option[CompatibilityObject],target:Option[CompatibilityObject],section:String)->List[CompatibilityFinding]{
+ if isSome(source)!=isSome(target){[compatibilityFinding(section,"","breaking","body-presence-changed")]}else{
+  match source{some(x){compatibilityObjectFindings(x,unwrapOr(target,x),section)}none{empty(CompatibilityFinding)}}
+ }
+}
+fn compatibilityOperationFindings(a:CompatibilityOperation,b:CompatibilityOperation)->List[CompatibilityFinding]{
+ let before=dictFromPairs(for r in a.responses{toText(r.status)},a.responses)
+ let after=dictFromPairs(for r in b.responses{toText(r.status)},b.responses)
+ let statuses=sortBy(unionList(for r in a.responses{r.status},for r in b.responses{r.status}),fn(x:Int){x})
+ let response=flatMap(for status in statuses{
+  let name=toText(status);let section="response:"+name
+  if !has(before,name){[compatibilityFinding(section,"","breaking","new-response-status")]}else{if !has(after,name){[compatibilityFinding(section,"","review","response-status-removed")]}else{compatibilityBodyFindings(after[name].body,before[name].body,section)}}
+ },fn(xs:List[CompatibilityFinding])->List[CompatibilityFinding]{xs})
+ flatMap([compatibilityObjectFindings(a.parameters,b.parameters,"parameters"),compatibilityBodyFindings(a.request,b.request,"request"),response],fn(xs:List[CompatibilityFinding])->List[CompatibilityFinding]{xs})
+}
+export fn apiContractCompatibility(previous:CompatibilitySnapshot,current:CompatibilitySnapshot)->Record{compatible:Bool,reason:String,previousVersion:Int,currentVersion:Int,breaking:Int,review:Int,compatibleChanges:Int,findings:List[CompatibilityOperationFinding]}{
+ require(compatibilitySnapshotValid(previous)&&compatibilitySnapshotValid(current)&&previous.scope==current.scope,"invalid or different API compatibility scope")
+ let a=dictFromPairs(for o in previous.operations{compatibilityOperationKey(o)},previous.operations)
+ let b=dictFromPairs(for o in current.operations{compatibilityOperationKey(o)},current.operations)
+ let ops=sortBy(unionList(keys(a),keys(b)),fn(x:String){x})
+ let findings=flatMap(for k in ops{
+  let before=lookup(a,k);let after=lookup(b,k)
+  let op=if isSome(before){a[k]}else{b[k]}
+  let rows=if !isSome(before){[compatibilityFinding("operation","","compatible","operation-added")]}else{if !isSome(after){[compatibilityFinding("operation","","breaking","operation-removed")]}else{if a[k]==b[k]{empty(CompatibilityFinding)}else{compatibilityOperationFindings(a[k],b[k])}}}
+  for row in rows{record{method:op.method,path:op.path,section:row.section,field:row.field,severity:row.severity,reason:row.reason}}
+ },fn(xs:List[CompatibilityOperationFinding])->List[CompatibilityOperationFinding]{xs})
+ let breaking=countWhere(findings,fn(x){x.severity=="breaking"});let review=countWhere(findings,fn(x){x.severity=="review"})
+ let reason=if current.version<=previous.version{"version-not-advanced"}else{if breaking>0{"breaking"}else{if review>0{"review-required"}else{"compatible"}}}
+ record{compatible:reason=="compatible",reason:reason,previousVersion:previous.version,currentVersion:current.version,breaking:breaking,review:review,compatibleChanges:countWhere(findings,fn(x){x.severity=="compatible"}),findings:findings}
+}

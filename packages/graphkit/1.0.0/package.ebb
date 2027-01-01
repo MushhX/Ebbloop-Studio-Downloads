@@ -1,0 +1,9 @@
+# GraphKit 1.0.0 - deterministic graphs, no I/O.
+export type GraphEdge=Record{from:Int,to:Int,cost:Int}
+export type GraphPath=Record{reachable:Bool,cost:Option[Int],path:List[Int],visited:Int}
+export type GraphForest=Record{cost:Int,components:Int,edges:List[GraphEdge]}
+export fn shortestPath(vertices:Int,edges:List[GraphEdge],start:Int,goal:Int)->GraphPath{graphShortestPath(vertices,edges,start,goal)}
+export fn distances(vertices:Int,edges:List[GraphEdge],start:Int)->List[Option[Int]]{graphDistances(vertices,edges,start)}
+export fn topologicalOrder(vertices:Int,edges:List[GraphEdge])->Option[List[Int]]{graphTopologicalOrder(vertices,edges)}
+export fn strongComponents(vertices:Int,edges:List[GraphEdge])->List[List[Int]]{graphStrongComponents(vertices,edges)}
+export fn minimumSpanningForest(vertices:Int,edges:List[GraphEdge])->GraphForest{graphMinimumSpanningForest(vertices,edges)}

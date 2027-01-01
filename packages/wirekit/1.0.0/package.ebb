@@ -1,0 +1,11 @@
+# WireKit 1.0.0: bounded offline interoperable binary data.
+export fn encodeCBOR(value:String)->Result[Bytes,String]{String::cborEncodeJSON(value)}
+export fn decodeCBOR(value:Bytes)->Result[String,String]{Bytes::cborToJSON(value)}
+export fn encodeMessagePack(value:String)->Result[Bytes,String]{String::messagePackEncodeJSON(value)}
+export fn decodeMessagePack(value:Bytes)->Result[String,String]{Bytes::messagePackToJSON(value)}
+export fn gzipCompress(value:Bytes,level:Int)->Result[Bytes,String]{Bytes::gzipCompress(value,level)}
+export fn gzipDecompress(value:Bytes,maximum:Int)->Result[Bytes,String]{Bytes::gzipDecompress(value,maximum)}
+export fn zlibCompress(value:Bytes,level:Int)->Result[Bytes,String]{Bytes::zlibCompress(value,level)}
+export fn zlibDecompress(value:Bytes,maximum:Int)->Result[Bytes,String]{Bytes::zlibDecompress(value,maximum)}
+export fn crc32(value:Bytes)->Result[Int,String]{Bytes::crc32(value)}
+export fn adler32(value:Bytes)->Result[Int,String]{Bytes::adler32(value)}

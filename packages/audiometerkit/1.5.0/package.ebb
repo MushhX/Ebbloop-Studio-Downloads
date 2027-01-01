@@ -1,0 +1,157 @@
+# Bounded offline PCM16 peak, RMS, envelope and silence measurements (single channel).
+# Requires the PCM16 built-ins in the updated Ebbloop interpreter.
+type Meter=Record{samples: Int,peak: Int,rms: Int,fullScaleSamples: Int}
+type SilentRun=Record{start: Int,stop: Int}
+type MeterBin=Record{start: Int,stop: Int,peak: Int,rms: Int,fullScaleSamples: Int}
+
+export fn pcmWindow(values: List[Int])->Meter {measurePCM16(values)}
+export fn pcmSilenceRuns(values: List[Int],threshold: Int,minimumSamples: Int)->List[SilentRun] {
+  silenceRunsPCM16(values,threshold,minimumSamples)
+}
+export fn pcmEnvelope(values: List[Int],binSamples: Int)->List[MeterBin] {
+  envelopePCM16(values,binSamples)
+}
+
+export fn pcmStereoMeter(interleaved:List[Int])->Record{left:Meter,right:Meter,frames:Int,peakDifference:Int} {
+  require(len(interleaved)<513 && floorMod(len(interleaved),2)==0,"invalid stereo sample count")
+  let n=len(interleaved)/2
+  let left=pcmWindow(for i in range(0,n){interleaved[2*i]})
+  let right=pcmWindow(for i in range(0,n){interleaved[2*i+1]})
+  record{left:left,right:right,frames:n,peakDifference:left.peak-right.peak}
+}
+
+# Process caller-supplied existing PCM16 samples only; no synthesis or file access.
+type GainReport=Record{samples:List[Int],clipped:Int,peak:Int}
+fn validPCM(v:Int)->Bool { !(v < -32768) && v < 32768 }
+fn signedHalfAway(v:Int,den:Int)->Int { if v<0 {-((-v+den/2)/den)} else {(v+den/2)/den} }
+fn gainSample(v:Int,bps:Int)->Int { signedHalfAway(v*bps,10000) }
+fn clampPCM(v:Int)->Int {if v < -32768 {-32768} else {if 32767<v {32767} else {v}}}
+
+export fn pcmApplyGainBps(values:List[Int],gainBps:Int)->GainReport {
+  require(len(values)<257 && all(values,validPCM) && !(gainBps<0) && gainBps<40001,"invalid PCM or gain")
+  let scaled=for v in values {gainSample(v,gainBps)}
+  let output=for v in scaled {clampPCM(v)}
+  let clipped=countWhere(scaled,fn(v:Int)->Bool {!validPCM(v)})
+  record{samples:output,clipped:clipped,peak:measurePCM16(output).peak}
+}
+
+export fn pcmPeakGainPlan(values:List[Int],targetPeak:Int,maxGainBps:Int)->Record{sourcePeak:Int,gainBps:Int,limited:Bool} {
+  require(len(values)<513 && all(values,validPCM) && 0<targetPeak && targetPeak<32768 && 0<maxGainBps && maxGainBps<40001,"invalid PCM peak gain plan")
+  let peak=measurePCM16(values).peak
+  let want=if peak==0 {10000} else {(targetPeak*10000)/peak}
+  let gain=if maxGainBps<want {maxGainBps} else {want}
+  record{sourcePeak:peak,gainBps:gain,limited:gain<want}
+}
+
+export fn pcmMidSideMeter(interleaved:List[Int])->Record{mid:Meter,side:Meter,frames:Int} {
+  require(len(interleaved)<513 && floorMod(len(interleaved),2)==0 && all(interleaved,validPCM),"invalid stereo PCM")
+  let n=len(interleaved)/2
+  let middle=for i in range(0,n){signedHalfAway(interleaved[i*2]+interleaved[i*2+1],2)}
+  let sides=for i in range(0,n){clampPCM(signedHalfAway(interleaved[i*2]-interleaved[i*2+1],2))}
+  record{mid:measurePCM16(middle),side:measurePCM16(sides),frames:n}
+}
+
+
+# Analyze and process existing caller-supplied PCM16 values only. These
+# are numerical sample diagnostics, not perceived loudness or song generation.
+export fn pcmSignalReview(values:List[Int],nearClipThreshold:Int)->Record{samples:Int,peak:Int,rms:Int,meanNumerator:Int,dcOffset:Int,zeroCrossings:Int,nearClipSamples:Int,fullScaleSamples:Int,fullScaleRuns:Int}{
+ reviewPCM16(values,nearClipThreshold)
+}
+export fn pcmStereoPhase(interleaved:List[Int])->Record{frames:Int,similarityBps:Option[Int],monoRMS:Int,leftRMS:Int,rightRMS:Int,oppositeSignFrames:Int,cancelledFrames:Int,silentFrames:Int}{
+ stereoPhasePCM16(interleaved)
+}
+# Subtract a bounded rounded DC mean and explicitly report saturation and
+# remaining offset. Never claims to fix clipping or phase cancellation.
+export fn pcmCorrectDCOffset(values:List[Int],maximum:Int)->Record{samples:List[Int],requestedOffset:Int,appliedOffset:Int,clipped:Int,residualOffset:Int,limited:Bool}{
+ require(0<len(values)&&len(values)<257&&0<=maximum&&maximum<=32768,"invalid DC correction dimensions")
+ let requested=reviewPCM16(values,32768).dcOffset
+ let applied=if requested<0-maximum{0-maximum}else{if maximum<requested{maximum}else{requested}}
+ let shifted=for x in values{x-applied}
+ let output=for x in shifted{clampPCM(x)}
+ let clipped=countWhere(shifted,fn(x:Int)->Bool{!validPCM(x)})
+ record{samples:output,requestedOffset:requested,appliedOffset:applied,clipped:clipped,residualOffset:reviewPCM16(output,32768).dcOffset,limited:applied!=requested}
+}
+
+# Offline stereo conversion and a deterministic linear audio overlap, operating
+# exclusively on caller-supplied PCM16 frames. Balance uses attenuation only.
+fn stereoValid090(values:List[Int])->Bool {len(values)<129&&floorMod(len(values),2)==0&&all(values,validPCM)}
+fn stereoMode090(mode:String)->Bool {mode=="stereo"||mode=="left"||mode=="right"||mode=="swap"||mode=="mono"}
+fn routedSample090(values:List[Int],i:Int,mode:String)->Int {
+ let frame=i/2
+ let left=values[2*frame]
+ let right=values[2*frame+1]
+ if mode=="left"{left}else{if mode=="right"{right}else{if mode=="mono"{signedHalfAway(left+right,2)}else{if mode=="swap"{if floorMod(i,2)==0{right}else{left}}else{values[i]}}}}
+}
+export fn pcmStereoRouteBalance(interleaved:List[Int],mode:String,balanceBps:Int)->List[Int]{
+ require(len(interleaved)<=64&&stereoValid090(interleaved)&&stereoMode090(mode)&&-10000<=balanceBps&&balanceBps<=10000,"invalid stereo routing or balance")
+ for i in range(0,len(interleaved)){
+   let gain=if floorMod(i,2)==0{if 0<balanceBps{10000-balanceBps}else{10000}}else{if balanceBps<0{10000+balanceBps}else{10000}}
+   gainSample(routedSample090(interleaved,i,mode),gain)
+ }
+}
+# Mix equal-size windows in a global crossfade. A caller can process long
+# overlaps in bounded 1..64-frame blocks using the absolute frame offset.
+export fn pcmStereoCrossfadeLinearWindow(sourceA:List[Int],sourceB:List[Int],firstFrame:Int,totalFrames:Int)->List[Int]{
+ require(stereoValid090(sourceA)&&stereoValid090(sourceB)&&len(sourceA)==len(sourceB)&&2<=len(sourceA)&&2<=totalFrames&&totalFrames<=1200000&&0<=firstFrame&&firstFrame<=totalFrames-len(sourceA)/2,"crossfade requires 1..64 matching stereo frames inside a valid global overlap")
+ let last=totalFrames-1
+ for i in range(0,len(sourceA)){let frame=firstFrame+i/2
+  signedHalfAway(sourceA[i]*(last-frame)+sourceB[i]*frame,last)
+ }
+}
+# Convenience for a complete 2..64-frame overlap.
+export fn pcmStereoCrossfadeLinear(sourceA:List[Int],sourceB:List[Int])->List[Int]{
+ pcmStereoCrossfadeLinearWindow(sourceA,sourceB,0,len(sourceA)/2)
+}
+
+# Numerical activity-gate envelope over full caller-supplied PCM16 windows.
+# Energy threshold is not speech recognition, perceived loudness or noise
+# removal. Return gain endpoints only; no waveform is modified or generated.
+type GateState=Record{open:Bool,streak:Int,gainBps:Int,nextSample:Int}
+type GatePolicy=Record{openRms:Int,closeRms:Int,attackWindows:Int,releaseWindows:Int,floorGainBps:Int,riseBps:Int,fallBps:Int,windowSamples:Int}
+type GateBin=Record{first:Int,stop:Int,rms:Int,open:Bool,streak:Int,gainFromBps:Int,gainToBps:Int,event:String}
+type GateAdvance=Record{state:GateState,bin:GateBin}
+fn audioMin(a:Int,b:Int)->Int{if a<b{a}else{b}}
+fn audioMax(a:Int,b:Int)->Int{if a<b{b}else{a}}
+fn gatePolicyValid(p:GatePolicy)->Bool{0<=p.closeRms&&p.closeRms<p.openRms&&p.openRms<=32768&&1<=p.attackWindows&&p.attackWindows<=16&&1<=p.releaseWindows&&p.releaseWindows<=16&&0<=p.floorGainBps&&p.floorGainBps<=10000&&1<=p.riseBps&&p.riseBps<=10000&&1<=p.fallBps&&p.fallBps<=10000&&1<=p.windowSamples&&p.windowSamples<=32}
+fn gainApproach(fromGain:Int,target:Int,rise:Int,fall:Int)->Int{if fromGain<target{audioMin(target,fromGain+rise)}else{audioMax(target,fromGain-fall)}}
+export fn pcmActivityGatePlan(values:List[Int],startSample:Int,initial:GateState,p:GatePolicy)->Record{state:GateState,consumed:Int,deferred:Int,items:List[GateBin]}{
+ require(len(values)<=256&&all(values,validPCM)&&gatePolicyValid(p)&&0<=startSample&&startSample<=1000000000-len(values)&&initial.nextSample==startSample&&p.floorGainBps<=initial.gainBps&&initial.gainBps<=10000&&0<=initial.streak&&initial.streak<(if initial.open{p.releaseWindows}else{p.attackWindows}),"invalid PCM gate evidence")
+ let count=len(values)/p.windowSamples
+ require(count<=16,"PCM gate window count limit")
+ let emptyBin=record{first:startSample,stop:startSample,rms:0,open:initial.open,streak:initial.streak,gainFromBps:initial.gainBps,gainToBps:initial.gainBps,event:"none"}
+ fn advance(prev:GateAdvance,i:Int)->GateAdvance{
+  let fromSample=i*p.windowSamples;let stop=fromSample+p.windowSamples;let rms=measurePCM16(slice(values,fromSample,stop)).rms;let s=prev.state
+  let qualifying=if s.open{rms<=p.closeRms}else{p.openRms<=rms};let streak=if qualifying{s.streak+1}else{0}
+  let change=(if s.open{p.releaseWindows}else{p.attackWindows})<=streak
+  let opened=if change{!s.open}else{s.open};let nextStreak=if change{0}else{streak};let target=if opened{10000}else{p.floorGainBps}
+  let gain=gainApproach(s.gainBps,target,p.riseBps,p.fallBps)
+  let after=record{open:opened,streak:nextStreak,gainBps:gain,nextSample:startSample+stop}
+  record{state:after,bin:record{first:startSample+fromSample,stop:startSample+stop,rms:rms,open:opened,streak:nextStreak,gainFromBps:s.gainBps,gainToBps:gain,event:if change{if opened{"open"}else{"close"}}else{"none"}}}
+ }
+ let states=scan(range(0,count),record{state:initial,bin:emptyBin},advance)
+ let consumed=count*p.windowSamples;let state=if len(states)==0{initial}else{states[len(states)-1].state}
+ record{state:state,consumed:consumed,deferred:len(values)-consumed,items:for s in states{s.bin}}
+}
+
+# Attenuation-only compressor envelope calculation over full windows. Ratio is
+# a linear amplitude ratio, not dB-domain broadcast loudness processing. Peak
+# and RMS options are numerical detectors, with explicit per-window slew caps.
+type CompressorPolicy=Record{detector:String,threshold:Int,ratioNumerator:Int,ratioDenominator:Int,minimumGainBps:Int,attackBps:Int,releaseBps:Int,windowSamples:Int}
+type CompressorState=Record{gainBps:Int,nextSample:Int}
+type CompressorBin=Record{first:Int,stop:Int,level:Int,targetGainBps:Int,gainFromBps:Int,gainToBps:Int}
+type CompressorAdvance=Record{state:CompressorState,bin:CompressorBin}
+fn compressorPolicyValid(p:CompressorPolicy)->Bool{(p.detector=="peak"||p.detector=="rms")&&1<=p.threshold&&p.threshold<=32768&&1<=p.ratioDenominator&&p.ratioDenominator<=16&&p.ratioDenominator<=p.ratioNumerator&&p.ratioNumerator<=64&&0<=p.minimumGainBps&&p.minimumGainBps<=10000&&1<=p.attackBps&&p.attackBps<=10000&&1<=p.releaseBps&&p.releaseBps<=10000&&1<=p.windowSamples&&p.windowSamples<=32}
+export fn pcmCompressorEnvelope(values:List[Int],startSample:Int,initial:CompressorState,p:CompressorPolicy)->Record{state:CompressorState,consumed:Int,deferred:Int,items:List[CompressorBin]}{
+ require(len(values)<=256&&all(values,validPCM)&&compressorPolicyValid(p)&&0<=startSample&&startSample<=1000000000-len(values)&&initial.nextSample==startSample&&p.minimumGainBps<=initial.gainBps&&initial.gainBps<=10000,"invalid compressor evidence")
+ let count=len(values)/p.windowSamples;require(count<=16,"PCM compressor window count limit")
+ let emptyBin=record{first:startSample,stop:startSample,level:0,targetGainBps:initial.gainBps,gainFromBps:initial.gainBps,gainToBps:initial.gainBps}
+ fn advance(prev:CompressorAdvance,i:Int)->CompressorAdvance{
+  let fromSample=i*p.windowSamples;let stop=fromSample+p.windowSamples;let meter=measurePCM16(slice(values,fromSample,stop));let level=if p.detector=="peak"{meter.peak}else{meter.rms};let s=prev.state
+  let wanted=if level<=p.threshold{10000}else{let targetNumerator=p.threshold*p.ratioNumerator+(level-p.threshold)*p.ratioDenominator;audioMax(p.minimumGainBps,targetNumerator*10000/(level*p.ratioNumerator))}
+  let applied=gainApproach(s.gainBps,wanted,p.releaseBps,p.attackBps)
+  record{state:record{gainBps:applied,nextSample:startSample+stop},bin:record{first:startSample+fromSample,stop:startSample+stop,level:level,targetGainBps:wanted,gainFromBps:s.gainBps,gainToBps:applied}}
+ }
+ let states=scan(range(0,count),record{state:initial,bin:emptyBin},advance)
+ let consumed=count*p.windowSamples;let state=if len(states)==0{initial}else{states[len(states)-1].state}
+ record{state:state,consumed:consumed,deferred:len(values)-consumed,items:for s in states{s.bin}}
+}

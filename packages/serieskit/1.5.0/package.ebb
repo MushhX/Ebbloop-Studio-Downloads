@@ -1,0 +1,136 @@
+# Integer series helpers. Threshold comparison is inclusive.
+type ThresholdReport = Record{total: Int, atOrAbove: Int, first: Option[Int]}
+
+export fn countAtOrAbove(values: List[Int],threshold: Int)->Int {
+  fn hit(n: Int)->Bool {!(n<threshold)}
+  countWhere(values,hit)
+}
+
+export fn firstAtOrAboveIn(values: List[Int],threshold: Int,start: Int,stop: Int)->Option[Int] {
+  fn hit(n: Int)->Bool {!(n<threshold)}
+  findIndex(values,hit,start,stop)
+}
+
+export fn thresholdReport(values: List[Int],threshold: Int)->ThresholdReport {
+  record{total:len(values),atOrAbove:countAtOrAbove(values,threshold),first:firstAtOrAboveIn(values,threshold,0,len(values))}
+}
+
+type ThresholdRun = Record{start: Int, stop: Int}
+
+export fn thresholdRuns(values: List[Int],threshold: Int,minimumSamples: Int)->List[ThresholdRun] {
+  fn hit(n: Int)->Bool {!(n<threshold)}
+  matchingRuns(values,hit,minimumSamples)
+}
+
+export fn longestThresholdRun(values: List[Int],threshold: Int,minimumSamples: Int)->Option[ThresholdRun] {
+  let runs=thresholdRuns(values,threshold,minimumSamples)
+  fn width(x: ThresholdRun)->Int {x.stop-x.start}
+  maxBy(runs,width)
+}
+
+export fn sustainedSampleCount(values: List[Int],threshold: Int,minimumSamples: Int)->Int {
+  let runs=thresholdRuns(values,threshold,minimumSamples)
+  fn width(x: ThresholdRun)->Int {x.stop-x.start}
+  sum(runs,width)
+}
+
+# Consecutive start indices whose complete window sums meet a threshold.
+export fn windowThresholdRuns(values: List[Int],width: Int,thresholdTotal: Int,minimumWindows: Int)->List[ThresholdRun] {
+  let sums=rollingSum(values,width)
+  thresholdRuns(sums,thresholdTotal,minimumWindows)
+}
+
+# First matching window start, if any.
+export fn firstWindowAtOrAbove(values: List[Int],width: Int,thresholdTotal: Int)->Option[Int] {
+  let sums=rollingSum(values,width)
+  firstAtOrAboveIn(sums,thresholdTotal,0,len(sums))
+}
+
+# Interval audit uses RFC3339 instants, not local wall-clock subtraction.
+# Exact missing samples are reported only for intervals aligned to the cadence.
+type SampleInterval = Record{before: Int, after: Int, elapsedSeconds: Int, missingSamples: Option[Int], classification: String}
+type GapSummary = Record{samples: Int, normalIntervals: Int, gapIntervals: Int, irregularIntervals: Int, knownMissingSamples: Int}
+
+export fn sampleIntervals(timestamps: List[String],expectedSeconds: Int)->List[SampleInterval] {
+  require(0 < expectedSeconds && expectedSeconds < 86401, "expected interval must be 1..86400 seconds")
+  require(len(timestamps)<257,"interval audit supports at most 256 timestamp samples")
+  let instants=for stamp in timestamps { parseInstant(stamp) }
+  if len(instants)<2 { empty(SampleInterval) }
+  else {
+    fn interval(i: Int)->SampleInterval {
+      let elapsed=instantSecondsBetween(instants[i-1],instants[i])
+      require(0<elapsed,"timestamps must be strictly increasing")
+      let aligned=floorMod(elapsed,expectedSeconds)==0
+      let missed=if aligned { some(elapsed/expectedSeconds-1) } else { none(Int) }
+      let shape=if elapsed==expectedSeconds {"normal"} else { if aligned {"gap"} else {"irregular"} }
+      record{before:i-1,after:i,elapsedSeconds:elapsed,missingSamples:missed,classification:shape}
+    }
+    for i in range(1,len(instants)) { interval(i) }
+  }
+}
+
+export fn sampleGapSummary(timestamps: List[String],expectedSeconds: Int)->GapSummary {
+  let intervals=sampleIntervals(timestamps,expectedSeconds)
+  fn normal(x: SampleInterval)->Bool {x.classification=="normal"}
+  fn gap(x: SampleInterval)->Bool {x.classification=="gap"}
+  fn irregular(x: SampleInterval)->Bool {x.classification=="irregular"}
+  fn missing(x: SampleInterval)->Int {unwrapOr(x.missingSamples,0)}
+  record{samples:len(timestamps),normalIntervals:countWhere(intervals,normal),gapIntervals:countWhere(intervals,gap),irregularIntervals:countWhere(intervals,irregular),knownMissingSamples:sum(intervals,missing)}
+}
+
+
+# Generate a regular grid without extrapolation, preserving source indices.
+type SeriesSample=Record{at:Int,value:Int}
+type ResampleOptions=Record{start:Int,stop:Int,step:Int,maxGap:Int,method:String}
+type ResamplePoint=Record{at:Int,value:Option[Int],kind:String,left:Option[Int],right:Option[Int]}
+type ResampleReport=Record{observed:Int,interpolated:Int,held:Int,nearest:Int,missing:Int,items:List[ResamplePoint]}
+export fn resampleSeries(samples:List[SeriesSample],options:ResampleOptions)->ResampleReport {
+ seriesResamplePlan(samples,options)
+}
+export fn resampleCoverage(samples:List[SeriesSample],options:ResampleOptions)->Record{points:Int,observed:Int,estimated:Int,missing:Int,coverageBps:Int} {
+ let report=resampleSeries(samples,options);let n=len(report.items)
+ record{points:n,observed:report.observed,estimated:report.interpolated+report.held+report.nearest,missing:report.missing,coverageBps:(n-report.missing)*10000/n}
+}
+
+# Local observation windows: exact nearest-rank percentiles and noncumulative
+# inclusive-upper histogram bins. No interpolation or remote collection.
+type MetricWindows=Record{start:Int,stop:Int,width:Int,maximumValue:Int,bounds:List[Int]}
+type MetricWindow=Record{start:Int,stop:Int,count:Int,p50:Option[Int],p95:Option[Int],p99:Option[Int],histogram:List[Int]}
+fn metricRank(xs:List[Int],p:Int)->Option[Int]{if len(xs)==0{none(Int)}else{some(xs[(p*len(xs)+99)/100-1])}}
+export fn timeMetricWindows(samples:List[SeriesSample],o:MetricWindows)->Record{included:Int,excluded:Int,items:List[MetricWindow]}{
+ require(len(samples)<=48&&0<=o.start&&o.start<o.stop&&o.stop<=253402300800&&0<o.width&&o.width<=86400&&0<=o.maximumValue&&o.maximumValue<=1000000000&&len(o.bounds)<=8&&all(o.bounds,fn(n){0<=n&&n<=o.maximumValue})&&all(range(1,if len(o.bounds)==0{1}else{len(o.bounds)}),fn(i){o.bounds[i-1]<o.bounds[i]})&&all(samples,fn(s){0<=s.at&&s.at<253402300800&&0<=s.value&&s.value<=o.maximumValue}),"invalid telemetry window")
+ let count=(o.stop-o.start+o.width-1)/o.width
+ require(count<=16,"telemetry window count exceeds 16")
+ let included=filter(samples,fn(s){o.start<=s.at&&s.at<o.stop})
+ let grouped=groupBy(included,fn(s){toText((s.at-o.start)/o.width)})
+ let items=for i in range(0,count){
+  let begin=o.start+i*o.width;let end=if o.stop<begin+o.width{o.stop}else{begin+o.width}
+  let xs=sortBy(for s in unwrapOr(lookup(grouped,toText(i)),empty(SeriesSample)){s.value},fn(n:Int){n})
+  record{start:begin,stop:end,count:len(xs),p50:metricRank(xs,50),p95:metricRank(xs,95),p99:metricRank(xs,99),histogram:histogramInt(xs,o.bounds)}
+ }
+ record{included:len(included),excluded:len(samples)-len(included),items:items}
+}
+
+# Alert state is explicit and can be persisted by the caller. Missing or
+# irregular observations reset pending streaks but cannot clear an active alert.
+type AlertPolicy=Record{trigger:Int,recover:Int,triggerSamples:Int,recoverSamples:Int,maxGap:Int}
+type AlertState=Record{active:Bool,streak:Int,lastAt:Option[Int]}
+type AlertObservation=Record{at:Int,value:Option[Int]}
+type AlertTransition=Record{active:Bool,streak:Int,lastAt:Option[Int],event:String,gap:Bool,observed:Bool}
+fn alertValueValid(v:Option[Int])->Bool{!isSome(v)||(0<=unwrapOr(v,0)&&unwrapOr(v,0)<=1000000000)}
+export fn metricHysteresis(initial:AlertState,observations:List[AlertObservation],p:AlertPolicy)->Record{state:AlertState,items:List[AlertTransition]}{
+ require(0<=p.recover&&p.recover<p.trigger&&p.trigger<=1000000000&&1<=p.triggerSamples&&p.triggerSamples<=16&&1<=p.recoverSamples&&p.recoverSamples<=16&&0<p.maxGap&&p.maxGap<=86400&&len(observations)<=32&&0<=initial.streak&&initial.streak<(if initial.active{p.recoverSamples}else{p.triggerSamples})&&(isSome(initial.lastAt)||initial.streak==0)&&(!isSome(initial.lastAt)||(0<=unwrapOr(initial.lastAt,0)&&unwrapOr(initial.lastAt,0)<253402300800))&&all(observations,fn(s){0<=s.at&&s.at<253402300800&&alertValueValid(s.value)}),"invalid alert policy or state")
+ let seed=record{active:initial.active,streak:initial.streak,lastAt:initial.lastAt,event:"none",gap:false,observed:false}
+ fn advance(prev:AlertTransition,x:AlertObservation)->AlertTransition{
+  require(!isSome(prev.lastAt)||unwrapOr(prev.lastAt,0)<x.at,"alert timestamps must increase")
+  let gap=isSome(prev.lastAt)&&p.maxGap<x.at-unwrapOr(prev.lastAt,x.at)
+  let observed=isSome(x.value);let n=unwrapOr(x.value,0)
+  let qualifying=observed&&(if prev.active{n<=p.recover}else{p.trigger<=n})
+  let streak=if qualifying{if gap{1}else{prev.streak+1}}else{0}
+  let change=if prev.active{p.recoverSamples<=streak}else{p.triggerSamples<=streak}
+  record{active:if change{!prev.active}else{prev.active},streak:if change{0}else{streak},lastAt:some(x.at),event:if change{if prev.active{"recover"}else{"trigger"}}else{"none"},gap:gap,observed:observed}
+ }
+ let items=scan(observations,seed,advance)
+ let last=if len(items)==0{seed}else{items[len(items)-1]}
+ record{state:record{active:last.active,streak:last.streak,lastAt:last.lastAt},items:items}
+}

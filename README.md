@@ -26,3 +26,7 @@ El índice histórico registry.json permanece intacto para 0.6.6 y anteriores. E
 ## Ebbloop 0.8.0-alpha
 
 74 familias y 421 versiones; se preservan exactamente las 411 entradas anteriores, los índices v1/v2 y sus firmas. Las diez nuevas versiones requieren el motor 0.8.0. Índice v3 firmado Ed25519.
+
+## Ebbloop 0.9.0-alpha
+
+84 familias y 500 versiones. Las 421 versiones anteriores conservan sus bytes y hashes; 79 versiones adicionales. El indice v3 se firma con la clave oficial Ed25519. Los indices historicos no se modifican.

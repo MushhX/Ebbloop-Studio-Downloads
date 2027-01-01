@@ -1,0 +1,144 @@
+# Half-open, ordered media/project chapters.
+type Marker = Record{atMs: Int, title: String}
+type Chapter = Record{fromMs: Int, toMs: Int, title: String}
+
+export fn chapterWindows(markers: List[Marker], endMs: Int)->List[Chapter] {
+  require(0<endMs && endMs<360000000 && len(markers)<129,"invalid chapter count or duration")
+  fn valid(m: Marker)->Bool {!(m.atMs<0) && m.atMs<endMs && trim(m.title)!="" && textLength(m.title)<121 && isPrintable(m.title)}
+  require(all(markers,valid),"invalid chapter marker")
+  let ordered=sortBy(markers,fn(m: Marker){m.atMs})
+  let indices=range(0,len(ordered))
+  require(all(indices,fn(i: Int){i==0 || ordered[i-1].atMs<ordered[i].atMs}),"duplicate chapter timestamp")
+  for i in indices {
+    let last=if i+1<len(ordered) {ordered[i+1].atMs} else {endMs}
+    record{fromMs:ordered[i].atMs,toMs:last,title:trim(ordered[i].title)}
+  }
+}
+
+export fn activeChapter(markers: List[Marker],endMs: Int,atMs: Int)->Option[Chapter] {
+  require(!(atMs<0),"invalid chapter timestamp")
+  find(chapterWindows(markers,endMs),fn(c: Chapter){!(atMs<c.fromMs) && atMs<c.toMs})
+}
+
+fn two(n: Int)->String {if n<10 {"0"+toText(n)} else {toText(n)}}
+export fn chapterListText(markers: List[Marker],endMs: Int)->String {
+  let chapters=chapterWindows(markers,endMs)
+  let seconds=for c in chapters {c.fromMs/1000}
+  require(len(uniqueList(seconds))==len(seconds),"two markers fall in the same display second")
+  fn line(c: Chapter)->String {
+    let total=c.fromMs/1000
+    let h=total/3600
+    let m=total/60-h*60
+    let s=total-(total/60)*60
+    two(h)+":"+two(m)+":"+two(s)+" "+c.title
+  }
+  join(for c in chapters {line(c)},"\n")
+}
+
+# Match by stable ID: titles and positions are deliberately not identity.
+type IdentifiedMarker = Record{id: String,atMs: Int,title: String}
+type ChapterChange = Record{id: String,kind: String,oldAtMs: Int,newAtMs: Int,oldTitle: String,newTitle: String,moved: Bool,renamed: Bool}
+
+fn reviewedMarkers(markers: List[IdentifiedMarker],endMs: Int)->List[IdentifiedMarker] {
+  require(0<endMs && endMs<360000000 && len(markers)<33,"chapter comparison exceeds limits")
+  require(all(markers,fn(m: IdentifiedMarker){!(m.atMs<0) && m.atMs<endMs && trim(m.title)!="" && textLength(m.title)<121 && isPrintable(m.title)}),"invalid chapter marker")
+  require(len(uniqueList(for m in markers {m.atMs}))==len(markers),"duplicate chapter timestamp")
+  let ids=for m in markers {m.id}
+  require(all(ids,fn(id: String){trim(id)==id && id!="" && textLength(id)<65 && isPrintable(id)}),"invalid chapter ID")
+  require(len(uniqueList(ids))==len(ids),"duplicate chapter ID")
+  sortBy(markers,fn(m: IdentifiedMarker){m.atMs})
+}
+
+export fn compareChapters(previous: List[IdentifiedMarker],previousEndMs: Int,current: List[IdentifiedMarker],currentEndMs: Int)->List[ChapterChange] {
+  let before=reviewedMarkers(previous,previousEndMs)
+  let after=reviewedMarkers(current,currentEndMs)
+  let beforeByID=groupBy(before,fn(m: IdentifiedMarker){m.id})
+  let afterByID=groupBy(after,fn(m: IdentifiedMarker){m.id})
+  let changes=for m in after {
+    let old=lookup(beforeByID,m.id)
+    let match=if isSome(old) {beforeByID[m.id][0]} else {record{id:m.id,atMs:0-1,title:""}}
+    let moved=isSome(old) && match.atMs!=m.atMs
+    let renamed=isSome(old) && trim(match.title)!=trim(m.title)
+    let kind=if !isSome(old) {"added"} else {if moved || renamed {"changed"} else {"unchanged"}}
+    record{id:m.id,kind:kind,oldAtMs:match.atMs,newAtMs:m.atMs,oldTitle:trim(match.title),newTitle:trim(m.title),moved:moved,renamed:renamed}
+  }
+  let removed=for m in filter(before,fn(b: IdentifiedMarker){!isSome(lookup(afterByID,b.id))}) {
+    record{id:m.id,kind:"removed",oldAtMs:m.atMs,newAtMs:0-1,oldTitle:trim(m.title),newTitle:"",moved:false,renamed:false}
+  }
+  flatMap([filter(changes,fn(c: ChapterChange){c.kind!="unchanged"}),removed],fn(items: List[ChapterChange]){items})
+}
+
+export fn chapterCoverage(markers:List[Marker],endMs:Int)->Record{chapters:Int,coveredMs:Int,uncoveredMs:Int,shortestMs:Option[Int],longestMs:Option[Int]} {
+  let chapters=chapterWindows(markers,endMs)
+  fn duration(c:Chapter)->Int {c.toMs-c.fromMs}
+  let durations=sortBy(chapters,duration)
+  let n=len(durations)
+  if n==0 {record{chapters:0,coveredMs:0,uncoveredMs:endMs,shortestMs:none(Int),longestMs:none(Int)}}
+  else {let covered=sum(chapters,duration);record{chapters:n,coveredMs:covered,uncoveredMs:endMs-covered,shortestMs:some(duration(durations[0])),longestMs:some(duration(durations[n-1]))}}
+}
+
+# Reduced WebVTT chapter interchange: exact millisecond timestamps and one
+# escaped plain-text title per cue; no markup, cue settings, IDs or scripts.
+fn chapterThree(n:Int)->String{if n<10{"00"+toText(n)}else{if n<100{"0"+toText(n)}else{toText(n)}}}
+fn chapterVttStamp(ms:Int)->String{let seconds=ms/1000;two(seconds/3600)+":"+two(floorMod(seconds/60,60))+":"+two(floorMod(seconds,60))+"."+chapterThree(floorMod(ms,1000))}
+fn chapterVttEscape(s:String)->String{replaceText(replaceText(replaceText(s,"&","&amp;"),"<","&lt;"),">","&gt;")}
+fn chapterVttUnescape(s:String)->String{replaceText(replaceText(replaceText(s,"&lt;","<"),"&gt;",">"),"&amp;","&")}
+export fn chapterWebVTT(markers:List[Marker],endMs:Int)->String{
+ require(len(markers)<=16,"chapter WebVTT page limit")
+ let chapters=chapterWindows(markers,endMs)
+ "WEBVTT\n\n"+join(for c in chapters{chapterVttStamp(c.fromMs)+" --> "+chapterVttStamp(c.toMs)+"\n"+chapterVttEscape(c.title)+"\n"},"\n")
+}
+fn chapterStampShape(s:String)->Bool{textLength(s)==12&&matchResult(regexFindAll(s,"^[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn chapterStampParse(s:String)->Int{
+ require(chapterStampShape(s),"expected exact chapter timestamp HH:MM:SS.mmm")
+ let parts=split(s,":");let tail=split(parts[2],".");let h=unwrapOr(tryParseInt(parts[0]),-1);let m=unwrapOr(tryParseInt(parts[1]),-1);let sec=unwrapOr(tryParseInt(tail[0]),-1);let milli=unwrapOr(tryParseInt(tail[1]),-1)
+ require(0<=h&&h<=99&&0<=m&&m<=59&&0<=sec&&sec<=59&&0<=milli&&milli<=999,"invalid chapter timestamp")
+ ((h*60+m)*60+sec)*1000+milli
+}
+export fn chapterImportWebVTT(raw:String)->List[Chapter]{
+ require(textLength(raw,"bytes")<=8192,"chapter WebVTT too large")
+ let normalized=replaceText(raw,"\r\n","\n");let blocks=split(normalized,"\n\n")
+ require(len(blocks)>0&&blocks[0]=="WEBVTT"&&len(blocks)<=18,"unsupported chapter WebVTT profile")
+ let cues=filter(slice(blocks,1,len(blocks)),fn(x){x!=""})
+ require(len(cues)<=16,"chapter WebVTT cue limit")
+ let chapters=for rawCue in cues{
+  let lines=split(rawCue,"\n");let n=len(lines)
+  require(n==2||(n==3&&lines[2]==""),"chapter cue must have exactly timing and title")
+  let times=split(lines[0]," --> ");require(len(times)==2,"invalid chapter timing line")
+  let start=chapterStampParse(times[0]);let stop=chapterStampParse(times[1]);let title=chapterVttUnescape(lines[1])
+  require(start<stop&&stop<360000000&&trim(title)==title&&title!=""&&textLength(title)<121&&isPrintable(title)&&chapterVttEscape(title)==lines[1],"invalid chapter cue or escaped title")
+  record{fromMs:start,toMs:stop,title:title}
+ }
+ require(all(range(1,if len(chapters)==0{1}else{len(chapters)}),fn(i){chapters[i-1].toMs<=chapters[i].fromMs}),"chapter cues overlap or are out of sequence")
+ chapters
+}
+# FFmetadata uses milliseconds as explicit timebase. Escape the special
+# backslash, equals, semicolon and hash characters in every single-line title.
+fn chapterFFEscape(s:String)->String{replaceText(replaceText(replaceText(replaceText(s,"\\","\\\\"),"=","\\="),";","\\;"),"#","\\#")}
+export fn chapterFFMetadata(markers:List[Marker],endMs:Int)->String{
+ require(len(markers)<=32,"chapter FFmetadata page limit")
+ let chapters=chapterWindows(markers,endMs)
+ ";FFMETADATA1\n"+join(for c in chapters{"[CHAPTER]\nTIMEBASE=1/1000\nSTART="+toText(c.fromMs)+"\nEND="+toText(c.toMs)+"\ntitle="+chapterFFEscape(c.title)+"\n"},"")
+}
+
+# Maximum total-score nonoverlapping cuts from supplied scene-change candidates.
+# Dynamic programming caps count and enforces minimum chapter length at head,
+# tail and between cuts. No media analysis, no automatic content recognition.
+type ChapterCandidate=Record{atMs:Int,title:String,scoreMilli:Int}
+type ChapterChoice=Record{score:Int,indices:List[Int]}
+fn chapterCandidateValid(c:ChapterCandidate,end:Int)->Bool{0<c.atMs&&c.atMs<end&&trim(c.title)==c.title&&c.title!=""&&textLength(c.title)<121&&isPrintable(c.title)&&0<=c.scoreMilli&&c.scoreMilli<=1000}
+export fn chapterScenePlan(candidates:List[ChapterCandidate],endMs:Int,minimumGapMs:Int,maxCuts:Int)->Record{score:Int,eligible:Int,selected:List[ChapterCandidate],excludedAtBoundary:Int}{
+ require(0<endMs&&endMs<360000000&&0<minimumGapMs&&minimumGapMs<=endMs&&0<=maxCuts&&maxCuts<=6&&len(candidates)<=12&&all(candidates,fn(c){chapterCandidateValid(c,endMs)})&&len(uniqueList(for c in candidates{c.atMs}))==len(candidates),"invalid chapter planning evidence")
+ let sorted=sortBy(filter(candidates,fn(c){minimumGapMs<=c.atMs&&minimumGapMs<=endMs-c.atMs}),fn(c){c.atMs});let n=len(sorted)
+ let base=for k in range(0,maxCuts+1){record{score:0,indices:empty(Int)}}
+ fn advance(rows:List[List[ChapterChoice]],i:Int)->List[List[ChapterChoice]]{
+  let previous=fold(range(0,i),0,fn(best:Int,j:Int)->Int{if sorted[j].atMs+minimumGapMs<=sorted[i].atMs{j+1}else{best}})
+  let next=for k in range(0,maxCuts+1){
+   let skip=rows[i][k]
+   if k==0{skip}else{let take=rows[previous][k-1];let value=take.score+sorted[i].scoreMilli;if skip.score<value{record{score:value,indices:unionList(take.indices,[i])}}else{skip}}
+  }
+  for j in range(0,len(rows)+1){if j==len(rows){next}else{rows[j]}}
+ }
+ let choices=fold(range(0,n),[base],advance);let best=choices[n][maxCuts]
+ record{score:best.score,eligible:n,selected:for i in best.indices{sorted[i]},excludedAtBoundary:len(candidates)-n}
+}

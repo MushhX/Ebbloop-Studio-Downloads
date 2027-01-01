@@ -1,0 +1,67 @@
+# TreeKit 1.0.0: deterministic bounded CART multiclass and regression trees.
+type TreeClass64=Record{features:Int,nodes:Matrix[Float64],classes:List[Int]}
+type TreeReg64=Record{features:Int,nodes:Matrix[Float64],targetCenter:Float64,targetScale:Float64}
+export fn treeClassFit(x:Matrix[Float64],labels:List[Int],maxDepth:Int,minLeaf:Int)->TreeClass64{Float64::cartClassFit(x,labels,maxDepth,minLeaf)}
+export fn treeClassPredict(x:Matrix[Float64],model:TreeClass64)->List[Int]{Float64::cartClassPredict(x,model)}
+export fn treeClassProbabilities(x:Matrix[Float64],model:TreeClass64)->Matrix[Float64]{Float64::cartClassProbabilities(x,model)}
+export fn treeClassImportance(model:TreeClass64)->List[Float64]{Float64::cartClassImportance(model)}
+export fn treeRegFit(x:Matrix[Float64],y:List[Float64],maxDepth:Int,minLeaf:Int)->TreeReg64{Float64::cartRegFit(x,y,maxDepth,minLeaf)}
+export fn treeRegPredict(x:Matrix[Float64],model:TreeReg64)->List[Float64]{Float64::cartRegPredict(x,model)}
+export fn treeRegImportance(model:TreeReg64)->List[Float64]{Float64::cartRegImportance(model)}
+type TreeClass32=Record{features:Int,nodes:Matrix[Float32],classes:List[Int]}
+type TreeReg32=Record{features:Int,nodes:Matrix[Float32],targetCenter:Float32,targetScale:Float32}
+export fn treeClassFit32(x:Matrix[Float32],labels:List[Int],maxDepth:Int,minLeaf:Int)->TreeClass32{Float32::cartClassFit(x,labels,maxDepth,minLeaf)}
+export fn treeClassPredict32(x:Matrix[Float32],model:TreeClass32)->List[Int]{Float32::cartClassPredict(x,model)}
+export fn treeClassProbabilities32(x:Matrix[Float32],model:TreeClass32)->Matrix[Float32]{Float32::cartClassProbabilities(x,model)}
+export fn treeClassImportance32(model:TreeClass32)->List[Float32]{Float32::cartClassImportance(model)}
+export fn treeRegFit32(x:Matrix[Float32],y:List[Float32],maxDepth:Int,minLeaf:Int)->TreeReg32{Float32::cartRegFit(x,y,maxDepth,minLeaf)}
+export fn treeRegPredict32(x:Matrix[Float32],model:TreeReg32)->List[Float32]{Float32::cartRegPredict(x,model)}
+export fn treeRegImportance32(model:TreeReg32)->List[Float32]{Float32::cartRegImportance(model)}
+
+# TreeKit 1.1.0: deterministic random forests, OOB votes and importance.
+type TreeForestClass64=Record{features:Int,rows:Int,config:List[Int],trainingHash:String,trees:List[Matrix[Float64]],draws:List[List[Int]],classes:List[Int]}
+type TreeForestReg64=Record{features:Int,rows:Int,config:List[Int],trainingHash:String,trees:List[Matrix[Float64]],draws:List[List[Int]],targetCenter:Float64,targetScale:Float64}
+type TreeClassOOB64=Record{votes:List[Int],predictions:List[Option[Int]],probabilities:List[Option[List[Float64]]]}
+type TreeRegOOB64=Record{votes:List[Int],predictions:List[Option[Float64]]}
+export fn forestClassFit(x:Matrix[Float64],labels:List[Int],config:List[Int])->TreeForestClass64{Float64::forestClassFit(x,labels,config)}
+export fn forestClassPredict(x:Matrix[Float64],model:TreeForestClass64)->List[Int]{Float64::forestClassPredict(x,model)}
+export fn forestClassProbabilities(x:Matrix[Float64],model:TreeForestClass64)->Matrix[Float64]{Float64::forestClassProbabilities(x,model)}
+export fn forestClassImportance(model:TreeForestClass64)->List[Float64]{Float64::forestClassImportance(model)}
+export fn forestClassOob(x:Matrix[Float64],model:TreeForestClass64)->TreeClassOOB64{Float64::forestClassOOB(x,model)}
+export fn forestRegFit(x:Matrix[Float64],y:List[Float64],config:List[Int])->TreeForestReg64{Float64::forestRegFit(x,y,config)}
+export fn forestRegPredict(x:Matrix[Float64],model:TreeForestReg64)->List[Float64]{Float64::forestRegPredict(x,model)}
+export fn forestRegImportance(model:TreeForestReg64)->List[Float64]{Float64::forestRegImportance(model)}
+export fn forestRegOob(x:Matrix[Float64],model:TreeForestReg64)->TreeRegOOB64{Float64::forestRegOOB(x,model)}
+type TreeForestClass32=Record{features:Int,rows:Int,config:List[Int],trainingHash:String,trees:List[Matrix[Float32]],draws:List[List[Int]],classes:List[Int]}
+type TreeForestReg32=Record{features:Int,rows:Int,config:List[Int],trainingHash:String,trees:List[Matrix[Float32]],draws:List[List[Int]],targetCenter:Float32,targetScale:Float32}
+type TreeClassOOB32=Record{votes:List[Int],predictions:List[Option[Int]],probabilities:List[Option[List[Float32]]]}
+type TreeRegOOB32=Record{votes:List[Int],predictions:List[Option[Float32]]}
+export fn forestClassFit32(x:Matrix[Float32],labels:List[Int],config:List[Int])->TreeForestClass32{Float32::forestClassFit(x,labels,config)}
+export fn forestClassPredict32(x:Matrix[Float32],model:TreeForestClass32)->List[Int]{Float32::forestClassPredict(x,model)}
+export fn forestClassProbabilities32(x:Matrix[Float32],model:TreeForestClass32)->Matrix[Float32]{Float32::forestClassProbabilities(x,model)}
+export fn forestClassImportance32(model:TreeForestClass32)->List[Float32]{Float32::forestClassImportance(model)}
+export fn forestClassOob32(x:Matrix[Float32],model:TreeForestClass32)->TreeClassOOB32{Float32::forestClassOOB(x,model)}
+export fn forestRegFit32(x:Matrix[Float32],y:List[Float32],config:List[Int])->TreeForestReg32{Float32::forestRegFit(x,y,config)}
+export fn forestRegPredict32(x:Matrix[Float32],model:TreeForestReg32)->List[Float32]{Float32::forestRegPredict(x,model)}
+export fn forestRegImportance32(model:TreeForestReg32)->List[Float32]{Float32::forestRegImportance(model)}
+export fn forestRegOob32(x:Matrix[Float32],model:TreeForestReg32)->TreeRegOOB32{Float32::forestRegOOB(x,model)}
+
+# TreeKit 1.2.0: bounded gradient boosting, regression and binary logistic.
+type TreeBoostBinary64=Record{features:Int,rows:Int,config:List[Int],learningRate:Float64,initial:Float64,trees:List[Matrix[Float64]],residualScales:List[Float64],stageRates:List[Float64],updates:List[List[Float64]],lossHistory:List[Float64]}
+type TreeBoostReg64=Record{features:Int,rows:Int,config:List[Int],learningRate:Float64,initial:Float64,trees:List[Matrix[Float64]],residualScales:List[Float64],stageRates:List[Float64],updates:List[List[Float64]],lossHistory:List[Float64],targetCenter:Float64,targetScale:Float64}
+export fn boostBinaryFit(x:Matrix[Float64],labels:List[Int],learningRate:Float64,config:List[Int])->TreeBoostBinary64{Float64::boostBinaryFit(x,labels,learningRate,config)}
+export fn boostBinaryPredict(x:Matrix[Float64],model:TreeBoostBinary64)->List[Float64]{Float64::boostBinaryPredict(x,model)}
+export fn boostBinaryClassify(x:Matrix[Float64],model:TreeBoostBinary64,threshold:Float64)->List[Int]{Float64::boostBinaryClassify(x,model,threshold)}
+export fn boostBinaryImportance(model:TreeBoostBinary64)->List[Float64]{Float64::boostBinaryImportance(model)}
+export fn boostRegFit(x:Matrix[Float64],y:List[Float64],learningRate:Float64,config:List[Int])->TreeBoostReg64{Float64::boostRegFit(x,y,learningRate,config)}
+export fn boostRegPredict(x:Matrix[Float64],model:TreeBoostReg64)->List[Float64]{Float64::boostRegPredict(x,model)}
+export fn boostRegImportance(model:TreeBoostReg64)->List[Float64]{Float64::boostRegImportance(model)}
+type TreeBoostBinary32=Record{features:Int,rows:Int,config:List[Int],learningRate:Float32,initial:Float32,trees:List[Matrix[Float32]],residualScales:List[Float32],stageRates:List[Float32],updates:List[List[Float32]],lossHistory:List[Float32]}
+type TreeBoostReg32=Record{features:Int,rows:Int,config:List[Int],learningRate:Float32,initial:Float32,trees:List[Matrix[Float32]],residualScales:List[Float32],stageRates:List[Float32],updates:List[List[Float32]],lossHistory:List[Float32],targetCenter:Float32,targetScale:Float32}
+export fn boostBinaryFit32(x:Matrix[Float32],labels:List[Int],learningRate:Float32,config:List[Int])->TreeBoostBinary32{Float32::boostBinaryFit(x,labels,learningRate,config)}
+export fn boostBinaryPredict32(x:Matrix[Float32],model:TreeBoostBinary32)->List[Float32]{Float32::boostBinaryPredict(x,model)}
+export fn boostBinaryClassify32(x:Matrix[Float32],model:TreeBoostBinary32,threshold:Float32)->List[Int]{Float32::boostBinaryClassify(x,model,threshold)}
+export fn boostBinaryImportance32(model:TreeBoostBinary32)->List[Float32]{Float32::boostBinaryImportance(model)}
+export fn boostRegFit32(x:Matrix[Float32],y:List[Float32],learningRate:Float32,config:List[Int])->TreeBoostReg32{Float32::boostRegFit(x,y,learningRate,config)}
+export fn boostRegPredict32(x:Matrix[Float32],model:TreeBoostReg32)->List[Float32]{Float32::boostRegPredict(x,model)}
+export fn boostRegImportance32(model:TreeBoostReg32)->List[Float32]{Float32::boostRegImportance(model)}

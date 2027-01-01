@@ -1,0 +1,290 @@
+# Typed, responsive local HTML components; no scripts, host I/O or raw markup inputs.
+type UiMetric=Record{label:String,value:String,detail:String}
+type UiItem=Record{title:String,description:String,status:String}
+type UiField=Record{name:String,label:String,kind:String,value:String,hint:String,required:Bool,options:List[String]}
+fn goodText(s:String,cap:Int,emptyOk:Bool)->Bool {!(cap<textLength(s)) && (emptyOk || trim(s)!="") && (s=="" || isPrintable(s))}
+fn validChars(s:String,alphabet:String)->Bool {all(split(s,""),fn(c:String)->Bool{contains(alphabet,c)})}
+fn validFieldName(s:String)->Bool {
+  if 0<textLength(s) && textLength(s)<33 {contains("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",split(s,"")[0]) && validChars(s,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")} else {false}
+}
+fn validRoute(s:String)->Bool {
+  s=="/" || (1<textLength(s) && textLength(s)<129 && startsWith(s,"/") && !contains(s,"//") && !endsWith(s,"/") && validChars(s,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-/"))
+}
+fn validTheme(s:String)->Bool {s=="dark" || s=="light" || s=="system"}
+fn validLanguage(s:String)->Bool {s=="en" || s=="es"}
+fn locale(lang:String,en:String,es:String)->String {if lang=="es" {es} else {en}}
+fn attr(s:String)->String {htmlEscape(s)}
+fn uiHead(title:String,subtitle:String,theme:String,language:String)->String {
+ require(goodText(title,100,false) && goodText(subtitle,200,true) && validTheme(theme) && validLanguage(language),"invalid UI title, subtitle, theme or language")
+ "<!doctype html><html lang=\""+language+"\" data-theme=\""+theme+"\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>"+htmlEscape(title)+"</title><style>"+
+ ":root{color-scheme:light;--bg:#f4f7fb;--fg:#14263d;--surface:#fff;--muted:#42546a;--line:#c8d3df;--accent:#086c5e;--accentText:#fff;--bad:#9f2525;--ok:#086c5e}html[data-theme=dark]{color-scheme:dark;--bg:#091422;--fg:#edf7ff;--surface:#122640;--muted:#b9c9dc;--line:#3a5474;--accent:#54e8d0;--accentText:#09261e;--bad:#ffafaf;--ok:#54e8d0}@media(prefers-color-scheme:dark){html[data-theme=system]{color-scheme:dark;--bg:#091422;--fg:#edf7ff;--surface:#122640;--muted:#b9c9dc;--line:#3a5474;--accent:#54e8d0;--accentText:#09261e;--bad:#ffafaf;--ok:#54e8d0}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}main{max-width:980px;margin:0 auto;padding:48px 24px}header{margin-bottom:32px}h1{font-size:clamp(28px,5vw,42px);line-height:1.15;letter-spacing:-.03em;margin:0 0 12px}h2{font-size:21px;margin:0 0 16px}p{margin:0 0 12px}header p,.hint,.detail{color:var(--muted)}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:16px;margin:0 0 32px;padding:0;list-style:none}.metric{background:var(--surface);border-radius:8px;padding:20px;min-width:0}.metric strong{display:block;font-size:30px;font-weight:650;line-height:1.2;margin:8px 0}.metric span{color:var(--muted)}.items{padding:0;list-style:none;margin:0}.item{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:16px 0;border-bottom:1px solid var(--line)}.item:last-child{border-bottom:0}.status{font-weight:600;color:var(--muted)}.status-ready{color:var(--ok)}.status-error{color:var(--bad)}form,.result{max-width:640px;background:var(--surface);padding:24px;border-radius:8px}label{font-weight:600;display:block;margin-bottom:6px}input,textarea,select{width:100%;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;min-height:44px}textarea{min-height:100px;resize:vertical}.field{margin-bottom:22px}.hint{display:block;margin-top:6px;font-size:14px}button,.back{display:inline-block;background:var(--accent);color:var(--accentText);font:inherit;font-weight:650;padding:12px 20px;min-height:44px;border:0;border-radius:6px;text-decoration:none;cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}@media(max-width:600px){main{padding:28px 16px}form,.result{padding:18px}.item{flex-direction:column;gap:4px}button{width:100%}}"+
+ "</style></head><body><main><header><h1>"+htmlEscape(title)+"</h1><p>"+htmlEscape(subtitle)+"</p></header>"
+}
+fn validMetric(m:UiMetric)->Bool {goodText(m.label,80,false) && goodText(m.value,80,false) && goodText(m.detail,160,true)}
+fn validStatus(s:String)->Bool {s=="ready" || s=="pending" || s=="error" || s=="neutral"}
+fn validItem(i:UiItem)->Bool {goodText(i.title,100,false) && goodText(i.description,200,true) && validStatus(i.status)}
+fn statusLabel(s:String,lang:String)->String {if s=="ready" {locale(lang,"Ready","Listo")} else {if s=="pending" {locale(lang,"Pending","Pendiente")} else {if s=="error" {locale(lang,"Error","Error")} else {locale(lang,"Info","Información")}}}}
+export fn uiDashboard(title:String,subtitle:String,metrics:List[UiMetric],items:List[UiItem],theme:String,language:String)->String {
+ require(len(metrics)<9 && len(items)<17 && all(metrics,validMetric) && all(items,validItem),"invalid dashboard data")
+ let metricHtml=for m in metrics {"<li class=\"metric\"><span>"+htmlEscape(m.label)+"</span><strong>"+htmlEscape(m.value)+"</strong><p class=\"detail\">"+htmlEscape(m.detail)+"</p></li>"}
+ let itemHtml=for i in items {"<li class=\"item\"><div><strong>"+htmlEscape(i.title)+"</strong><p class=\"detail\">"+htmlEscape(i.description)+"</p></div><span class=\"status status-"+i.status+"\">"+statusLabel(i.status,language)+"</span></li>"}
+ uiHead(title,subtitle,theme,language)+"<section aria-labelledby=\"summary-heading\"><h2 id=\"summary-heading\">"+locale(language,"Summary","Resumen")+"</h2><ul class=\"metrics\">"+join(metricHtml,"")+"</ul></section><section aria-labelledby=\"items-heading\"><h2 id=\"items-heading\">"+locale(language,"Activity","Actividad")+"</h2><ul class=\"items\">"+join(itemHtml,"")+"</ul></section></main></body></html>"
+}
+fn validChoice(s:String)->Bool {goodText(s,80,false)}
+fn validKind(s:String)->Bool {s=="text" || s=="email" || s=="number" || s=="textarea" || s=="select"}
+fn validUiField(f:UiField)->Bool {
+ validFieldName(f.name) && goodText(f.label,80,false) && goodText(f.value,512,true) && goodText(f.hint,160,true) && validKind(f.kind) &&
+ (if f.kind=="select" {1<len(f.options) && len(f.options)<13 && all(f.options,validChoice) && len(distinctBy(f.options,fn(o:String)->String{o}))==len(f.options) && (f.value=="" || any(f.options,fn(o:String)->Bool{o==f.value}))} else {len(f.options)==0 && (f.kind!="number" || f.value=="" || isSome(tryParseInt(f.value)))})
+}
+fn fieldMarkupWithIssue(f:UiField,lang:String,issue:String)->String {
+ let id="field-"+f.name
+ let hintId="hint-"+f.name
+ let errorId="error-"+f.name
+ let description=hintId+(if issue!="" {" "+errorId} else {""})
+ let common=" id=\""+id+"\" name=\""+f.name+"\" aria-describedby=\""+description+"\""+(if issue!="" {" aria-invalid=\"true\""} else {""})+(if f.required {" required"} else {""})
+ let control=if f.kind=="textarea" {"<textarea"+common+" maxlength=\"512\">"+htmlEscape(f.value)+"</textarea>"} else {
+  if f.kind=="select" {
+   let options=for o in f.options {"<option value=\""+attr(o)+"\""+(if o==f.value {" selected"} else {""})+">"+htmlEscape(o)+"</option>"}
+   "<select"+common+"><option value=\"\""+(if f.value=="" {" selected"} else {""})+">"+locale(lang,"Choose an option","Selecciona una opción")+"</option>"+join(options,"")+"</select>"
+  } else {"<input type=\""+f.kind+"\""+common+" value=\""+attr(f.value)+"\""+(if f.kind=="number" {" step=\"1\""} else {" maxlength=\"512\""})+">"}}
+ let errorMarkup=if issue!="" {"<span class=\"field-error\" id=\""+errorId+"\">"+htmlEscape(issue)+"</span>"} else {""}
+ "<div class=\"field\"><label for=\""+id+"\">"+htmlEscape(f.label)+"</label>"+control+"<span class=\"hint\" id=\""+hintId+"\">"+htmlEscape(f.hint)+"</span>"+errorMarkup+"</div>"
+}
+fn fieldMarkup(f:UiField,lang:String)->String {fieldMarkupWithIssue(f,lang,"")}
+export fn uiForm(title:String,subtitle:String,fields:List[UiField],submitLabel:String,action:String,theme:String,language:String)->String {
+ require(0<len(fields) && len(fields)<17 && all(fields,validUiField) && len(distinctBy(fields,fn(f:UiField)->String{f.name}))==len(fields) && goodText(submitLabel,80,false) && validRoute(action),"invalid UI fields or local form route")
+ let rendered=for f in fields {fieldMarkup(f,language)}
+ uiHead(title,subtitle,theme,language)+"<form action=\""+action+"\" method=\"post\">"+join(rendered,"")+"<button type=\"submit\">"+htmlEscape(submitLabel)+"</button></form></main></body></html>"
+}
+export fn uiResult(title:String,message:String,backPath:String,theme:String,language:String)->String {
+ require(goodText(message,512,false) && validRoute(backPath),"invalid UI result or local back route")
+ uiHead(title,"",theme,language)+"<section class=\"result\"><p>"+htmlEscape(message)+"</p><a class=\"back\" href=\""+backPath+"\">"+locale(language,"Back","Volver")+"</a></section></main></body></html>"
+}
+
+# Local read-only table page. Only the selected rows are emitted.
+fn tableHeader(s:String)->Bool {goodText(s,64,false)}
+fn tableCell(s:String)->Bool {goodText(s,64,true)}
+fn tableRow(row:List[String],width:Int)->Bool {len(row)==width && all(row,tableCell)}
+fn tableLink(path:String,page:Int,label:String)->String {
+ "<a class=\"back\" href=\""+path+"?page="+toText(page)+"\">"+htmlEscape(label)+"</a>"
+}
+export fn uiTable(title:String,subtitle:String,columns:List[String],rows:List[List[String]],page:Int,pageSize:Int,path:String,theme:String,language:String)->String {
+ require(0<len(columns) && len(columns)<7 && all(columns,tableHeader) && len(distinctBy(columns,fn(v:String)->String{v}))==len(columns),"invalid table columns")
+ require(len(rows)<33 && all(rows,fn(row:List[String])->Bool{tableRow(row,len(columns))}),"invalid table rows")
+ require(0<pageSize && pageSize<11 && validRoute(path),"invalid table page size or local route")
+ let pages=(if len(rows)==0 {1} else {(len(rows)+pageSize-1)/pageSize})
+ require(0<page && !(pages<page),"invalid table page")
+ let start=(page-1)*pageSize
+ let stop=if len(rows)<start+pageSize {len(rows)} else {start+pageSize}
+ let data=slice(rows,start,stop)
+ let th=for h in columns {"<th scope=\"col\">"+htmlEscape(h)+"</th>"}
+ fn renderRow(row:List[String])->String {"<tr>"+join(for cell in row {"<td>"+htmlEscape(cell)+"</td>"},"")+"</tr>"}
+ let body=join(for row in data {renderRow(row)},"")
+ let next=if page<pages {tableLink(path,page+1,locale(language,"Next","Siguiente"))} else {""}
+ let prev=if 1<page {tableLink(path,page-1,locale(language,"Previous","Anterior"))} else {""}
+ let summary=if len(rows)==0 {locale(language,"No records","Sin registros")} else {toText(start+1)+"–"+toText(stop)+" / "+toText(len(rows))}
+ let css=".table-wrap{overflow-x:auto;background:var(--surface);border-radius:8px;max-width:100%;margin-bottom:20px}table{width:100%;border-collapse:collapse;min-width:320px}caption{text-align:left;padding:14px 16px;color:var(--muted)}th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--bg)}tbody tr:last-child td{border-bottom:0}.pages{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.table-wrap:focus-visible{outline:3px solid var(--accent);outline-offset:3px}"
+ let head=replaceText(uiHead(title,subtitle,theme,language),"</style>",css+"</style>")
+ head+"<div class=\"table-wrap\" role=\"region\" tabindex=\"0\" aria-label=\""+locale(language,"Data table","Tabla de datos")+"\"><table><caption>"+summary+"</caption><thead><tr>"+join(th,"")+"</tr></thead><tbody>"+body+"</tbody></table></div><nav class=\"pages\" aria-label=\""+locale(language,"Pages","Páginas")+"\">"+prev+"<span>"+toText(page)+" / "+toText(pages)+"</span>"+next+"</nav></main></body></html>"
+}
+
+
+type UiIssue=Record{name:String,message:String}
+fn issueFor(issues:Dict[String],name:String)->String {
+  unwrapOr(lookup(issues,name),"")
+}
+# The server supplies errors. They are rendered as text, never as executable markup.
+export fn uiValidatedForm(title:String,subtitle:String,fields:List[UiField],issues:List[UiIssue],submitLabel:String,action:String,theme:String,language:String)->String {
+ require(0<len(fields) && len(fields)<17 && all(fields,validUiField) && len(distinctBy(fields,fn(f:UiField)->String{f.name}))==len(fields) && goodText(submitLabel,80,false) && validRoute(action),"invalid UI fields or local form route")
+ let known=dictFromPairs(for f in fields {f.name},for f in fields {true})
+ require(len(issues)<17 && len(distinctBy(issues,fn(e:UiIssue)->String{e.name}))==len(issues) &&
+   all(issues,fn(e:UiIssue)->Bool{goodText(e.message,160,false) && has(known,e.name)}),"invalid or unknown field validation issue")
+ if len(issues)==0 {uiForm(title,subtitle,fields,submitLabel,action,theme,language)} else {
+   let issueIndex=dictFromPairs(for e in issues {e.name},for e in issues {e.message})
+   let impacted=filter(fields,fn(f:UiField)->Bool{issueFor(issueIndex,f.name)!=""})
+   let links=for f in impacted {"<li><a href=\"#field-"+f.name+"\">"+htmlEscape(f.label)+": "+htmlEscape(issueFor(issueIndex,f.name))+"</a></li>"}
+   let css=".error-summary{border-left:4px solid var(--bad);margin:0 0 24px;padding:8px 16px}.error-summary h2{color:var(--bad);margin:0 0 8px}.error-summary ul{padding-left:20px;margin:0}.error-summary a{color:var(--bad);font-weight:600;display:inline-block;padding:6px 0}.field-error{display:block;color:var(--bad);font-size:14px;font-weight:600;margin-top:6px}[aria-invalid=true]{border:2px solid var(--bad)}"
+   let head=replaceText(uiHead(title,subtitle,theme,language),"</style>",css+"</style>")
+   let rendered=for f in fields {fieldMarkupWithIssue(f,language,issueFor(issueIndex,f.name))}
+   let summary="<section class=\"error-summary\" role=\"alert\" aria-labelledby=\"error-heading\"><h2 id=\"error-heading\">"+locale(language,"Review the following fields","Revisa los siguientes campos")+"</h2><ul>"+join(links,"")+"</ul></section>"
+   head+"<form action=\""+action+"\" method=\"post\">"+summary+join(rendered,"")+"<button type=\"submit\">"+htmlEscape(submitLabel)+"</button></form></main></body></html>"
+ }
+}
+
+# Private wrapper: only UIKit-generated pages, never arbitrary caller HTML.
+type UiNavLink=Record{label:String,path:String}
+fn validNavLink(n:UiNavLink)->Bool {goodText(n.label,80,false) && validRoute(n.path)}
+fn navPath(n:UiNavLink)->String {n.path}
+fn workspaceShell(page:String,brand:String,links:List[UiNavLink],activePath:String,language:String)->String {
+ require(goodText(brand,80,false) && validLanguage(language) && 0<len(links) && len(links)<9 && all(links,validNavLink) && len(distinctBy(links,navPath))==len(links) && countWhere(links,fn(n){n.path==activePath})==1,"invalid workspace navigation")
+ let nav=for n in links {"<li><a href=\""+n.path+"\""+(if n.path==activePath {" aria-current=\"page\""} else {""})+">"+htmlEscape(n.label)+"</a></li>"}
+ let css=".workspace{min-height:100vh;display:grid;grid-template-columns:245px minmax(0,1fr)}.workspace-sidebar{background:var(--surface);padding:30px 20px;position:sticky;top:0;align-self:start;min-height:100vh}.workspace-brand{font-size:21px;font-weight:720;letter-spacing:-.02em;overflow-wrap:anywhere;display:block;margin:0 0 32px}.workspace-sidebar nav ul{list-style:none;padding:0;margin:0;display:grid;gap:7px}.workspace-sidebar nav a{color:var(--fg);text-decoration:none;padding:10px 12px;min-height:44px;border-radius:6px;display:flex;align-items:center;font-size:15px;line-height:1.4}.workspace-sidebar nav a:hover{background:var(--bg)}.workspace-sidebar nav a[aria-current=page]{background:var(--accent);color:var(--accentText);font-weight:650}.workspace main{width:100%;min-width:0;max-width:1120px;padding:42px 32px;margin:0 auto}.workspace-skip{position:absolute;left:8px;top:-100px;z-index:5;padding:12px;background:var(--accent);color:var(--accentText);font-weight:650}.workspace-skip:focus{top:8px}.workspace main:focus{outline:none}@media(max-width:720px){.workspace{display:block}.workspace-sidebar{min-height:0;position:static;padding:18px 16px}.workspace-brand{margin-bottom:12px}.workspace-sidebar nav ul{display:flex;flex-wrap:wrap;gap:6px}.workspace-sidebar nav li{max-width:100%}.workspace-sidebar nav a{font-size:14px}.workspace main{padding:28px 16px}}"
+ let opening=css+"</style></head><body><a class=\"workspace-skip\" href=\"#workspace-main\">"+locale(language,"Skip to content","Saltar al contenido")+"</a><div class=\"workspace\"><aside class=\"workspace-sidebar\"><strong class=\"workspace-brand\">"+htmlEscape(brand)+"</strong><nav aria-label=\""+locale(language,"Workspace navigation","Navegación del espacio")+"\"><ul>"+join(nav,"")+"</ul></nav></aside><main id=\"workspace-main\" tabindex=\"-1\">"
+ let wrapped=replaceText(page,"</style></head><body><main>",opening)
+ replaceText(wrapped,"</main></body></html>","</main></div></body></html>")
+}
+export fn uiWorkspaceDashboard(brand:String,title:String,subtitle:String,links:List[UiNavLink],activePath:String,metrics:List[UiMetric],items:List[UiItem],theme:String,language:String)->String {
+ workspaceShell(uiDashboard(title,subtitle,metrics,items,theme,language),brand,links,activePath,language)
+}
+export fn uiWorkspaceForm(brand:String,title:String,subtitle:String,links:List[UiNavLink],activePath:String,fields:List[UiField],issues:List[UiIssue],submitLabel:String,action:String,theme:String,language:String)->String {
+ workspaceShell(uiValidatedForm(title,subtitle,fields,issues,submitLabel,action,theme,language),brand,links,activePath,language)
+}
+export fn uiWorkspaceResult(brand:String,title:String,message:String,links:List[UiNavLink],activePath:String,backPath:String,theme:String,language:String)->String {
+ workspaceShell(uiResult(title,message,backPath,theme,language),brand,links,activePath,language)
+}
+
+
+# Read-only workspace pages. No raw HTML, executable links or remote assets.
+type UiDetailField=Record{label:String,value:String}
+type UiHistoryEvent=Record{title:String,when:String,note:String,status:String}
+fn validDetailField(f:UiDetailField)->Bool{goodText(f.label,64,false)&&goodText(f.value,240,true)}
+fn validHistoryEvent(e:UiHistoryEvent)->Bool{goodText(e.title,100,false)&&goodText(e.when,64,false)&&goodText(e.note,200,true)&&validStatus(e.status)}
+fn detailAction(a:UiNavLink)->String{"<a class=\"back\" href=\""+a.path+"\">"+htmlEscape(a.label)+"</a>"}
+export fn uiWorkspaceTable(brand:String,title:String,subtitle:String,links:List[UiNavLink],activePath:String,columns:List[String],rows:List[List[String]],page:Int,pageSize:Int,theme:String,language:String)->String{
+ workspaceShell(uiTable(title,subtitle,columns,rows,page,pageSize,activePath,theme,language),brand,links,activePath,language)
+}
+export fn uiWorkspaceDetail(brand:String,title:String,subtitle:String,links:List[UiNavLink],activePath:String,details:List[UiDetailField],history:List[UiHistoryEvent],actions:List[UiNavLink],theme:String,language:String)->String{
+ require(len(details)<9&&all(details,validDetailField)&&len(distinctBy(details,fn(f:UiDetailField)->String{f.label}))==len(details)&&len(history)<9&&all(history,validHistoryEvent)&&len(actions)<4&&all(actions,validNavLink)&&len(distinctBy(actions,navPath))==len(actions),"invalid detail page content or local actions")
+ let css=".detail-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:38px;align-items:start}.detail-layout section{min-width:0}.detail-list{margin:0}.detail-row{border-bottom:1px solid var(--line);padding:13px 0;display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1fr);gap:12px}.detail-row:last-child{border:0}.detail-row dt{color:var(--muted);font-size:14px}.detail-row dd{margin:0;font-weight:550;min-width:0;white-space:pre-wrap}.history-list{padding:0;margin:0;list-style:none}.history-event{padding:12px 0 15px;border-bottom:1px solid var(--line)}.history-event:last-child{border:0}.history-event h3{margin:3px 0;font-size:16px;line-height:1.35}.history-when{font-size:13px;color:var(--muted);display:block}.history-event p{margin:5px 0;color:var(--muted);font-size:14px}.history-event .status{font-size:13px}.detail-actions{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 12px}.empty-note{color:var(--muted)}@media(max-width:850px){.detail-layout{grid-template-columns:minmax(0,1fr);gap:28px}}@media(max-width:400px){.detail-row{grid-template-columns:minmax(0,1fr);gap:4px}}"
+ let head=replaceText(uiHead(title,subtitle,theme,language),"</style>",css+"</style>")
+ let rows=for f in details{"<div class=\"detail-row\"><dt>"+htmlEscape(f.label)+"</dt><dd>"+htmlEscape(f.value)+"</dd></div>"}
+ let events=for e in history{"<li class=\"history-event\"><span class=\"history-when\">"+htmlEscape(e.when)+"</span><h3>"+htmlEscape(e.title)+"</h3><span class=\"status status-"+e.status+"\">"+statusLabel(e.status,language)+"</span><p>"+htmlEscape(e.note)+"</p></li>"}
+ let detailBody=if len(rows)==0{"<p class=\"empty-note\">"+locale(language,"No details","Sin detalles")+"</p>"}else{"<dl class=\"detail-list\">"+join(rows,"")+"</dl>"}
+ let eventBody=if len(events)==0{"<p class=\"empty-note\">"+locale(language,"No activity recorded","Sin actividad registrada")+"</p>"}else{"<ol class=\"history-list\">"+join(events,"")+"</ol>"}
+ let nav=if len(actions)==0{""}else{"<nav class=\"detail-actions\" aria-label=\""+locale(language,"Project actions","Acciones del proyecto")+"\">"+join(for a in actions{detailAction(a)},"")+"</nav>"}
+ let page=head+"<div class=\"detail-layout\"><section aria-labelledby=\"detail-heading\"><h2 id=\"detail-heading\">"+locale(language,"Details","Detalles")+"</h2>"+detailBody+"</section><section aria-labelledby=\"history-heading\"><h2 id=\"history-heading\">"+locale(language,"Activity","Actividad")+"</h2>"+eventBody+"</section></div>"+nav+"</main></body></html>"
+ workspaceShell(page,brand,links,activePath,language)
+}
+export fn uiWorkspaceEmpty(brand:String,title:String,subtitle:String,links:List[UiNavLink],activePath:String,message:String,actions:List[UiNavLink],theme:String,language:String)->String{
+ require(goodText(message,512,false)&&len(actions)<2&&all(actions,validNavLink),"invalid empty page or local action")
+ let css=".empty-state{max-width:660px;border-top:2px solid var(--line);padding:30px 0 12px}.empty-state p{color:var(--muted);max-width:50ch}.empty-state .back{margin-top:9px}"
+ let head=replaceText(uiHead(title,subtitle,theme,language),"</style>",css+"</style>")
+ let page=head+"<section class=\"empty-state\" aria-labelledby=\"empty-heading\"><h2 id=\"empty-heading\">"+locale(language,"Nothing to display","Sin registros")+"</h2><p>"+htmlEscape(message)+"</p>"+join(for a in actions{detailAction(a)},"")+"</section></main></body></html>"
+ workspaceShell(page,brand,links,activePath,language)
+}
+
+
+# Paged catalogue with semantic article headings and accessible local links.
+type UiGridCard=Record{title:String,description:String,meta:String,status:String,path:String}
+fn validGridCard(c:UiGridCard)->Bool{goodText(c.title,100,false)&&goodText(c.description,200,true)&&goodText(c.meta,80,true)&&validStatus(c.status)&&validRoute(c.path)}
+export fn uiWorkspaceCardGrid(brand:String,title:String,subtitle:String,links:List[UiNavLink],activePath:String,cards:List[UiGridCard],page:Int,pageSize:Int,theme:String,language:String)->String{
+ require(len(cards)<25&&all(cards,validGridCard)&&len(distinctBy(cards,fn(c:UiGridCard)->String{c.path}))==len(cards),"invalid catalog cards")
+ require(0<pageSize&&pageSize<9&&validRoute(activePath),"invalid catalog page size or local route")
+ let pages=if len(cards)==0{1}else{(len(cards)+pageSize-1)/pageSize}
+ require(0<page&&page<=pages,"invalid catalog page")
+ let start=(page-1)*pageSize
+ let stop=if len(cards)<start+pageSize{len(cards)}else{start+pageSize}
+ let data=slice(cards,start,stop)
+ let css=".catalog-summary{color:var(--muted);margin:0 0 16px}.catalog-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;list-style:none;padding:0;margin:0 0 24px}.catalog-cards li{min-width:0}.catalog-card{height:100%;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:20px;background:var(--surface);border-radius:8px;min-width:0}.catalog-card h2{margin:0;font-size:19px;line-height:1.35}.catalog-card h2 a{color:var(--fg);text-decoration:underline;text-underline-offset:3px;display:inline-block;min-height:44px;padding:7px 0}.catalog-card h2 a:hover{color:var(--accent)}.catalog-card p{color:var(--muted);margin:0}.catalog-card .catalog-meta{font-size:13px;margin-top:auto}.catalog-card .status{font-size:13px}.catalog-pages{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.catalog-empty{padding:20px 0;color:var(--muted)}@media(max-width:420px){.catalog-card{padding:16px}.catalog-pages .back{min-width:0}}"
+ let head=replaceText(uiHead(title,subtitle,theme,language),"</style>",css+"</style>")
+ let rendered=for c in data{"<li><article class=\"catalog-card\"><span class=\"status status-"+c.status+"\">"+statusLabel(c.status,language)+"</span><h2><a href=\""+c.path+"\">"+htmlEscape(c.title)+"</a></h2>"+(if c.description!=""{"<p>"+htmlEscape(c.description)+"</p>"}else{""})+(if c.meta!=""{"<p class=\"catalog-meta\">"+htmlEscape(c.meta)+"</p>"}else{""})+"</article></li>"}
+ let summary=if len(cards)==0{locale(language,"No records","Sin registros")}else{toText(start+1)+"-"+toText(stop)+" / "+toText(len(cards))}
+ let collection=if len(rendered)==0{"<p class=\"catalog-empty\">"+locale(language,"No projects yet.","Todavía no hay proyectos.")+"</p>"}else{"<ul class=\"catalog-cards\" aria-label=\""+locale(language,"Projects","Proyectos")+"\">"+join(rendered,"")+"</ul>"}
+ let prev=if page>1{tableLink(activePath,page-1,locale(language,"Previous","Anterior"))}else{""}
+ let next=if page<pages{tableLink(activePath,page+1,locale(language,"Next","Siguiente"))}else{""}
+ let pageNav=if pages>1{"<nav class=\"catalog-pages\" aria-label=\""+locale(language,"Pages","Páginas")+"\">"+prev+"<span>"+toText(page)+" / "+toText(pages)+"</span>"+next+"</nav>"}else{""}
+ workspaceShell(head+"<p class=\"catalog-summary\">"+summary+"</p>"+collection+pageNav+"</main></body></html>",brand,links,activePath,language)
+}
+
+# Chronological release, delivery or project milestones with explicit local actions.
+type UiMilestone=Record{title:String,description:String,date:String,status:String,path:String}
+fn milestoneStatus(s:String)->Bool {s=="completed" || s=="current" || s=="planned" || s=="blocked"}
+fn milestoneValid(m:UiMilestone)->Bool {goodText(m.title,100,false) && goodText(m.description,200,true) && milestoneStatus(m.status) && isSome(tryParseDate(m.date)) && (m.path=="" || validRoute(m.path))}
+fn milestoneLabel(s:String,lang:String)->String {
+ if s=="completed"{locale(lang,"Completed","Completado")}else{if s=="current"{locale(lang,"In progress","En curso")}else{if s=="blocked"{locale(lang,"Blocked","Bloqueado")}else{locale(lang,"Planned","Previsto")}}}
+}
+export fn uiWorkspaceTimeline(brand:String,title:String,subtitle:String,links:List[UiNavLink],activePath:String,milestones:List[UiMilestone],theme:String,language:String)->String{
+ require(len(milestones)<17 && all(milestones,milestoneValid) && countWhere(milestones,fn(m:UiMilestone)->Bool{m.status=="current"})<2,"invalid milestone data")
+ let ordered=all(range(1,if len(milestones)<1{1}else{len(milestones)}),fn(i:Int)->Bool{0<=dateDaysBetween(parseDate(milestones[i-1].date),parseDate(milestones[i].date))})
+ require(ordered,"milestones must be chronological")
+ let css=".milestone-stats{display:flex;flex-wrap:wrap;gap:14px 28px;color:var(--muted);margin:0 0 24px;padding-bottom:16px;border-bottom:1px solid var(--line)}.milestone-stats strong{color:var(--fg)}.milestones{list-style:none;padding:0;margin:0;max-width:780px}.milestone{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr);gap:18px;padding:0 0 26px}.milestone:not(:last-child):before{content:'';position:absolute;left:7px;top:20px;bottom:0;width:2px;background:var(--line)}.milestone-dot{width:16px;height:16px;margin-top:8px;background:var(--surface);border:2px solid var(--muted);border-radius:50%;z-index:1}.milestone-completed .milestone-dot,.milestone-current .milestone-dot{background:var(--accent);border-color:var(--accent)}.milestone-blocked .milestone-dot{border-color:var(--bad)}.milestone-content{padding:0 0 4px;min-width:0}.milestone-content h2{margin:8px 0 6px;font-size:20px;line-height:1.35}.milestone-content p{color:var(--muted)}.milestone-meta{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--muted)}.milestone-state{font-weight:650}.milestone-current .milestone-state,.milestone-completed .milestone-state{color:var(--ok)}.milestone-blocked .milestone-state{color:var(--bad)}.milestone-content a{display:inline-flex;align-items:center;color:var(--accent);font-weight:650;min-height:44px;text-underline-offset:3px}.milestone-empty{color:var(--muted);padding:20px 0}@media(max-width:420px){.milestone{gap:12px}.milestone-stats{gap:8px 18px}}"
+ let head=replaceText(uiHead(title,subtitle,theme,language),"</style>",css+"</style>")
+ let done=countWhere(milestones,fn(m:UiMilestone)->Bool{m.status=="completed"})
+ let summary="<p class=\"milestone-stats\"><span><strong>"+toText(done)+" / "+toText(len(milestones))+"</strong> "+locale(language,"completed","completados")+"</span><span>"+toText(countWhere(milestones,fn(m:UiMilestone)->Bool{m.status=="blocked"}))+" "+locale(language,"blocked","bloqueados")+"</span></p>"
+ let rows=for m in milestones{"<li class=\"milestone milestone-"+m.status+"\""+(if m.status=="current"{" aria-current=\"step\""}else{""})+"><span class=\"milestone-dot\" aria-hidden=\"true\"></span><article class=\"milestone-content\"><div class=\"milestone-meta\"><time datetime=\""+formatDate(parseDate(m.date))+"\">"+formatDate(parseDate(m.date))+"</time><span class=\"milestone-state\">"+milestoneLabel(m.status,language)+"</span></div><h2>"+htmlEscape(m.title)+"</h2>"+(if m.description!=""{"<p>"+htmlEscape(m.description)+"</p>"}else{""})+(if m.path!=""{"<a href=\""+m.path+"\" aria-label=\""+locale(language,"View details: ","Ver detalles: ")+attr(m.title)+"\">"+locale(language,"View details","Ver detalles")+"</a>"}else{""})+"</article></li>"}
+ let body=if len(rows)==0{"<p class=\"milestone-empty\">"+locale(language,"No milestones yet.","Todavía no hay hitos.")+"</p>"}else{"<ol class=\"milestones\" aria-label=\""+locale(language,"Timeline","Cronología")+"\">"+join(rows,"")+"</ol>"}
+ workspaceShell(head+summary+body+"</main></body></html>",brand,links,activePath,language)
+}
+
+# Local semantic evidence: DOM order is the list order. Native sequential focus
+# and native disabled state are separate from ARIA-hidden/ARIA-disabled semantics.
+fn uiPlaceholderName(x:String)->Bool{textLength(x)<=32&&matchResult(regexFindAll(x,"^[A-Za-z][A-Za-z0-9_-]{0,31}$",1),fn(z:List[String])->Bool{len(z)==1},fn(e:String)->Bool{false})}
+type FocusEvidence=Record{id:String,role:String,namePresent:Bool,nativeFocus:Bool,tabIndex:Option[Int],hidden:Bool,inert:Bool,nativeDisabled:Bool,ariaHidden:Bool,ariaDisabled:Bool,visibleFocus:Bool,keyboardOperable:Bool}
+type FocusIssue=Record{id:String,code:String}
+fn uiFocusRole(r:String)->Bool{len(intersectList([r],["button","link","input","select","textarea","checkbox","radio","switch","heading","region","status","dialog","static"]))==1}
+fn uiInteractive(r:String)->Bool{len(intersectList([r],["button","link","input","select","textarea","checkbox","radio","switch"]))==1}
+fn uiFocusValid(f:FocusEvidence)->Bool{uiPlaceholderName(f.id)&&uiFocusRole(f.role)&&(!isSome(f.tabIndex)||(-1<=unwrapOr(f.tabIndex,0)&&unwrapOr(f.tabIndex,0)<=32767))}
+fn uiSequential(f:FocusEvidence)->Bool{!f.hidden&&!f.inert&&!f.nativeDisabled&&(if isSome(f.tabIndex){0<=unwrapOr(f.tabIndex,-1)}else{f.nativeFocus})}
+fn uiFocusRows(rows:List[FocusEvidence])->List[FocusEvidence]{
+ let visible=filter(rows,uiSequential)
+ sortBy(visible,fn(f){let n=unwrapOr(f.tabIndex,0);if n==0{32768}else{n}})
+}
+export fn uiFocusAudit(rows:List[FocusEvidence])->Record{tabOrder:List[String],issues:List[FocusIssue],interactive:Int,reachable:Int}{
+ require(len(rows)<=16&&all(rows,uiFocusValid)&&len(distinctBy(rows,fn(x){x.id}))==len(rows),"invalid focus evidence")
+ let focused=uiFocusRows(rows)
+ let issues=flatMap(rows,fn(f:FocusEvidence)->List[FocusIssue]{
+  let interactive=uiInteractive(f.role);let visible=!f.hidden&&!f.inert;let sequential=uiSequential(f)
+  let reasons=["positive-tabindex","aria-hidden-focus","missing-name","sequential-focus-missing","no-keyboard-operation","focus-indicator-unconfirmed"]
+  let actual=[sequential&&0<unwrapOr(f.tabIndex,0),sequential&&f.ariaHidden,visible&&interactive&&!f.ariaHidden&&!f.namePresent,visible&&interactive&&!f.nativeDisabled&&!f.ariaDisabled&&!sequential,visible&&interactive&&!f.nativeDisabled&&!f.ariaDisabled&&!f.keyboardOperable,sequential&&!f.visibleFocus]
+  for i in filter(range(0,len(reasons)),fn(i){actual[i]}){record{id:f.id,code:reasons[i]}}
+ })
+ record{tabOrder:for f in focused{f.id},issues:issues,interactive:countWhere(rows,fn(f){uiInteractive(f.role)&&!f.hidden&&!f.inert&&!f.nativeDisabled&&!f.ariaDisabled}),reachable:countWhere(focused,fn(f){uiInteractive(f.role)&&!f.ariaHidden&&!f.ariaDisabled&&f.keyboardOperable})}
+}
+# Navigation proposal only; default no wrap. Caller must limit rows to the
+# active scope, handle real DOM focus and implement modal escape/return behavior.
+export fn uiFocusMove(rows:List[FocusEvidence],current:Option[String],backward:Bool,wrap:Bool)->Record{target:Option[String],atBoundary:Bool,wrapped:Bool}{
+ require(len(rows)<=16&&all(rows,uiFocusValid)&&len(distinctBy(rows,fn(x){x.id}))==len(rows)&&(!isSome(current)||uiPlaceholderName(unwrapOr(current,""))),"invalid focus navigation evidence")
+ let ids=for f in uiFocusRows(rows){f.id}
+ if len(ids)==0{record{target:none(String),atBoundary:true,wrapped:false}}else{
+  let position=if isSome(current){findIndex(ids,fn(s){s==unwrapOr(current,"")},0,len(ids))}else{none(Int)}
+  if !isSome(position){if isSome(current)&&any(rows,fn(x){x.id==unwrapOr(current,"")}){record{target:none(String),atBoundary:false,wrapped:false}}else{record{target:some(if backward{ids[len(ids)-1]}else{ids[0]}),atBoundary:false,wrapped:false}}}else{
+   let next=unwrapOr(position,0)+(if backward{-1}else{1})
+   let edge=next<0||len(ids)<=next
+   record{target:if edge{if wrap{some(if backward{ids[len(ids)-1]}else{ids[0]})}else{none(String)}}else{some(ids[next])},atBoundary:edge,wrapped:edge&&wrap}
+  }
+ }
+}
+
+# Plain UI messages with named placeholders. Only literal text and {identifier}
+# are supported, no arbitrary formatting/expression or nested syntax. Caller
+# escapes rendered text for HTML/other target contexts. English/Spanish integer
+# singular/plural only for counts 0..999999 (not general CLDR/ICU).
+type UiMessage=Record{id:String,one:String,other:String,plural:Bool}
+type UiTemplatePart=Record{key:String,tail:String}
+fn uiTemplateParse(text:String)->Record{valid:Bool,head:String,parts:List[UiTemplatePart]}{
+ let pieces=split(text,"{")
+ let head=pieces[0]
+ let valid=goodText(text,240,false)&&len(pieces)<=7&&!contains(head,"}")&&all(slice(pieces,1,len(pieces)),fn(x){let splitPart=split(x,"}");len(splitPart)==2&&uiPlaceholderName(splitPart[0])})
+ record{valid:valid,head:head,parts:if valid{for x in slice(pieces,1,len(pieces)){let p=split(x,"}");record{key:p[0],tail:p[1]}}}else{empty(UiTemplatePart)}}
+}
+fn uiTemplateKeys(t:Record{valid:Bool,head:String,parts:List[UiTemplatePart]})->List[String]{sortBy(uniqueList(for x in t.parts{x.key}),fn(x:String){x})}
+fn uiMessageValid(m:UiMessage)->Bool{
+ uiPlaceholderName(m.id)&&goodText(m.one,240,false)&&goodText(m.other,240,true)&&(if m.plural{m.other!=""}else{m.other==""})
+}
+fn uiMessageShape(m:UiMessage)->Record{valid:Bool,placeholders:List[String]}{
+ let a=uiTemplateParse(m.one);let b=if m.plural{uiTemplateParse(m.other)}else{a};let keysOne=uiTemplateKeys(a);let keysOther=uiTemplateKeys(b)
+ let countIncluded=len(intersectList(keysOne,["count"]))==1
+ record{valid:a.valid&&b.valid&&keysOne==keysOther&&(if m.plural{countIncluded}else{!countIncluded}),placeholders:keysOne}
+}
+export fn uiTranslationAudit(source:List[UiMessage],translated:List[UiMessage])->Record{valid:Bool,missing:List[String],extra:List[String],issues:List[Record{id:String,code:String}]}{
+ require(0<len(source)&&len(source)<=4&&len(translated)<=4&&all(source,uiMessageValid)&&all(translated,uiMessageValid)&&len(distinctBy(source,fn(x){x.id}))==len(source)&&len(distinctBy(translated,fn(x){x.id}))==len(translated),"invalid translation inventories")
+ let names=for x in source{x.id};let found=for x in translated{x.id};let d=dictFromPairs(found,translated)
+ let issues=flatMap(source,fn(x:UiMessage)->List[Record{id:String,code:String}]{
+  let a=uiMessageShape(x)
+  if !a.valid{[record{id:x.id,code:"invalid-source-template"}]}else{if !has(d,x.id){empty(Record{id:String,code:String})}else{
+   let y=d[x.id];let b=uiMessageShape(y)
+   if !b.valid{[record{id:x.id,code:"invalid-translated-template"}]}else{if x.plural!=y.plural{[record{id:x.id,code:"plural-mismatch"}]}else{if a.placeholders!=b.placeholders{[record{id:x.id,code:"placeholder-mismatch"}]}else{empty(Record{id:String,code:String})}}}
+  }}
+ })
+ let missing=diffList(names,found);let extra=diffList(found,names)
+ record{valid:len(missing)+len(extra)+len(issues)==0,missing:missing,extra:extra,issues:issues}
+}
+export fn uiRenderMessage(m:UiMessage,language:String,count:Option[Int],values:Dict[String])->String{
+ require(uiMessageValid(m)&&validLanguage(language)&&len(values)<=6&&all(keys(values),fn(k){uiPlaceholderName(k)&&goodText(values[k],128,true)})&&(!has(values,"count"))&&(if m.plural{isSome(count)&&0<=unwrapOr(count,0)&&unwrapOr(count,0)<=999999}else{!isSome(count)}),"invalid UI message or values")
+ let shape=uiMessageShape(m)
+ require(shape.valid,"invalid message placeholders")
+ let expected=diffList(shape.placeholders,["count"])
+ require(len(expected)==len(values)&&len(diffList(expected,keys(values)))==0,"placeholder value mismatch")
+ let template=if m.plural&&unwrapOr(count,0)!=1{m.other}else{m.one};let parsed=uiTemplateParse(template)
+ parsed.head+join(for x in parsed.parts{(if x.key=="count"{toText(unwrapOr(count,0))}else{values[x.key]})+x.tail},"")
+}

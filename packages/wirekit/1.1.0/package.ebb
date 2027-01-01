@@ -1,0 +1,65 @@
+# WireKit 1.0.0: bounded offline interoperable binary data.
+export fn encodeCBOR(value:String)->Result[Bytes,String]{String::cborEncodeJSON(value)}
+export fn decodeCBOR(value:Bytes)->Result[String,String]{Bytes::cborToJSON(value)}
+export fn encodeMessagePack(value:String)->Result[Bytes,String]{String::messagePackEncodeJSON(value)}
+export fn decodeMessagePack(value:Bytes)->Result[String,String]{Bytes::messagePackToJSON(value)}
+export fn gzipCompress(value:Bytes,level:Int)->Result[Bytes,String]{Bytes::gzipCompress(value,level)}
+export fn gzipDecompress(value:Bytes,maximum:Int)->Result[Bytes,String]{Bytes::gzipDecompress(value,maximum)}
+export fn zlibCompress(value:Bytes,level:Int)->Result[Bytes,String]{Bytes::zlibCompress(value,level)}
+export fn zlibDecompress(value:Bytes,maximum:Int)->Result[Bytes,String]{Bytes::zlibDecompress(value,maximum)}
+export fn crc32(value:Bytes)->Result[Int,String]{Bytes::crc32(value)}
+export fn adler32(value:Bytes)->Result[Int,String]{Bytes::adler32(value)}
+
+# Explicit bounded binary envelope with metadata and payload identity committed
+# by SHA-256. A digest supplied by an untrusted sender is not authentication.
+type WireEnvelope=Record{format:String,compression:String,encodedBytes:Int,wireBytes:Int,encodedDigest:String,wireDigest:String,commitment:String,payload:Bytes}
+fn wireFormatValid(s:String)->Bool{s=="cbor"||s=="messagepack"}
+fn wireCompressionValid(s:String)->Bool{s=="none"||s=="gzip"||s=="zlib"}
+fn wireDigestValid(s:String)->Bool{textLength(s)==64&&matchResult(regexFindAll(s,"^[a-f0-9]{64}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn wireMetaCommitment(format:String,compression:String,encodedBytes:Int,wireBytes:Int,encodedDigest:String,wireDigest:String)->String{
+ sha256Text(jsonEncodeCanonical(record{domain:"ebb-wire-envelope-v1",format:format,compression:compression,encodedBytes:encodedBytes,wireBytes:wireBytes,encodedDigest:encodedDigest,wireDigest:wireDigest}))
+}
+fn wireCompressPayload(data:Bytes,compression:String,level:Int)->Result[Bytes,String]{
+ if compression=="gzip"{gzipCompress(data,level)}else{if compression=="zlib"{zlibCompress(data,level)}else{ok(String,data)}}
+}
+fn wireExpandPayload(data:Bytes,compression:String,maximum:Int)->Result[Bytes,String]{
+ if compression=="gzip"{gzipDecompress(data,maximum)}else{if compression=="zlib"{zlibDecompress(data,maximum)}else{ok(String,data)}}
+}
+export fn encodeWireEnvelope(value:String,format:String,compression:String,level:Int)->Result[WireEnvelope,String]{
+ require(wireFormatValid(format)&&wireCompressionValid(compression)&&0<=level&&level<=9&&(compression!="none"||level==0),"invalid wire envelope codec")
+ let encoded=if format=="cbor"{encodeCBOR(value)}else{encodeMessagePack(value)}
+ match encoded{
+  err(message){err(WireEnvelope,"wire encoding failed")}
+  ok(raw){
+   match wireCompressPayload(raw,compression,level){
+    err(message){err(WireEnvelope,"wire compression failed")}
+    ok(payload){
+     let encodedBytes=bytesLength(raw);let wireBytes=bytesLength(payload)
+     let encodedDigest=sha256Bytes(raw);let wireDigest=sha256Bytes(payload)
+     let commitment=wireMetaCommitment(format,compression,encodedBytes,wireBytes,encodedDigest,wireDigest)
+     ok(String,record{format:format,compression:compression,encodedBytes:encodedBytes,wireBytes:wireBytes,encodedDigest:encodedDigest,wireDigest:wireDigest,commitment:commitment,payload:payload})
+    }
+   }
+  }
+ }
+}
+# Verify wire bytes and entire codec metadata before any decompression.
+export fn verifyWireEnvelope(envelope:WireEnvelope,expectedCommitment:String,maxDecodedBytes:Int)->Bool{
+ require(wireDigestValid(expectedCommitment)&&0<maxDecodedBytes&&maxDecodedBytes<=65536,"invalid trusted wire envelope policy")
+ wireFormatValid(envelope.format)&&wireCompressionValid(envelope.compression)&&0<envelope.encodedBytes&&envelope.encodedBytes<=maxDecodedBytes&&0<envelope.wireBytes&&envelope.wireBytes<=262144&&envelope.wireBytes==bytesLength(envelope.payload)&&
+ wireDigestValid(envelope.encodedDigest)&&wireDigestValid(envelope.wireDigest)&&wireDigestValid(envelope.commitment)&&
+ envelope.commitment==expectedCommitment&&wireMetaCommitment(envelope.format,envelope.compression,envelope.encodedBytes,envelope.wireBytes,envelope.encodedDigest,envelope.wireDigest)==expectedCommitment&&sha256Bytes(envelope.payload)==envelope.wireDigest&&
+ (envelope.compression!="none"||(envelope.encodedBytes==envelope.wireBytes&&envelope.encodedDigest==envelope.wireDigest))
+}
+export fn decodeWireEnvelope(envelope:WireEnvelope,expectedCommitment:String,maxDecodedBytes:Int)->Result[String,String]{
+ if !verifyWireEnvelope(envelope,expectedCommitment,maxDecodedBytes){err(String,"wire envelope identity or budget mismatch")}else{
+  # Cap decompression at the exact declared size, itself bounded by caller policy.
+  match wireExpandPayload(envelope.payload,envelope.compression,envelope.encodedBytes){
+   err(message){err(String,"wire expansion failed")}
+   ok(raw){
+    if bytesLength(raw)!=envelope.encodedBytes||sha256Bytes(raw)!=envelope.encodedDigest{err(String,"decoded wire identity mismatch")}
+    else{if envelope.format=="cbor"{decodeCBOR(raw)}else{decodeMessagePack(raw)}}
+   }
+  }
+ }
+}

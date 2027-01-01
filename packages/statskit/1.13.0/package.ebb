@@ -1,0 +1,373 @@
+# Fixed-unit statistics. Inputs are explicitly bounded for exact integer arithmetic.
+fn identity(n: Int) -> Int { n }
+fn inBounds(n: Int) -> Bool { !(n < -1000000000) && n < 1000000001 }
+fn validate(values: List[Int]) -> Bool {
+  len(values) < 2049 && all(values, inBounds)
+}
+
+export fn seriesSummary(values: List[Int]) -> Record{count: Int, total: Int, minimum: Option[Int], maximum: Option[Int]} {
+  require(len(values)<2049,"invalid or oversized statistic series")
+  let report=integerSummary(values)
+  require(report.count==0||(inBounds(unwrapOr(report.minimum,0))&&inBounds(unwrapOr(report.maximum,0))),"invalid or oversized statistic series")
+  report
+}
+
+export fn nearestRank(values: List[Int], percentileBps: Int) -> Option[Int] {
+  require(validate(values) && !(percentileBps < 0) && percentileBps < 10001, "invalid percentile or series")
+  if len(values) == 0 { none(Int) }
+  else {
+    let ordered = sortBy(values, identity)
+    let rank = if percentileBps == 0 { 1 } else { (percentileBps * len(ordered) + 9999) / 10000 }
+    some(ordered[rank - 1])
+  }
+}
+
+export fn movingSums(values: List[Int], width: Int) -> List[Int] {
+  require(validate(values) && 0 < width && width < 65, "window must be 1..64 and series must be bounded")
+  rollingSum(values,width)
+}
+
+export fn histogram(values: List[Int], start: Int, width: Int, bins: Int) -> Record{below: Int, counts: List[Int], above: Int} {
+  require(validate(values) && inBounds(start) && 0 < width && width < 1000001 && 0 < bins && bins < 65, "invalid histogram bounds")
+  let end = start + width*bins
+  fn underRange(n: Int) -> Bool { n < start }
+  fn aboveRange(n: Int) -> Bool { !(n < end) }
+  fn binKey(n: Int) -> String { jsonEncode(floorDiv(n-start,width)) }
+  let counts = countBy(values,binKey)
+  fn count(i: Int) -> Int { unwrapOr(lookup(counts,jsonEncode(i)),0) }
+  record{below:len(filter(values,underRange)),counts:for i in range(0,bins) { count(i) },above:len(filter(values,aboveRange))}
+}
+
+fn roundedMean(total: Int,n: Int) -> Int {
+  if total<0 { 0-((0-total+n/2)/n) } else { (total+n/2)/n }
+}
+export fn meanInt(values: List[Int]) -> Option[Int] {
+  require(validate(values),"invalid statistic series")
+  if len(values)==0 { none(Int) } else { some(roundedMean(sum(values),len(values))) }
+}
+export fn medianRounded(values: List[Int]) -> Option[Int] {
+  require(validate(values),"invalid statistic series")
+  let ordered=sortBy(values,identity)
+  let n=len(ordered)
+  if n==0 { none(Int) } else { some(roundedMean(ordered[(n-1)/2]+ordered[n/2],2)) }
+}
+export fn quartileNearest(values: List[Int]) -> Record{q1: Option[Int],q2: Option[Int],q3: Option[Int]} {
+  require(validate(values),"invalid statistic series")
+  if len(values)==0 {record{q1:none(Int),q2:none(Int),q3:none(Int)}}else{
+   let ordered=sortBy(values,identity)
+   let n=len(ordered)
+   record{q1:some(ordered[(n+3)/4-1]),q2:some(ordered[(n+1)/2-1]),q3:some(ordered[(3*n+3)/4-1])}
+  }
+}
+export fn seriesRange(values: List[Int]) -> Option[Int] {
+  let report=seriesSummary(values)
+  if report.count==0 { none(Int) } else { some(unwrapOr(report.maximum,0)-unwrapOr(report.minimum,0)) }
+}
+export fn cumulativeSums(values: List[Int]) -> List[Int] {
+  require(validate(values) && len(values)<257,"cumulative report supports at most 256 values")
+  fn accumulate(total: Int,n: Int)->Int {total+n}
+  scan(values,0,accumulate)
+}
+export fn adjacentChanges(values: List[Int]) -> List[Int] {
+  require(validate(values) && len(values)<1025,"invalid change series")
+  if len(values)<2 { empty(Int) } else { for i in range(1,len(values)) { values[i]-values[i-1] } }
+}
+export fn movingMeans(values: List[Int],window: Int) -> List[Int] {
+  require(len(values)<513,"moving mean supports at most 512 values")
+  for total in movingSums(values,window) { roundedMean(total,window) }
+}
+export fn trimmedMean(values: List[Int],discardEachSide: Int) -> Option[Int] {
+  require(validate(values) && !(discardEachSide < 0) && discardEachSide<1025,"invalid trim count")
+  let n=len(values)
+  if n<discardEachSide*2+1 { none(Int) }
+  else { meanInt(slice(sortBy(values,identity),discardEachSide,n-discardEachSide)) }
+}
+export fn countInBand(values: List[Int],minimum: Int,maximum: Int) -> Int {
+  require(validate(values) && !(maximum<minimum),"invalid statistic band")
+  fn within(n: Int) -> Bool { !(n<minimum) && !(maximum<n) }
+  len(filter(values,within))
+}
+export fn clampSeries(values: List[Int],minimum: Int,maximum: Int) -> List[Int] {
+  require(validate(values) && inBounds(minimum) && inBounds(maximum) && !(maximum<minimum),"invalid clamp bounds")
+  fn clamp(n: Int) -> Int { if n<minimum { minimum } else { if maximum<n { maximum } else { n } } }
+  for n in values { clamp(n) }
+}
+
+export fn absoluteDeviations(values: List[Int],center: Int)->List[Int] {
+  require(len(values)<257 && !(center<0-1000000000) && center<1000000001,"invalid deviation series")
+  fn bounded(x: Int)->Bool {!(x<0-1000000000) && x<1000000001}
+  require(all(values,bounded),"invalid deviation series")
+  for n in values {if n<center {center-n}else{n-center}}
+}
+export fn meanAbsoluteError(actual: List[Int],expected: List[Int])->Option[Int] {
+  require(len(actual)==len(expected) && len(actual)<257,"mismatched or oversized integer series")
+  fn bounded(x: Int)->Bool {!(x<0-1000000000) && x<1000000001}
+  require(all(actual,bounded) && all(expected,bounded),"invalid deviation series")
+  fn absoluteDifference(a: Int,b: Int)->Int {if a<b {b-a}else{a-b}}
+  if len(actual)==0 {none(Int)}else{some(sumZipWith(actual,expected,absoluteDifference)/len(actual))}
+}
+
+export fn pairedIntegerSummary(actual: List[Int],expected: List[Int])->Record{count: Int,totalError: Int,totalAbsolute: Int} {
+  require(len(actual)==len(expected) && len(actual)<257,"mismatched or oversized integer series")
+  require(all(actual,inBounds) && all(expected,inBounds),"invalid deviation series")
+  fn signedDifference(a: Int,b: Int)->Int {a-b}
+  fn absoluteDifference(a: Int,b: Int)->Int {if a<b {b-a}else{a-b}}
+  record{count:len(actual),totalError:sumZipWith(actual,expected,signedDifference),totalAbsolute:sumZipWith(actual,expected,absoluteDifference)}
+}
+
+type GroupValue = Record{group: String,value: Int}
+type GroupRank = Record{group: String,count: Int,value: Int}
+type Running = Record{count: Int,total: Int,minimum: Int,maximum: Int,mean: Int}
+
+export fn percentileByGroup(rows: List[GroupValue], percentileBps: Int)->List[GroupRank] {
+  fn valid(r: GroupValue)->Bool {
+    inBounds(r.value) && r.group!="" && isPrintable(r.group) && textLength(r.group)<65
+  }
+  fn key(r: GroupValue)->String {r.group}
+  require(len(rows)<49 && all(rows,valid) && !(percentileBps<0) && percentileBps<10001,"invalid grouped percentile input")
+  let groups=groupBy(rows,key)
+  let ordered=distinctBy(rows,key)
+  fn rank(representative: GroupValue)->GroupRank {
+    let group=representative.group
+    let values=for r in unwrapOr(lookup(groups,group),empty(GroupValue)) {r.value}
+    record{group:group,count:len(values),value:unwrapOr(nearestRank(values,percentileBps),0)}
+  }
+  for r in ordered {rank(r)}
+}
+
+export fn runningStatistics(values: List[Int])->List[Running] {
+  require(len(values)<97 && all(values,inBounds),"invalid running statistic series")
+  fn next(previous: Running, value: Int)->Running {
+    let n=previous.count+1
+    let total=previous.total+value
+    record{count:n,total:total,minimum:if previous.count==0 || value<previous.minimum {value} else {previous.minimum},
+      maximum:if previous.count==0 || previous.maximum<value {value} else {previous.maximum},mean:roundedMean(total,n)}
+  }
+  scan(values,record{count:0,total:0,minimum:0,maximum:0,mean:0},next)
+}
+
+# Median absolute deviation in the same integer units, rounded as medianRounded.
+export fn medianAbsoluteDeviation(values: List[Int])->Option[Int] {
+  require(validate(values) && len(values)<257,"invalid robust statistic series")
+  if len(values)==0 {none(Int)}
+  else {
+    let center=unwrapOr(medianRounded(values),0)
+    let deviations=sortBy(absoluteDeviations(values,center),identity)
+    let n=len(deviations)
+    some(roundedMean(deviations[(n-1)/2]+deviations[n/2],2))
+  }
+}
+
+# Tukey fences use doubled units to avoid rounding a half-unit boundary.
+type OutlierReport = Record{lowerDouble: Option[Int],upperDouble: Option[Int],below: List[Int],above: List[Int]}
+export fn tukeyOutlierIndices(values: List[Int])->OutlierReport {
+  require(validate(values) && len(values)<257,"invalid outlier series")
+  if len(values)==0 {record{lowerDouble:none(Int),upperDouble:none(Int),below:empty(Int),above:empty(Int)}}
+  else {
+    let quartiles=quartileNearest(values)
+    let q1=unwrapOr(quartiles.q1,0)
+    let q3=unwrapOr(quartiles.q3,0)
+    let spread=q3-q1
+    let low=2*q1-3*spread
+    let high=2*q3+3*spread
+    fn below(i: Int)->Bool {2*values[i]<low}
+    fn above(i: Int)->Bool {high<2*values[i]}
+    let ids=range(0,len(values))
+    record{lowerDouble:some(low),upperDouble:some(high),below:filter(ids,below),above:filter(ids,above)}
+  }
+}
+
+# Fixed-cohort release gate. Suppression is not differential privacy: never
+# publish repeated overlapping queries or expose input data in diagnostics.
+type PrivateDecimalSummary=Record{count:Int,total:Decimal,median:Decimal,percentile:Decimal}
+type PrivateDecimalRank=Record{value:Decimal,key:Int}
+export fn privateDecimalSummary(values:List[Decimal],minimumCohort:Int,scale:Int,percentile:Int)->Option[PrivateDecimalSummary] {
+  require(4<minimumCohort && minimumCohort<129 && len(values)<129 && !(scale<0) && scale<7 && 0<percentile && percentile<100,"invalid private aggregation policy")
+  if len(values)<minimumCohort {none(PrivateDecimalSummary)}
+  else {
+    # Fixed monetary scale. Reject precision loss rather than changing rank.
+    let factor=decimalFromInt([1,10,100,1000,10000,100000,1000000][scale])
+    fn rank(v:Decimal)->PrivateDecimalRank {
+      require(decimalRound(v,scale,"halfEven")==v,"value exceeds fixed decimal scale")
+      let whole=split(decimalText(v*factor),".")[0]
+      let key=tryParseInt(whole)
+      require(isSome(key),"value exceeds fixed-unit Int range")
+      record{value:v,key:unwrapOr(key,0)}
+    }
+    let ordered=sortBy(for v in values{rank(v)},fn(row:PrivateDecimalRank){row.key})
+    let n=len(ordered)
+    let middle=decimalDiv(ordered[(n-1)/2].value+ordered[n/2].value,decimal("2"),scale,"halfEven")
+    let at=(percentile*n+99)/100-1
+    require(0<at && at<n-1,"private percentile must not expose an extreme observation")
+    let total=fold(values,decimal("0"),fn(a:Decimal,b:Decimal){a+b})
+    some(record{count:n,total:total,median:middle,percentile:ordered[at].value})
+  }
+}
+
+
+# Exact, unreduced arithmetic mean. A nonempty series whose final Int
+# sum overflows is refused; no floating or rounded conversion is performed.
+export fn seriesMeanFraction(values:List[Int])->Option[Record{numerator:Int,denominator:Int}]{
+ let r=integerSummary(values)
+ if r.count==0 {none(Record{numerator:Int,denominator:Int})}else{some(record{numerator:r.total,denominator:r.count})}
+}
+# Stable, zero-based first/last positions of repeated extrema on bounded data.
+export fn seriesExtremaIndices(values:List[Int])->Record{minFirst:Option[Int],minLast:Option[Int],maxFirst:Option[Int],maxLast:Option[Int]}{
+ require(len(values)<257&&all(values,inBounds),"invalid extrema series")
+ if len(values)==0 {record{minFirst:none(Int),minLast:none(Int),maxFirst:none(Int),maxLast:none(Int)}}else{
+ let r=integerSummary(values)
+ let low=unwrapOr(r.minimum,0)
+ let high=unwrapOr(r.maximum,0)
+ let reversed=reverseList(values)
+ fn minimum(x:Int)->Bool{x==low}
+ fn maximum(x:Int)->Bool{x==high}
+ record{minFirst:findIndex(values,minimum),minLast:some(len(values)-1-unwrapOr(findIndex(reversed,minimum),0)),maxFirst:findIndex(values,maximum),maxLast:some(len(values)-1-unwrapOr(findIndex(reversed,maximum),0))}
+ }
+}
+
+
+# Exact full-Int order statistics; no arithmetic mean or potentially
+# overflowing subtraction of extrema. Percentile inputs use basis points.
+fn orderPercentileValid(p:Int)->Bool{!(p<0)&&p<10001}
+fn orderNearest(sorted:List[Int],p:Int)->Option[Int]{
+ let n=len(sorted)
+ if n==0{none(Int)}else{let position=(n*p+9999)/10000;some(sorted[(if position<1{1}else{position})-1])}
+}
+type OrderPercentileRow=Record{percentileBps:Int,value:Option[Int]}
+export fn seriesPercentileTable(values:List[Int],percentilesBps:List[Int])->List[OrderPercentileRow]{
+ require(len(values)<193&&len(percentilesBps)<33,"invalid percentile table")
+ let valuesAt=integerPercentilesBps(values,percentilesBps)
+ for i in range(0,len(percentilesBps)){record{percentileBps:percentilesBps[i],value:valuesAt[i]}}
+}
+type CDFRow=Record{target:Int,below:Int,equal:Int,above:Int,cumulativeBps:Option[Int]}
+export fn seriesEmpiricalCDF(values:List[Int],targets:List[Int])->List[CDFRow]{
+ require(len(values)<129&&len(targets)<33,"invalid empirical CDF dimensions")
+ let n=len(values);let sorted=integerSort(values,false);let ranks=integerRankBoundsMany(sorted,targets)
+ for i in range(0,len(targets)){
+  let r=ranks[i]
+  record{target:targets[i],below:r.below,equal:r.equal,above:r.above,cumulativeBps:if n==0{none(Int)}else{some(((r.below+r.equal)*10000+n/2)/n)}}
+ }
+}
+export fn seriesCentralInterval(values:List[Int],lowerBps:Int,upperBps:Int)->Record{lower:Option[Int],upper:Option[Int],below:Int,inside:Int,above:Int}{
+ require(len(values)<129&&orderPercentileValid(lowerBps)&&orderPercentileValid(upperBps)&&lowerBps<=upperBps,"invalid central percentile interval")
+ let n=len(values)
+ if n==0{record{lower:none(Int),upper:none(Int),below:0,inside:0,above:0}}else{
+  let sorted=integerSort(values,false);let low=unwrapOr(orderNearest(sorted,lowerBps),0);let high=unwrapOr(orderNearest(sorted,upperBps),0)
+  let ranks=integerRankBoundsMany(sorted,[low,high]);let below=ranks[0].below;let above=ranks[1].above
+  record{lower:some(low),upper:some(high),below:below,inside:n-below-above,above:above}
+ }
+}
+
+# Right-inclusive, possibly open-ended buckets. Empty cohorts have absent
+# shares; independent rounding means the basis points need not sum to 10000.
+type HistogramBin=Record{lowerExclusive:Option[Int],upperInclusive:Option[Int],count:Int,shareBps:Option[Int]}
+type DistributionShiftBin=Record{lowerExclusive:Option[Int],upperInclusive:Option[Int],before:Int,after:Int,beforeBps:Option[Int],afterBps:Option[Int],deltaBps:Option[Int]}
+type PercentileMovementRow=Record{percentileBps:Int,before:Option[Int],after:Option[Int],direction:String}
+fn histogramLower(bounds:List[Int],i:Int)->Option[Int]{if i==0{none(Int)}else{some(bounds[i-1])}}
+fn histogramUpper(bounds:List[Int],i:Int)->Option[Int]{if i==len(bounds){none(Int)}else{some(bounds[i])}}
+fn histogramShare(k:Int,total:Int)->Option[Int]{if total==0{none(Int)}else{some((k*10000+total/2)/total)}}
+export fn seriesHistogramBins(values:List[Int],bounds:List[Int])->List[HistogramBin]{
+ require(len(values)<193&&len(bounds)<33,"invalid histogram dimensions")
+ let counts=histogramInt(values,bounds)
+ for i in range(0,len(counts)){record{lowerExclusive:histogramLower(bounds,i),upperInclusive:histogramUpper(bounds,i),count:counts[i],shareBps:histogramShare(counts[i],len(values))}}
+}
+export fn seriesDistributionShift(before:List[Int],after:List[Int],bounds:List[Int])->List[DistributionShiftBin]{
+ require(len(before)<97&&len(after)<97&&len(bounds)<17,"invalid comparison histogram dimensions")
+ let a=histogramInt(before,bounds);let b=histogramInt(after,bounds)
+ for i in range(0,len(a)){
+  let x=histogramShare(a[i],len(before));let y=histogramShare(b[i],len(after))
+  record{lowerExclusive:histogramLower(bounds,i),upperInclusive:histogramUpper(bounds,i),before:a[i],after:b[i],beforeBps:x,afterBps:y,deltaBps:if isSome(x)&&isSome(y){some(unwrapOr(y,0)-unwrapOr(x,0))}else{none(Int)}}
+ }
+}
+export fn seriesPercentileMovement(before:List[Int],after:List[Int],ps:List[Int])->List[PercentileMovementRow]{
+ require(len(before)<97&&len(after)<97&&len(ps)<17,"invalid percentile movement dimensions")
+ let a=integerPercentilesBps(before,ps);let b=integerPercentilesBps(after,ps)
+ for i in range(0,len(ps)){
+  let x=a[i];let y=b[i];let first=unwrapOr(x,0);let second=unwrapOr(y,0)
+  record{percentileBps:ps[i],before:x,after:y,direction:if !isSome(x)||!isSome(y){"unavailable"}else{if first<second{"increase"}else{if second<first{"decrease"}else{"unchanged"}}}}
+ }
+}
+
+# Scientific reports use optional results instead of misleading zeroes for
+# empty cohorts or undefined sample/correlation statistics.
+type FloatReview=Record{count:Int,total:Float64,minimum:Option[Float64],maximum:Option[Float64],mean:Option[Float64],median:Option[Float64],populationVariance:Option[Float64],sampleVariance:Option[Float64]}
+export fn seriesFloat64Review(values:List[Float64])->FloatReview{
+ require(len(values)<129,"scientific review supports at most 128 observations")
+ let n=len(values)
+ let total=Float64::sum(values)
+ if n==0{
+  record{count:0,total:total,minimum:none(Float64),maximum:none(Float64),mean:none(Float64),median:none(Float64),populationVariance:none(Float64),sampleVariance:none(Float64)}
+ }else{
+  record{count:n,total:total,minimum:some(Float64::minOf(values)),maximum:some(Float64::maxOf(values)),mean:some(Float64::mean(values)),median:some(Float64::median(values)),populationVariance:some(Float64::variance(values)),sampleVariance:if n<2{none(Float64)}else{some(Float64::sampleVariance(values))}}
+ }
+}
+type FloatPairReview=Record{count:Int,covariance:Option[Float64],sampleCovariance:Option[Float64],correlation:Option[Float64]}
+export fn seriesFloat64Pairs(xs:List[Float64],ys:List[Float64])->FloatPairReview{
+ require(len(xs)==len(ys)&&len(xs)<65,"paired review requires equal lengths up to 64")
+ let n=len(xs)
+ if n==0{record{count:0,covariance:none(Float64),sampleCovariance:none(Float64),correlation:none(Float64)}}else{
+  let comparable=n>1&&Float64::minOf(xs)!=Float64::maxOf(xs)&&Float64::minOf(ys)!=Float64::maxOf(ys)
+  record{count:n,covariance:some(Float64::covariance(xs,ys)),sampleCovariance:if n>1{some(Float64::sampleCovariance(xs,ys))}else{none(Float64)},correlation:if comparable{some(Float64::correlation(xs,ys))}else{none(Float64)}}
+ }
+}
+# Exact decimal quantities retain their decimal representation.
+type DecimalReview=Record{count:Int,total:Decimal,minimum:Option[Decimal],maximum:Option[Decimal],mean:Option[Decimal],median:Option[Decimal]}
+export fn seriesDecimalReview(values:List[Decimal],scale:Int,round:String)->DecimalReview{
+ require(len(values)<129,"decimal review supports at most 128 observations")
+ record{count:len(values),total:sumDecimal(values),minimum:minDecimal(values),maximum:maxDecimal(values),mean:meanDecimal(values,scale,round),median:medianDecimal(values,scale,round)}
+}
+
+
+fn statsProbabilityRow(row:List[Int],classCount:Int)->Bool{if len(row)!=classCount{false}else{let s=integerSummary(row);s.total==1000&&0<=unwrapOr(s.minimum,-1)&&unwrapOr(s.maximum,1001)<=1000}}
+fn statsProbabilityRatio(n:Int,d:Int)->Float64{float64FromInt(n)/float64FromInt(d)}
+fn statsFractionMilli(n:Int,d:Int)->Option[Int]{if d==0{none(Int)}else{some((n*1000+d/2)/d)}}
+type TopLabelBin=Record{lowerMilli:Int,upperExclusiveMilli:Int,count:Int,predictedMilli:Option[Int],observedMilli:Option[Int]}
+# Multiclass probability vectors are fixed thousandths, each row sums to 1000 exactly.
+# Log loss clips true-class probability at an explicit epsilon; Brier is the sum of squared class errors per example.
+fn probabilityRowsValid(expected:List[Int],rows:List[List[Int]],classCount:Int)->Bool{
+ 2<=classCount&&classCount<=8&&len(expected)==len(rows)&&len(rows)<=32&&len(rows)*classCount<=128&&all(expected,fn(n:Int)->Bool{0<=n&&n<classCount})&&all(rows,fn(row:List[Int])->Bool{statsProbabilityRow(row,classCount)})
+}
+fn maxProbability(row:List[Int])->Int{unwrapOr(integerSummary(row).maximum,0)}
+fn topProbability(row:List[Int])->Int{let m=maxProbability(row);unwrapOr(findIndex(row,fn(v:Int)->Bool{v==m}),0)}
+export fn multiclassProbabilityMetrics(expected:List[Int],rows:List[List[Int]],classCount:Int,epsilonMilli:Int)->Record{samples:Int,classes:Int,epsilonMilli:Int,accuracyMilli:Option[Int],meanConfidenceMilli:Option[Int],logLoss:Option[Float64],brierScore:Option[Float64],clippedTrueProbabilities:Int}{
+ require(probabilityRowsValid(expected,rows,classCount)&&1<=epsilonMilli&&epsilonMilli<=49,"invalid multiclass probabilities or explicit epsilon")
+ let n=len(rows)
+ if n==0{record{samples:0,classes:classCount,epsilonMilli:epsilonMilli,accuracyMilli:none(Int),meanConfidenceMilli:none(Int),logLoss:none(Float64),brierScore:none(Float64),clippedTrueProbabilities:0}}else{
+  let indices=range(0,n)
+  let truthProbs=for i in indices{rows[i][expected[i]]}
+  let losses=for p in truthProbs{float64("0")-Float64::log(statsProbabilityRatio(if p<epsilonMilli{epsilonMilli}else{p},1000))}
+  let squared=for i in indices{sum(rows[i],fn(p:Int)->Int{p*p})-2000*truthProbs[i]+1000000}
+  let correct=countWhere(indices,fn(i:Int)->Bool{topProbability(rows[i])==expected[i]})
+  let confidence=sum(rows,maxProbability)
+  record{samples:n,classes:classCount,epsilonMilli:epsilonMilli,accuracyMilli:statsFractionMilli(correct,n),meanConfidenceMilli:some((confidence+n/2)/n),logLoss:some(Float64::mean(losses)),brierScore:some(statsProbabilityRatio(sum(squared),n*1000000)),clippedTrueProbabilities:countWhere(truthProbs,fn(p:Int)->Bool{p<epsilonMilli})}
+ }
+}
+export fn multiclassTopLabelCalibration(expected:List[Int],rows:List[List[Int]],classCount:Int,bins:Int)->Record{samples:Int,bins:List[TopLabelBin],eceMilli:Option[Int],topLabelBrierMilli:Option[Int]}{
+ require(probabilityRowsValid(expected,rows,classCount),"invalid multiclass probability calibration rows")
+ let labels=for i in range(0,len(rows)){topProbability(rows[i])==expected[i]}
+ let confidence=for row in rows{maxProbability(row)}
+ let report=binaryCalibrationMilli(labels,confidence,bins)
+ record{samples:report.samples,bins:report.bins,eceMilli:report.eceMilli,topLabelBrierMilli:report.brierMilli}
+}
+
+# Shannon entropy of supplied categorical probability rows, in nats. No inference or model access.
+export fn multiclassPredictionEntropy(rows:List[List[Int]],classCount:Int)->Record{samples:Int,meanEntropyNats:Option[Float64],meanNormalizedEntropy:Option[Float64]}{
+ require(probabilityRowsValid(for r in rows{0},rows,classCount),"invalid categorical probability distribution")
+ if len(rows)==0{record{samples:0,meanEntropyNats:none(Float64),meanNormalizedEntropy:none(Float64)}}else{
+  let entropies=for row in rows{Float64::sum(for p in filter(row,fn(v:Int)->Bool{0<v}){let probability=statsProbabilityRatio(p,1000);float64("0")-probability*Float64::log(probability)})}
+  let entropy=Float64::mean(entropies)
+  record{samples:len(rows),meanEntropyNats:some(entropy),meanNormalizedEntropy:some(entropy/Float64::log(float64FromInt(classCount)))}
+ }
+}
+
+# StatsKit 1.13.0: bounded, offline linear models using double-precision SVD.
+# PCA fit matrix rows: means, feature scales, then principal loadings.
+# Ridge fit vector: unpenalized raw-space intercept then one coefficient per feature.
+export fn pcaFit(values:Matrix[Float64],components:Int,standardize:Bool)->Matrix[Float64]{Float64::pcaFit(values,components,standardize)}
+export fn pcaTransform(values:Matrix[Float64],model:Matrix[Float64])->Matrix[Float64]{Float64::pcaTransform(values,model)}
+export fn ridgeFit(values:Matrix[Float64],targets:List[Float64],alpha:Float64,standardize:Bool)->List[Float64]{Float64::ridgeFit(values,targets,alpha,standardize)}
+export fn ridgePredict(values:Matrix[Float64],model:List[Float64])->List[Float64]{Float64::ridgePredict(values,model)}
+export fn pcaFit32(values:Matrix[Float32],components:Int,standardize:Bool)->Matrix[Float32]{Float32::pcaFit(values,components,standardize)}
+export fn pcaTransform32(values:Matrix[Float32],model:Matrix[Float32])->Matrix[Float32]{Float32::pcaTransform(values,model)}
+export fn ridgeFit32(values:Matrix[Float32],targets:List[Float32],alpha:Float32,standardize:Bool)->List[Float32]{Float32::ridgeFit(values,targets,alpha,standardize)}
+export fn ridgePredict32(values:Matrix[Float32],model:List[Float32])->List[Float32]{Float32::ridgePredict(values,model)}

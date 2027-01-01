@@ -1,0 +1,271 @@
+# Review explicit metadata from a service you control, never connect to a target.
+type WebEvidence=Record{https:Bool,tls:String,certDays:Int,hsts:Bool,csp:Bool,frameProtection:Bool,nosniff:Bool,secureCookies:Bool}
+type WebReview=Record{checks:Int,critical:Int,warnings:Int,findings:List[String],ok:Bool}
+export fn reviewWebEvidence(e:WebEvidence,warnDays:Int)->WebReview {
+ require((e.tls=="none" || e.tls=="1.0" || e.tls=="1.1" || e.tls=="1.2" || e.tls=="1.3") && -36601<e.certDays && e.certDays<36601 && 0<warnDays && warnDays<366,"invalid web evidence")
+ let transport=!e.https || !(e.tls=="1.2" || e.tls=="1.3")
+ let expired=e.certDays<0
+ let soon=!expired && e.certDays<warnDays
+ let checks=[record{bad:transport,critical:true,code:"insecure-transport"},record{bad:expired||soon,critical:expired,code:if expired{"certificate-expired"}else{"certificate-expiring"}},record{bad:!e.hsts,critical:false,code:"missing-hsts"},record{bad:!e.csp,critical:false,code:"missing-csp"},record{bad:!e.frameProtection,critical:false,code:"missing-frame-protection"},record{bad:!e.nosniff,critical:false,code:"missing-nosniff"},record{bad:!e.secureCookies,critical:false,code:"missing-secure-cookies"}]
+ let findings=filter(checks,fn(x){x.bad})
+ let critical=countWhere(findings,fn(x){x.critical})
+ record{checks:len(checks),critical:critical,warnings:len(findings)-critical,findings:for x in findings{x.code},ok:len(findings)==0}
+}
+
+# Portfolio of explicit service observations; no URL or certificate content retained.
+export fn reviewWebPortfolio(rows:List[WebEvidence],warnDays:Int)->Record{services:Int,checks:Int,critical:Int,warnings:Int,affected:Int} {
+ require(0<len(rows) && len(rows)<33 && 0<warnDays && warnDays<366,"invalid web portfolio")
+ let reviews=for x in rows {reviewWebEvidence(x,warnDays)}
+ record{services:len(rows),checks:len(rows)*7,critical:fold(for x in reviews{x.critical},0,fn(a:Int,b:Int){a+b}),warnings:fold(for x in reviews{x.warnings},0,fn(a:Int,b:Int){a+b}),affected:countWhere(reviews,fn(x){!x.ok})}
+}
+
+# Bridge actual HEAD/TLS observations into the offline evidence review.
+type WebObservation=Record{https:Bool,tls:String,certDays:Int,hsts:Bool,csp:Bool,frameProtection:Bool,nosniff:Bool,secureCookies:Bool,status:Int,cookieCount:Int,headerEvidenceOnly:Bool}
+export fn reviewWebObservation(o:WebObservation,warnDays:Int)->WebReview {
+ require(o.headerEvidenceOnly && 99<o.status && o.status<600 && !(o.cookieCount<0) && o.cookieCount<4097,"invalid HTTP observation")
+ reviewWebEvidence(record{https:o.https,tls:o.tls,certDays:o.certDays,hsts:o.hsts,csp:o.csp,frameProtection:o.frameProtection,nosniff:o.nosniff,secureCookies:o.secureCookies},warnDays)
+}
+
+
+# Assess supplied authorization and fresh certificate evidence, not live hosts.
+type CertificateService=Record{id:String,authorized:Bool,critical:Bool}
+type CertificateObservation=Record{id:String,checkedAt:Int,reachable:Bool,https:Bool,tls:String,expiresAt:Option[Int],hostnameMatch:Option[Bool],chainValid:Option[Bool]}
+type CertificatePolicy=Record{now:Int,maxAgeSeconds:Int,warnSeconds:Int,limit:Int}
+type CertificateQueueItem=Record{id:String,status:String,reasons:List[String],age:Option[Int],expiresIn:Option[Int]}
+type CertificateInventory=Record{services:Int,unauthorized:Int,missing:Int,stale:Int,unreachable:Int,critical:Int,review:Int,expiring:Int,healthy:Int,deferred:Int,ready:List[CertificateQueueItem]}
+export fn reviewCertificateInventory(services:List[CertificateService],observations:List[CertificateObservation],policy:CertificatePolicy)->CertificateInventory {
+ certificateInventoryPlan(services,observations,policy)
+}
+export fn certificateInventorySummary(services:List[CertificateService],observations:List[CertificateObservation],policy:CertificatePolicy)->Record{services:Int,unauthorized:Int,missing:Int,stale:Int,unreachable:Int,critical:Int,review:Int,expiring:Int,healthy:Int,deferred:Int} {
+ let r=reviewCertificateInventory(services,observations,policy)
+ record{services:r.services,unauthorized:r.unauthorized,missing:r.missing,stale:r.stale,unreachable:r.unreachable,critical:r.critical,review:r.review,expiring:r.expiring,healthy:r.healthy,deferred:r.deferred}
+}
+
+# Strict bounded HTTP/1.x header-section review. This is not a request parser
+# or proxy; start-line, body, trailer, folded lines and non-ASCII are excluded.
+type LocalHTTPField=Record{name:String,value:String}
+type LocalHTTPFraming=Record{valid:Bool,reason:String,framing:String,contentLength:Option[Int],fields:Int}
+fn localHTTPMatch(s:String,p:String)->Bool{matchResult(regexFindAll(s,p,1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn localHTTPLine(line:String)->LocalHTTPField{
+ let parts=split(line,":")
+ require(len(parts)>1&&textLength(parts[0])<=128&&localHTTPMatch(parts[0],"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"),"invalid HTTP header name")
+ let raw=join(slice(parts,1,len(parts)),":")
+ require(textLength(raw)<=1024&&localHTTPMatch(raw,"^[\\x09\\x20-\\x7e]*$"),"invalid HTTP header field value")
+ record{name:lower(parts[0]),value:trim(raw)}
+}
+fn localHTTPParse(raw:String)->List[LocalHTTPField]{
+ require(textLength(raw)<=4096,"HTTP header section exceeds limit")
+ if raw=="\r\n"{empty(LocalHTTPField)}else{
+  require(endsWith(raw,"\r\n\r\n"),"HTTP header section needs CRLF terminator")
+  let lines=split(raw,"\r\n")
+  require(3<=len(lines)&&len(lines)<=26,"HTTP header count exceeds limit")
+  for line in slice(lines,0,len(lines)-2){localHTTPLine(line)}
+ }
+}
+fn localHTTPValues(fields:List[LocalHTTPField],name:String)->List[String]{for f in filter(fields,fn(x){x.name==name}){f.value}}
+fn localHTTPNumber(s:String,maximum:Int)->Option[Int]{
+ if !localHTTPMatch(s,"^[0-9]{1,13}$"){none(Int)}else{
+  match tryParseInt(s){some(x){if 0<=x&&x<=maximum{some(x)}else{none(Int)}}none{none(Int)}}
+ }
+}
+fn localHTTPFramingReview(fields:List[LocalHTTPField])->LocalHTTPFraming{
+ let cl=localHTTPValues(fields,"content-length");let te=localHTTPValues(fields,"transfer-encoding")
+ let count=if len(cl)==1{localHTTPNumber(cl[0],1000000000000)}else{none(Int)}
+ let reason=if len(cl)>0&&len(te)>0{"conflicting-framing"}else{if len(cl)>1{"duplicate-content-length"}else{if len(cl)==1&&!isSome(count){"invalid-content-length"}else{if len(te)>1||(len(te)==1&&lower(te[0])!="chunked"){"unsupported-transfer-encoding"}else{"valid"}}}}
+ let valid=reason=="valid"
+ record{valid:valid,reason:reason,framing:if !valid{"invalid"}else{if len(te)==1{"chunked"}else{if isSome(count){"content-length"}else{"unspecified"}}},contentLength:if valid{count}else{none(Int)},fields:len(fields)}
+}
+export fn httpHeaderFramingReview(raw:String)->LocalHTTPFraming{localHTTPFramingReview(localHTTPParse(raw))}
+# Only IMF-fixdate with GMT, canonical weekday/month spellings, and seconds
+# 00-59. Leap seconds and obsolete HTTP-date formats are outside this subset.
+export fn httpIMFDateSeconds(s:String)->Option[Int]{
+ if textLength(s)!=29||!localHTTPMatch(s,"^[A-Z][a-z]{2}, [0-9]{2} [A-Z][a-z]{2} [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT$"){none(Int)}else{
+  let parts=split(s," ");let months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+  let m=filter(range(0,12),fn(i){months[i]==parts[2]})
+  if len(m)!=1{none(Int)}else{
+   let month=m[0]+1;let ymd=parts[3]+"-"+(if month<10{"0"}else{""})+toText(month)+"-"+parts[1]
+   let date=tryParseDate(ymd);let hms=split(parts[4],":")
+   let h=unwrapOr(localHTTPNumber(hms[0],23),-1);let mi=unwrapOr(localHTTPNumber(hms[1],59),-1);let sec=unwrapOr(localHTTPNumber(hms[2],59),-1)
+   let weekdays=["Mon,","Tue,","Wed,","Thu,","Fri,","Sat,","Sun,"]
+   if !isSome(date)||h<0||mi<0||sec<0{none(Int)}else{
+    let day=unwrapOr(date,0)
+    if weekdays[isoWeekday(day)-1]!=parts[0]{none(Int)}else{some(day*86400+h*3600+mi*60+sec)}
+   }
+  }
+ }
+}
+type LocalCachePolicy=Record{shared:Bool,method:String,status:Int,authorizationPresent:Bool,requestNoCache:Bool,requestAt:Int,responseAt:Int,now:Int}
+type LocalCacheControl=Record{valid:Bool,noStore:Bool,noCache:Bool,private:Bool,maxAge:Option[Int],sMaxAge:Option[Int]}
+fn localCacheDirectiveOK(s:String)->Bool{
+ let a=split(s,"=")
+ if len(a)==1{len(intersectList([s],["public","private","no-cache","no-store","must-revalidate","proxy-revalidate","no-transform","immutable"]))==1}else{
+  if len(a)!=2{false}else{(a[0]=="max-age"||a[0]=="s-maxage")&&isSome(localHTTPNumber(a[1],2147483647))}
+ }
+}
+fn localCacheControl(fields:List[LocalHTTPField])->LocalCacheControl{
+ let values=localHTTPValues(fields,"cache-control")
+ let tokens=if len(values)==0{empty(String)}else{for v in split(join(values,","),","){lower(trim(v))}}
+ let names=for t in tokens{split(t,"=")[0]}
+ let valid=len(tokens)<=16&&all(tokens,localCacheDirectiveOK)&&len(uniqueList(names))==len(names)
+ let max=filter(tokens,fn(t){startsWith(t,"max-age=")});let shared=filter(tokens,fn(t){startsWith(t,"s-maxage=")})
+ record{valid:valid,noStore:len(intersectList(names,["no-store"]))==1,noCache:len(intersectList(names,["no-cache"]))==1,private:len(intersectList(names,["private"]))==1,maxAge:if valid&&len(max)==1{localHTTPNumber(split(max[0],"=")[1],2147483647)}else{none(Int)},sMaxAge:if valid&&len(shared)==1{localHTTPNumber(split(shared[0],"=")[1],2147483647)}else{none(Int)}}
+}
+fn localCacheNonnegative(n:Int)->Int{if n<0{0}else{n}}
+fn localCacheMax(a:Int,b:Int)->Int{if a<b{b}else{a}}
+# Conservative reuse decision, not a fully general HTTP cache. Explicit date
+# and freshness metadata are required; authenticated/personalized responses
+# and unsupported directive policies always fail closed.
+export fn httpCacheReuseReview(raw:String,p:LocalCachePolicy)->Record{action:String,reason:String,currentAge:Option[Int],freshnessLifetime:Option[Int],remainingSeconds:Option[Int]}{
+ require(0<=p.requestAt&&p.requestAt<=p.responseAt&&p.responseAt<=p.now&&p.now<253402300800&&100<=p.status&&p.status<=599&&localHTTPMatch(p.method,"^[A-Z]{1,16}$"),"invalid HTTP cache timing or status")
+ let fields=localHTTPParse(raw);let framing=localHTTPFramingReview(fields);let cc=localCacheControl(fields)
+ let dateHeaders=localHTTPValues(fields,"date");let expiresHeaders=localHTTPValues(fields,"expires");let ageHeaders=localHTTPValues(fields,"age")
+ let date=if len(dateHeaders)==1{httpIMFDateSeconds(dateHeaders[0])}else{none(Int)}
+ let expires=if len(expiresHeaders)==1{httpIMFDateSeconds(expiresHeaders[0])}else{none(Int)}
+ let age=if len(ageHeaders)==0{some(0)}else{if len(ageHeaders)==1{localHTTPNumber(ageHeaders[0],2147483647)}else{none(Int)}}
+ let malformed=len(dateHeaders)>1||len(expiresHeaders)>1||!isSome(age)||(len(dateHeaders)==1&&!isSome(date))||(len(expiresHeaders)==1&&!isSome(expires))
+ let current=if isSome(date)&&isSome(age){some(localCacheMax(localCacheNonnegative(p.responseAt-unwrapOr(date,0)),unwrapOr(age,0)+p.responseAt-p.requestAt)+p.now-p.responseAt)}else{none(Int)}
+ let lifetime=if p.shared&&isSome(cc.sMaxAge){cc.sMaxAge}else{if isSome(cc.maxAge){cc.maxAge}else{if isSome(date)&&isSome(expires){some(localCacheNonnegative(unwrapOr(expires,0)-unwrapOr(date,0)))}else{none(Int)}}}
+ let reason=if !framing.valid{"invalid-framing"}else{if !cc.valid||malformed{"invalid-or-unsupported-cache-metadata"}else{if p.method!="GET"||p.status!=200{"unsupported-method-status"}else{
+  if p.authorizationPresent||len(localHTTPValues(fields,"set-cookie"))>0||len(localHTTPValues(fields,"vary"))>0{"personalized-or-varying"}else{
+   if cc.noStore{"no-store"}else{if p.shared&&cc.private{"private-response"}else{if len(localHTTPValues(fields,"pragma"))>0{"unsupported-pragma"}else{
+    if !isSome(current)||!isSome(lifetime){"freshness-unknown"}else{if cc.noCache||p.requestNoCache{"revalidation-required"}else{if unwrapOr(current,0)>=unwrapOr(lifetime,0){"stale"}else{"fresh"}}}
+   }}}
+  }
+ }}}
+ let action=if reason=="fresh"{"reuse-fresh"}else{if reason=="revalidation-required"||reason=="stale"||reason=="freshness-unknown"{"revalidate"}else{"do-not-store"}}
+ let remaining=if isSome(current)&&isSome(lifetime){some(localCacheNonnegative(unwrapOr(lifetime,0)-unwrapOr(current,0)))}else{none(Int)}
+ record{action:action,reason:reason,currentAge:if action=="do-not-store"{none(Int)}else{current},freshnessLifetime:if action=="do-not-store"{none(Int)}else{lifetime},remainingSeconds:if action=="do-not-store"{none(Int)}else{remaining}}
+}
+
+# Strict offline TLS plaintext Hello record profile. Single handshake message,
+# no sockets, reassembly, encrypted records, key extraction or decryption.
+type TLSHelloExtension=Record{id:Int,length:Int,digest:String}
+type TLSHello=Record{role:String,recordVersion:Int,legacyVersion:Int,sessionIDLength:Int,ciphers:List[Int],compression:List[Int],extensions:List[TLSHelloExtension],sni:Option[String],sniAcknowledged:Bool,alpnHex:List[String],supportedVersions:List[Int],helloRetry:Bool}
+type TLSExtensionRead=Record{offset:Int,extensions:List[TLSHelloExtension],sni:Option[String],sniAcknowledged:Bool,alpnHex:List[String],supportedVersions:List[Int]}
+fn tlsU8(raw:Bytes,i:Int,limit:Int)->Int{require(0<=i&&i<limit,"truncated TLS uint8");byteAt(raw,i)}
+fn tlsU16(raw:Bytes,i:Int,limit:Int)->Int{require(0<=i&&i+2<=limit,"truncated TLS uint16");byteAt(raw,i)*256+byteAt(raw,i+1)}
+fn tlsU24(raw:Bytes,i:Int,limit:Int)->Int{require(0<=i&&i+3<=limit,"truncated TLS uint24");byteAt(raw,i)*65536+byteAt(raw,i+1)*256+byteAt(raw,i+2)}
+fn tlsVersionLegacy(v:Int)->Bool{768<=v&&v<=771}
+fn tlsNameValid(s:String)->Bool{
+ let labels=split(s,".")
+ 0<textLength(s)&&textLength(s)<=253&&len(labels)<=12&&all(labels,fn(x){0<textLength(x)&&textLength(x)<=63&&localHTTPMatch(x,"^[A-Za-z0-9-]+$")&&!startsWith(x,"-")&&!endsWith(x,"-")})&&any(labels,fn(x){localHTTPMatch(x,".*[A-Za-z].*")})
+}
+fn tlsSNI(raw:Bytes,start:Int,stop:Int)->String{
+ let vectorSize=tlsU16(raw,start,stop)
+ require(vectorSize+start+2==stop&&vectorSize>=4&&tlsU8(raw,start+2,stop)==0,"invalid TLS SNI list")
+ let size=tlsU16(raw,start+3,stop);let at=start+5
+ require(0<size&&size<=253&&at+size==stop,"invalid TLS SNI host entry")
+ let name=unwrapOr(bytesToText(bytesSlice(raw,at,stop)),"")
+ require(tlsNameValid(name),"invalid ASCII TLS SNI host name")
+ lower(name)
+}
+fn tlsALPN(raw:Bytes,start:Int,stop:Int)->List[String]{
+ let vectorSize=tlsU16(raw,start,stop)
+ require(vectorSize+start+2==stop&&vectorSize>=2,"invalid TLS ALPN vector")
+ let state=fold(range(0,8),record{at:start+2,items:empty(String)},fn(s,i){
+  if s.at==stop{s}else{
+   let count=tlsU8(raw,s.at,stop);let end=s.at+count+1
+   require(0<count&&end<=stop,"empty or truncated TLS ALPN protocol")
+   let value=bytesToHex(bytesSlice(raw,s.at+1,end))
+   record{at:end,items:for j in range(0,len(s.items)+1){if j==len(s.items){value}else{s.items[j]}}}
+  }
+ })
+ require(state.at==stop&&len(uniqueList(state.items))==len(state.items),"excessive or duplicate TLS ALPN protocols")
+ state.items
+}
+fn tlsSupportedVersions(raw:Bytes,start:Int,stop:Int,client:Bool)->List[Int]{
+ if client{
+  let size=tlsU8(raw,start,stop)
+  require(2<=size&&size<=16&&floorMod(size,2)==0&&start+1+size==stop,"invalid TLS offered versions vector")
+  let values=for i in range(0,size/2){tlsU16(raw,start+1+i*2,stop)}
+  require(len(uniqueList(values))==len(values),"duplicate TLS offered version");values
+ }else{require(start+2==stop,"invalid TLS selected version");[tlsU16(raw,start,stop)]}
+}
+fn tlsReadExtensions(raw:Bytes,at:Int,limit:Int,client:Bool)->TLSExtensionRead{
+ let initial=record{offset:at,extensions:empty(TLSHelloExtension),sni:none(String),sniAcknowledged:false,alpnHex:empty(String),supportedVersions:empty(Int)}
+ if at==limit{initial}else{
+  let size=tlsU16(raw,at,limit);require(at+2+size==limit,"TLS extension vector length mismatch")
+  let begin=record{offset:at+2,extensions:initial.extensions,sni:initial.sni,sniAcknowledged:false,alpnHex:initial.alpnHex,supportedVersions:initial.supportedVersions}
+  let state=fold(range(0,18),begin,fn(s:TLSExtensionRead,i:Int)->TLSExtensionRead{
+   if s.offset==limit{s}else{
+    let id=tlsU16(raw,s.offset,limit);let length=tlsU16(raw,s.offset+2,limit)
+    let start=s.offset+4;let stop=start+length
+    require(stop<=limit&&!any(s.extensions,fn(e){e.id==id}),"truncated or duplicate TLS extension")
+    require(id!=0||client||length==0,"invalid TLS ServerHello SNI acknowledgement")
+    let meta=record{id:id,length:length,digest:sha256Bytes(bytesSlice(raw,start,stop))}
+    let alpn=if id==16{tlsALPN(raw,start,stop)}else{s.alpnHex}
+    require(client||len(alpn)<=1,"TLS server ALPN must select one protocol")
+    record{offset:stop,extensions:for j in range(0,len(s.extensions)+1){if j==len(s.extensions){meta}else{s.extensions[j]}},sni:if id==0&&client{some(tlsSNI(raw,start,stop))}else{s.sni},sniAcknowledged:s.sniAcknowledged||(id==0&&!client),alpnHex:alpn,supportedVersions:if id==43{tlsSupportedVersions(raw,start,stop,client)}else{s.supportedVersions}}
+   }
+  })
+  require(state.offset==limit,"too many TLS extensions")
+  state
+ }
+}
+export fn tlsWireHello(raw:Bytes)->TLSHello{
+ let n=bytesLength(raw)
+ require(44<=n&&n<=2048&&tlsU8(raw,0,n)==22,"TLS plaintext handshake record outside profile")
+ let rv=tlsU16(raw,1,n);require(tlsVersionLegacy(rv)&&tlsU16(raw,3,n)+5==n,"invalid TLS record version or length")
+ let typ=tlsU8(raw,5,n);let client=typ==1
+ require((client||typ==2)&&tlsU24(raw,6,n)+9==n,"TLS profile requires one complete ClientHello or ServerHello")
+ let legacy=tlsU16(raw,9,n);require(tlsVersionLegacy(legacy),"invalid TLS Hello legacy version")
+ let sid=tlsU8(raw,43,n);let at=44+sid;require(sid<=32&&at<=n,"invalid TLS session ID length")
+ let vectors=if client{
+  let size=tlsU16(raw,at,n);let first=at+2;let end=first+size
+  require(2<=size&&size<=128&&floorMod(size,2)==0&&end<n,"invalid TLS cipher suite vector")
+  let ciphers=for i in range(0,size/2){tlsU16(raw,first+i*2,n)}
+  let compressionSize=tlsU8(raw,end,n);let last=end+1+compressionSize
+  require(1<=compressionSize&&compressionSize<=8&&last<=n,"invalid TLS compression vector")
+  let compression=for i in range(end+1,last){byteAt(raw,i)}
+  record{offset:last,ciphers:ciphers,compression:compression}
+ }else{
+  record{offset:at+3,ciphers:[tlsU16(raw,at,n)],compression:[tlsU8(raw,at+2,n)]}
+ }
+ let e=tlsReadExtensions(raw,vectors.offset,n,client)
+ let retry=!client&&bytesToHex(bytesSlice(raw,11,43))=="cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c"
+ record{role:if client{"client"}else{"server"},recordVersion:rv,legacyVersion:legacy,sessionIDLength:sid,ciphers:vectors.ciphers,compression:vectors.compression,extensions:e.extensions,sni:e.sni,sniAcknowledged:e.sniAcknowledged,alpnHex:e.alpnHex,supportedVersions:e.supportedVersions,helloRetry:retry}
+}
+fn tlsVersionLabel(v:Int)->String{if v==772{"TLS1.3"}else{if v==771{"TLS1.2"}else{if v==770{"TLS1.1"}else{if v==769{"TLS1.0"}else{if v==768{"SSL3"}else{"unknown"}}}}}}
+fn tls13Cipher(v:Int)->Bool{4865<=v&&v<=4869}
+fn tlsGrease(v:Int)->Bool{v/256==floorMod(v,256)&&floorMod(v,16)==10}
+# Review offered/selected metadata only. This cannot verify certificates,
+# transcript, encrypted extensions, key shares, authenticity or actual security.
+export fn tlsWireNegotiationReview(clientRaw:Bytes,serverRaw:Bytes)->Record{status:String,version:Int,versionLabel:String,cipher:Int,selectedALPN:Option[String],helloRetry:Bool,issues:List[String],review:List[String]}{
+ let c=tlsWireHello(clientRaw);let s=tlsWireHello(serverRaw)
+ require(c.role=="client"&&s.role=="server","invalid TLS Hello roles")
+ let selected=if len(s.supportedVersions)==1{s.supportedVersions[0]}else{s.legacyVersion}
+ let cipher=s.ciphers[0];let modern=selected==772
+ let offered=if len(c.supportedVersions)>0{len(intersectList(c.supportedVersions,[selected]))==1}else{selected<=c.legacyVersion&&len(s.supportedVersions)==0}
+ let cipherOffered=len(intersectList(c.ciphers,[cipher]))==1
+ let compressionOffered=len(intersectList(c.compression,s.compression))==1
+ let chosenALPN=if len(s.alpnHex)==1{some(s.alpnHex[0])}else{none(String)}
+ let alpnAccepted=!isSome(chosenALPN)||len(intersectList(c.alpnHex,[unwrapOr(chosenALPN,"")]))==1
+ let ids=for e in s.extensions{e.id}
+ let issues=filter([
+  if !offered{"version-not-offered"}else{""},
+  if !cipherOffered{"cipher-not-offered"}else{""},
+  if tlsGrease(selected)||tlsGrease(cipher){"grease-selected"}else{""},
+  if cipher==0||cipher==255||cipher==22016{"signaling-cipher-selected"}else{""},
+  if !compressionOffered{"compression-not-offered"}else{""},
+  if !alpnAccepted{"alpn-not-offered"}else{""},
+  if s.sniAcknowledged&&!isSome(c.sni){"sni-not-offered"}else{""},
+  if modern&&(s.legacyVersion!=771||c.legacyVersion!=771||c.compression!=[0]||s.compression!=[0]||s.sessionIDLength!=c.sessionIDLength||bytesSlice(clientRaw,44,44+c.sessionIDLength)!=bytesSlice(serverRaw,44,44+s.sessionIDLength)){"invalid-tls13-legacy-fields"}else{""},
+  if modern&&!tls13Cipher(cipher)||!modern&&tls13Cipher(cipher){"cipher-version-mismatch"}else{""},
+  if modern&&(s.sniAcknowledged||isSome(chosenALPN)){"tls13-hello-extension-placement"}else{""},
+  if s.helloRetry&&!modern{"retry-version-mismatch"}else{""}
+ ],fn(x){x!=""})
+ let unsolicited=diffList(ids,for e in c.extensions{e.id})
+ let review=filter([
+  if selected<771{"legacy-version"}else{""},
+  if selected>772{"unknown-version"}else{""},
+  if s.compression!=[0]{"non-null-compression"}else{""},
+  if len(unsolicited)>0{"server-extension-not-in-client-offer"}else{""},
+  if modern&&any(ids,fn(id){len(intersectList([id],if s.helloRetry{[43,44,51]}else{[41,43,51]}))==0}){"unrecognized-tls13-serverhello-extension"}else{""},
+  if modern&&!s.helloRetry&&len(intersectList(ids,[41,51]))==0{"tls13-key-exchange-metadata-missing"}else{""},
+  if selected<=771&&len(s.supportedVersions)>0{"legacy-server-supported-versions"}else{""},
+  if s.helloRetry{"hello-retry-not-final"}else{""}
+ ],fn(x){x!=""})
+ let status=if len(issues)>0{"inconsistent"}else{if len(review)>0{"review"}else{"consistent"}
+ }
+ record{status:status,version:selected,versionLabel:tlsVersionLabel(selected),cipher:cipher,selectedALPN:chosenALPN,helloRetry:s.helloRetry,issues:issues,review:review}
+}

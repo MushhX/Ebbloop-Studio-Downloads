@@ -1,0 +1,163 @@
+# Bounded offline executable header and section metadata only.
+# No execution, disassembly, traversal, relocation, import parsing or trust.
+type BinaryRawRange=Record{index:Int,offset:Int,size:Int}
+type BinaryRangeOverlap=Record{first:Int,second:Int}
+type BinaryLayout=Record{valid:Bool,fileBacked:Int,overlaps:List[BinaryRangeOverlap]}
+type PEHeader=Record{bits:Int,machine:Int,architecture:String,timestamp:Int,characteristics:Int,entryRVA:Int,imageBaseHex:String,sectionAlignment:Int,fileAlignment:Int,imageSize:Int,headersSize:Int,subsystem:Int,dllCharacteristics:Int,directoryCount:Int,sectionCount:Int,sectionTableOffset:Int,fileBytes:Int}
+type PESection=Record{index:Int,name:String,virtualSize:Int,virtualAddress:Int,rawSize:Int,rawOffset:Int,characteristics:Int,rawDigest:Option[String]}
+type ELFHeader=Record{bits:Int,endian:String,osABI:Int,abiVersion:Int,fileType:Int,machine:Int,architecture:String,entryHex:String,flags:Int,headerBytes:Int,programOffset:Int,programEntrySize:Int,programCount:Int,sectionOffset:Int,sectionEntrySize:Int,sectionCount:Int,stringSection:Int,fileBytes:Int}
+type ELFSection=Record{index:Int,name:String,typeCode:Int,flagsHex:String,addressHex:String,fileOffset:Int,size:Int,link:Int,info:Int,alignment:Int,entrySize:Int,fileBacked:Bool,rawDigest:Option[String]}
+fn bmU16(raw:Bytes,i:Int,little:Bool)->Int{
+ require(0<=i&&i+2<=bytesLength(raw),"truncated executable uint16")
+ let a=byteAt(raw,i);let b=byteAt(raw,i+1)
+ if little{a+b*256}else{a*256+b}
+}
+fn bmU32(raw:Bytes,i:Int,little:Bool)->Int{
+ require(0<=i&&i+4<=bytesLength(raw),"truncated executable uint32")
+ let a=byteAt(raw,i);let b=byteAt(raw,i+1);let c=byteAt(raw,i+2);let d=byteAt(raw,i+3)
+ if little{a+b*256+c*65536+d*16777216}else{a*16777216+b*65536+c*256+d}
+}
+fn bmBoundedWord(raw:Bytes,i:Int,bits:Int,little:Bool)->Int{
+ if bits==32{bmU32(raw,i,little)}else{
+  let high=if little{i+4}else{i}
+  require(0<=high&&high+4<=bytesLength(raw)&&bytesToHex(bytesSlice(raw,high,high+4))=="00000000","executable file offset or extent exceeds uint32 profile")
+  bmU32(raw,if little{i}else{i+4},little)
+ }
+}
+fn bmWordHex(raw:Bytes,i:Int,width:Int,little:Bool)->String{
+ require(0<=i&&i+width<=bytesLength(raw),"truncated executable word")
+ let part=bytesSlice(raw,i,i+width)
+ bytesToHex(if little{bytesFromList(reverseList(bytesToList(part)))}else{part})
+}
+fn bmOverlap(a:Int,an:Int,b:Int,bn:Int)->Bool{0<an&&0<bn&&a<b+bn&&b<a+an}
+# Sweep sorted extents, recording one exact earlier witness per overlapping
+# range (not a quadratic list of every overlapping pair).
+fn bmLayout(rows:List[BinaryRawRange])->BinaryLayout{
+ let active=filter(rows,fn(x){0<x.size})
+ let sorted=sortBy(active,fn(x){x.offset})
+ let result=fold(sorted,record{end:0,owner:0,overlaps:empty(BinaryRangeOverlap)},fn(s,x){
+  let hits=if x.offset<s.end{
+   for i in range(0,len(s.overlaps)+1){if i==len(s.overlaps){record{first:s.owner,second:x.index}}else{s.overlaps[i]}}
+  }else{s.overlaps}
+  let extends=s.end<x.offset+x.size
+  record{end:if extends{x.offset+x.size}else{s.end},owner:if extends{x.index}else{s.owner},overlaps:hits}
+ })
+ record{valid:len(result.overlaps)==0,fileBacked:len(active),overlaps:result.overlaps}
+}
+fn bmPEArchitecture(n:Int)->String{
+ if n==332{"x86"}else{if n==34404{"x86_64"}else{if n==43620{"aarch64"}else{if n==452{"arm"}else{if n==20530{"riscv32"}else{if n==20580{"riscv64"}else{"unknown"}}}}}}
+}
+fn bmPEHeader(raw:Bytes)->PEHeader{
+ let n=bytesLength(raw)
+ require(64<=n&&n<=16384&&bytesToHex(bytesSlice(raw,0,2))=="4d5a","missing or oversized PE DOS header")
+ let pe=bmU32(raw,60,true)
+ require(64<=pe&&pe+24<=n&&bytesToHex(bytesSlice(raw,pe,pe+4))=="50450000","invalid PE signature or offset")
+ let machine=bmU16(raw,pe+4,true);let sections=bmU16(raw,pe+6,true);let timestamp=bmU32(raw,pe+8,true)
+ let optionalSize=bmU16(raw,pe+20,true);let flags=bmU16(raw,pe+22,true);let at=pe+24
+ require(1<=sections&&sections<=16&&optionalSize>=96&&at+optionalSize<=n,"invalid PE section count or optional header size")
+ let magic=bmU16(raw,at,true);require(magic==267||magic==523,"unsupported PE optional header magic")
+ let bits=if magic==267{32}else{64};let base=if bits==32{96}else{112}
+ require(optionalSize>=base,"truncated PE optional header")
+ require(!(machine==332||machine==452||machine==20530)||bits==32,"PE machine/class mismatch")
+ require(!(machine==34404||machine==43620||machine==20580)||bits==64,"PE machine/class mismatch")
+ let directories=bmU32(raw,at+base-4,true)
+ require(directories<=16&&base+directories*8<=optionalSize,"PE data directories exceed optional header")
+ let table=at+optionalSize;let tableEnd=table+sections*40
+ let imageSize=bmU32(raw,at+56,true);let headerSize=bmU32(raw,at+60,true);let entry=bmU32(raw,at+16,true)
+ let sectionAlign=bmU32(raw,at+32,true);let fileAlign=bmU32(raw,at+36,true)
+ require(tableEnd<=headerSize&&headerSize<=n&&0<imageSize&&headerSize<=imageSize&&entry<imageSize&&0<fileAlign&&fileAlign<=sectionAlign,"invalid PE table/header/image extents")
+ record{bits:bits,machine:machine,architecture:bmPEArchitecture(machine),timestamp:timestamp,characteristics:flags,entryRVA:entry,imageBaseHex:bmWordHex(raw,at+(if bits==32{28}else{24}),bits/8,true),sectionAlignment:sectionAlign,fileAlignment:fileAlign,imageSize:imageSize,headersSize:headerSize,subsystem:bmU16(raw,at+68,true),dllCharacteristics:bmU16(raw,at+70,true),directoryCount:directories,sectionCount:sections,sectionTableOffset:table,fileBytes:n}
+}
+export fn binaryPEHeader(raw:Bytes)->Record{header:PEHeader,digest:String}{let h=bmPEHeader(raw);record{header:h,digest:sha256Bytes(raw)}}
+fn bmPESectionRange(raw:Bytes,h:PEHeader,i:Int)->BinaryRawRange{
+ let at=h.sectionTableOffset+i*40;let size=bmU32(raw,at+16,true);let offset=bmU32(raw,at+20,true)
+ require(size==0||(h.headersSize<=offset&&offset+size<=h.fileBytes),"PE section raw extent outside file")
+ record{index:i,offset:offset,size:size}
+}
+fn bmPEName(raw:Bytes,at:Int)->String{
+ let zero=unwrapOr(find(range(at,at+8),fn(i){byteAt(raw,i)==0}),at+8)
+ require(all(range(zero,at+8),fn(i){byteAt(raw,i)==0}),"nonzero PE section name padding")
+ let s=unwrapOr(bytesToText(bytesSlice(raw,at,zero)),"")
+ require(s!=""&&isPrintable(s),"invalid PE section name text");s
+}
+export fn binaryPELayout(raw:Bytes)->BinaryLayout{
+ let h=bmPEHeader(raw);bmLayout(for i in range(0,h.sectionCount){bmPESectionRange(raw,h,i)})
+}
+export fn binaryPESectionPage(raw:Bytes,start:Int,pageSize:Int)->Record{total:Int,next:Option[Int],sections:List[PESection]}{
+ let h=bmPEHeader(raw)
+ require(0<=start&&start<=h.sectionCount&&1<=pageSize&&pageSize<=4,"invalid PE section page")
+ let stop=if start+pageSize<h.sectionCount{start+pageSize}else{h.sectionCount}
+ let rows=for i in range(start,stop){
+  let at=h.sectionTableOffset+i*40;let extentRange=bmPESectionRange(raw,h,i)
+  let virtualSize=bmU32(raw,at+8,true);let address=bmU32(raw,at+12,true)
+  let extent=if virtualSize>extentRange.size{virtualSize}else{extentRange.size}
+  require(address<=h.imageSize&&address+extent<=h.imageSize,"PE section virtual extent outside image")
+  record{index:i,name:bmPEName(raw,at),virtualSize:virtualSize,virtualAddress:address,rawSize:extentRange.size,rawOffset:extentRange.offset,characteristics:bmU32(raw,at+36,true),rawDigest:if extentRange.size>0{some(sha256Bytes(bytesSlice(raw,extentRange.offset,extentRange.offset+extentRange.size)))}else{none(String)}}
+ }
+ record{total:h.sectionCount,next:if stop<h.sectionCount{some(stop)}else{none(Int)},sections:rows}
+}
+fn bmELFArchitecture(machine:Int,bits:Int)->String{
+ if machine==3{"x86"}else{if machine==62{"x86_64"}else{if machine==40{"arm"}else{if machine==183{"aarch64"}else{if machine==243{if bits==32{"riscv32"}else{"riscv64"}}else{if machine==8{"mips"}else{if machine==20{"ppc"}else{if machine==21{"ppc64"}else{"unknown"}}}}}}}}
+}
+fn bmELFHeader(raw:Bytes)->ELFHeader{
+ let n=bytesLength(raw)
+ require(52<=n&&n<=16384&&bytesToHex(bytesSlice(raw,0,4))=="7f454c46","missing or oversized ELF header")
+ let cls=byteAt(raw,4);let data=byteAt(raw,5)
+ require((cls==1||cls==2)&&(data==1||data==2)&&byteAt(raw,6)==1,"invalid ELF class, endianness or identifier version")
+ let bits=if cls==1{32}else{64};let little=data==1
+ let hdr=if bits==32{52}else{64};require(hdr<=n,"truncated ELF header")
+ let machine=bmU16(raw,18,little);require(bmU32(raw,20,little)==1,"invalid ELF header version")
+ require(!(machine==3||machine==40)||bits==32,"ELF machine/class mismatch")
+ require(!(machine==62||machine==183)||bits==64,"ELF machine/class mismatch")
+ let po=bmBoundedWord(raw,if bits==32{28}else{32},bits,little)
+ let so=bmBoundedWord(raw,if bits==32{32}else{40},bits,little)
+ let fields=if bits==32{40}else{52}
+ require(bmU16(raw,fields,little)==hdr,"invalid ELF header byte size")
+ let pe=bmU16(raw,fields+2,little);let pc=bmU16(raw,fields+4,little)
+ let se=bmU16(raw,fields+6,little);let sc=bmU16(raw,fields+8,little);let si=bmU16(raw,fields+10,little)
+ require(pc<=16&&sc<=18&&((pc==0&&po==0)||(0<pc&&pe==(if bits==32{32}else{56})&&hdr<=po&&po+pe*pc<=n)),"invalid or extended ELF program table")
+ require(((sc==0&&so==0&&si==0)||(0<sc&&se==(if bits==32{40}else{64})&&hdr<=so&&so+se*sc<=n&&si<sc))&&!bmOverlap(po,pe*pc,so,se*sc),"invalid, extended or overlapping ELF section table")
+ if sc>0{require(bmU32(raw,so+4,little)==0,"ELF section zero must be NULL")}else{require(true,"ELF no section table")}
+ record{bits:bits,endian:if little{"little"}else{"big"},osABI:byteAt(raw,7),abiVersion:byteAt(raw,8),fileType:bmU16(raw,16,little),machine:machine,architecture:bmELFArchitecture(machine,bits),entryHex:bmWordHex(raw,24,bits/8,little),flags:bmU32(raw,if bits==32{36}else{48},little),headerBytes:hdr,programOffset:po,programEntrySize:pe,programCount:pc,sectionOffset:so,sectionEntrySize:se,sectionCount:sc,stringSection:si,fileBytes:n}
+}
+export fn binaryELFHeader(raw:Bytes)->Record{header:ELFHeader,digest:String}{let h=bmELFHeader(raw);record{header:h,digest:sha256Bytes(raw)}}
+fn bmELFRange(raw:Bytes,h:ELFHeader,i:Int,layoutOnly:Bool)->BinaryRawRange{
+ let at=h.sectionOffset+i*h.sectionEntrySize;let little=h.endian=="little";let typ=bmU32(raw,at+4,little)
+ if layoutOnly&&(typ==0||typ==8){record{index:i,offset:0,size:0}}else{
+  let fileOffset=bmBoundedWord(raw,at+(if h.bits==32{16}else{24}),h.bits,little)
+  let size=bmBoundedWord(raw,at+(if h.bits==32{20}else{32}),h.bits,little)
+  let backed=typ!=0&&typ!=8&&size>0
+  require(!backed||(h.headerBytes<=fileOffset&&fileOffset+size<=h.fileBytes&&(h.programCount==0||!bmOverlap(fileOffset,size,h.programOffset,h.programEntrySize*h.programCount))&&!bmOverlap(fileOffset,size,h.sectionOffset,h.sectionEntrySize*h.sectionCount)),"ELF section raw extent outside file or overlaps tables")
+  record{index:i,offset:fileOffset,size:if backed{size}else{0}}
+ }
+}
+export fn binaryELFLayout(raw:Bytes)->BinaryLayout{
+ let h=bmELFHeader(raw);bmLayout(for i in range(0,h.sectionCount){bmELFRange(raw,h,i,true)})
+}
+fn bmELFName(raw:Bytes,table:BinaryRawRange,offset:Int)->String{
+ require(0<=offset&&offset<table.size,"ELF section name offset outside string table")
+ let start=table.offset+offset;let max=table.offset+table.size
+ let limit=if start+129<max{start+129}else{max}
+ let end=unwrapOr(find(range(start,limit),fn(i){byteAt(raw,i)==0}),-1)
+ require(start<=end,"unterminated or oversized ELF section name")
+ let text=bytesToText(bytesSlice(raw,start,end));require(isSome(text)&&isPrintable(unwrapOr(text,"")),"invalid ELF section name text")
+ unwrapOr(text,"")
+}
+export fn binaryELFSectionPage(raw:Bytes,start:Int,pageSize:Int)->Record{total:Int,next:Option[Int],sections:List[ELFSection]}{
+ let h=bmELFHeader(raw);require(0<=start&&start<=h.sectionCount&&1<=pageSize&&pageSize<=4,"invalid ELF section page")
+ let little=h.endian=="little";let width=h.bits/8
+ let names=if h.stringSection==0{none(BinaryRawRange)}else{
+  require(bmU32(raw,h.sectionOffset+h.stringSection*h.sectionEntrySize+4,little)==3,"ELF section name table must be STRTAB")
+  let r=bmELFRange(raw,h,h.stringSection,false);require(0<r.size&&byteAt(raw,r.offset)==0,"invalid ELF section name string table");some(r)
+ }
+ let stop=if start+pageSize<h.sectionCount{start+pageSize}else{h.sectionCount}
+ let rows=for i in range(start,stop){
+  let at=h.sectionOffset+i*h.sectionEntrySize;let typ=bmU32(raw,at+4,little);let nameOffset=bmU32(raw,at,little)
+  let file=at+(if h.bits==32{16}else{24});let size=bmBoundedWord(raw,file+width,h.bits,little)
+  let extentRange=bmELFRange(raw,h,i,false)
+  let linkAt=at+(if h.bits==32{24}else{40})
+  let name=match names{some(t){bmELFName(raw,t,nameOffset)}none{require(nameOffset==0,"ELF section name without string table");""}}
+  record{index:i,name:name,typeCode:typ,flagsHex:bmWordHex(raw,at+8,width,little),addressHex:bmWordHex(raw,at+8+width,width,little),fileOffset:extentRange.offset,size:size,link:bmU32(raw,linkAt,little),info:bmU32(raw,linkAt+4,little),alignment:bmBoundedWord(raw,linkAt+8,h.bits,little),entrySize:bmBoundedWord(raw,linkAt+8+width,h.bits,little),fileBacked:typ!=0&&typ!=8,rawDigest:if extentRange.size>0{some(sha256Bytes(bytesSlice(raw,extentRange.offset,extentRange.offset+extentRange.size)))}else{none(String)}}
+ }
+ record{total:h.sectionCount,next:if stop<h.sectionCount{some(stop)}else{none(Int)},sections:rows}
+}

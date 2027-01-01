@@ -1,0 +1,170 @@
+# IoTKit 1.1.0: offline protocol parsing, sensor math and freshness.
+# No connection, device write, serial port, MQTT broker or Internet access.
+type ModbusRead=Record{unit:Int,function:Int,exception:Int,registers:List[Int]}
+type SensorStatus=Record{state:String,ageMs:Int,inRange:Bool}
+
+export fn mqttTopicMatches(topicFilter:String,topic:String)->Result[Bool,String]{String::mqttTopicMatch(topicFilter,topic)}
+export fn modbusCRC16(data:Bytes)->Result[Int,String]{Bytes::modbusCRC16(data)}
+export fn decodeModbusReadResponse(frame:Bytes)->Result[ModbusRead,String]{Bytes::modbusReadResponse(frame)}
+
+export fn registerSigned16(raw:Int)->Int{
+ require(0<=raw&&raw<=65535,"invalid unsigned register")
+ if raw>=32768{raw-65536}else{raw}
+}
+
+export fn registerPairUInt32(first:Int,second:Int,highFirst:Bool)->Int{
+ require(0<=first&&first<=65535&&0<=second&&second<=65535,"invalid register pair")
+ if highFirst{first*65536+second}else{second*65536+first}
+}
+
+export fn scaleRegister(raw:Int,rawMin:Int,rawMax:Int,outputMin:Float64,outputMax:Float64)->Float64{
+ require(-32768<=rawMin&&rawMin<rawMax&&rawMax<=65535&&rawMin<=raw&&raw<=rawMax&&Float64::abs(outputMin)<=float64("1e100")&&Float64::abs(outputMax)<=float64("1e100"),"invalid calibration limits")
+ let ratio=float64FromInt(raw-rawMin)/float64FromInt(rawMax-rawMin)
+ outputMin+ratio*(outputMax-outputMin)
+}
+
+export fn sensorStatus(value:Float64,sampledAtMs:Int,nowMs:Int,maxAgeMs:Int,low:Float64,high:Float64)->SensorStatus{
+ require(0<=sampledAtMs&&sampledAtMs<=253402300799999&&0<=nowMs&&nowMs<=253402300799999&&0<=maxAgeMs&&maxAgeMs<=86400000&&low<=high,"invalid sensor status input")
+ let age=nowMs-sampledAtMs
+ let rangeOk=low<=value&&value<=high
+ let state=if age<0{"future"}else{if age>maxAgeMs{"stale"}else{if rangeOk{"ok"}else{"outside-range"}}}
+ record{state:state,ageMs:age,inRange:rangeOk}
+}
+
+# RTU request generation is offline. Only holding/input register reads.
+# MQTT decodes one complete bounded MQTT 3.1.1 PUBLISH packet.
+type PublishPacket=Record{topic:String,payload:Bytes,qos:Int,retain:Bool,dup:Bool,packetID:Int}
+export fn encodeModbusReadRequest(unit:Int,function:Int,address:Int,count:Int)->Result[Bytes,String]{Bytes::modbusReadRequest(unit,function,address,count)}
+export fn decodeMQTTPublish(frame:Bytes)->Result[PublishPacket,String]{Bytes::mqttPublishDecode(frame)}
+export fn registerPairInt32(first:Int,second:Int,highFirst:Bool)->Int{
+ let raw=registerPairUInt32(first,second,highFirst)
+ if raw>=2147483648{raw-4294967296}else{raw}
+}
+type SensorReading=Record{value:Float64,sampledAtMs:Int}
+type SensorBatch=Record{total:Int,okay:Int,stale:Int,future:Int,outside:Int,statuses:List[SensorStatus]}
+export fn sensorBatch(readings:List[SensorReading],nowMs:Int,maxAgeMs:Int,low:Float64,high:Float64)->SensorBatch{
+ require(0<len(readings)&&len(readings)<=64,"sensor batch must contain 1..64 readings")
+ let statuses=for reading in readings{sensorStatus(reading.value,reading.sampledAtMs,nowMs,maxAgeMs,low,high)}
+ record{total:len(statuses),okay:len(filter(statuses,fn(s:SensorStatus)->Bool{s.state=="ok"})),stale:len(filter(statuses,fn(s:SensorStatus)->Bool{s.state=="stale"})),future:len(filter(statuses,fn(s:SensorStatus)->Bool{s.state=="future"})),outside:len(filter(statuses,fn(s:SensorStatus)->Bool{s.state=="outside-range"})),statuses:statuses}
+}
+
+# Offline exact Modbus RTU request/response correlation. A response does not
+# echo the read address, so it cannot prove the address or source authenticity.
+type ModbusExchangeReview=Record{status:String,correlated:Bool,usable:Bool,unit:Int,function:Int,address:Int,count:Int,exception:Int,registers:List[Int],authenticated:Bool}
+fn exchangeResult(status:String,unit:Int,function:Int,address:Int,count:Int,exception:Int,registers:List[Int])->ModbusExchangeReview{
+ record{status:status,correlated:status=="correlated-read"||status=="device-exception",usable:status=="correlated-read",unit:unit,function:function,address:address,count:count,exception:exception,registers:registers,authenticated:false}
+}
+export fn reviewModbusReadExchange(request:Bytes,response:Bytes)->ModbusExchangeReview{
+ if bytesLength(request)!=8{exchangeResult("invalid-request",0,0,0,0,0,empty(Int))}else{
+  let unit=byteAt(request,0);let function=byteAt(request,1)
+  let address=byteAt(request,2)*256+byteAt(request,3);let count=byteAt(request,4)*256+byteAt(request,5)
+  match encodeModbusReadRequest(unit,function,address,count){
+   err(message){exchangeResult("invalid-request",0,0,0,0,0,empty(Int))}
+   ok(canonical){
+    if bytesToHex(canonical)!=bytesToHex(request){exchangeResult("invalid-request",0,0,0,0,0,empty(Int))}else{
+     match decodeModbusReadResponse(response){
+      err(message){exchangeResult("invalid-response",unit,function,address,count,0,empty(Int))}
+      ok(decoded){
+       if decoded.unit!=unit{exchangeResult("unit-mismatch",unit,function,address,count,0,empty(Int))}
+       else{if decoded.function!=function{exchangeResult("function-mismatch",unit,function,address,count,0,empty(Int))}
+       else{if decoded.exception!=0{exchangeResult("device-exception",unit,function,address,count,decoded.exception,empty(Int))}
+       else{if len(decoded.registers)!=count{exchangeResult("count-mismatch",unit,function,address,count,0,empty(Int))}
+       else{exchangeResult("correlated-read",unit,function,address,count,0,decoded.registers)}}}}
+      }
+     }
+    }
+   }
+  }
+ }
+}
+# MQTT policy evaluates an already-captured complete PUBLISH frame.
+# DUP is only a bit, not evidence that an event has been delivered before.
+type MQTTPublishReview=Record{status:String,accepted:Bool,topicMatches:Bool,payloadBytes:Int,qos:Int,retain:Bool,dup:Bool,packetID:Int,authenticated:Bool}
+fn publishReport(status:String,topicMatches:Bool,payloadBytes:Int,qos:Int,retain:Bool,dup:Bool,packetID:Int)->MQTTPublishReview{
+ record{status:status,accepted:status=="accepted",topicMatches:topicMatches,payloadBytes:payloadBytes,qos:qos,retain:retain,dup:dup,packetID:packetID,authenticated:false}
+}
+export fn reviewMQTTPublish(frame:Bytes,topicFilter:String,maxPayloadBytes:Int,maxQoS:Int,allowRetained:Bool)->MQTTPublishReview{
+ require(0<=maxPayloadBytes&&maxPayloadBytes<=65536&&0<=maxQoS&&maxQoS<=2,"invalid MQTT policy")
+ match decodeMQTTPublish(frame){
+  err(message){publishReport("invalid-publish",false,0,0,false,false,0)}
+  ok(packet){
+   let size=bytesLength(packet.payload)
+   match mqttTopicMatches(topicFilter,packet.topic){
+    err(message){publishReport("invalid-filter",false,size,packet.qos,packet.retain,packet.dup,packet.packetID)}
+    ok(matched){
+     let status=if !matched{"topic-mismatch"}else{if maxPayloadBytes<size{"payload-too-large"}else{if maxQoS<packet.qos{"qos-policy"}else{if packet.retain&&!allowRetained{"retained-not-allowed"}else{"accepted"}}}}
+     publishReport(status,matched,size,packet.qos,packet.retain,packet.dup,packet.packetID)
+    }
+   }
+  }
+ }
+}
+# Window review preserves observed chronological order; fresh readings outside
+# range are still counted in numerical summaries so anomalies are not hidden.
+type SensorWindowPolicy=Record{nowMs:Int,maxAgeMs:Int,expectedIntervalMs:Int,toleranceMs:Int,low:Float64,high:Float64,maxJump:Float64}
+type SensorPairReview=Record{elapsedMs:Int,status:String,missingSamples:Option[Int],jump:Bool}
+fn iotClock(x:Int)->Bool{0<=x&&x<=253402300799999}
+fn iotFinite(x:Float64)->Bool{Float64::abs(x)<=float64("1e100")}
+fn sensorFresh(x:SensorStatus)->Bool{x.state=="ok"||x.state=="outside-range"}
+export fn sensorWindowReview(readings:List[SensorReading],policy:SensorWindowPolicy)->Record{coverage:String,samples:Int,fresh:Int,stale:Int,future:Int,outside:Int,gaps:Int,knownMissingSamples:Int,unknownGapIntervals:Int,duplicateTimestamps:Int,clockRegressions:Int,earlyIntervals:Int,abruptChanges:Int,minimum:Option[Float64],maximum:Option[Float64],mean:Option[Float64]}{
+ require(len(readings)<=24&&iotClock(policy.nowMs)&&0<=policy.maxAgeMs&&policy.maxAgeMs<=86400000&&0<policy.expectedIntervalMs&&policy.expectedIntervalMs<=86400000&&0<=policy.toleranceMs&&policy.toleranceMs<policy.expectedIntervalMs&&iotFinite(policy.low)&&iotFinite(policy.high)&&policy.low<=policy.high&&iotFinite(policy.maxJump)&&float64("0")<=policy.maxJump&&all(readings,fn(x){iotClock(x.sampledAtMs)&&iotFinite(x.value)}),"invalid sensor window policy or data")
+ let states=for x in readings{sensorStatus(x.value,x.sampledAtMs,policy.nowMs,policy.maxAgeMs,policy.low,policy.high)}
+ let fresh=for i in filter(range(0,len(readings)),fn(i){sensorFresh(states[i])}){readings[i].value}
+ let pairs=if len(readings)<2{empty(SensorPairReview)}else{
+  for i in range(1,len(readings)){
+   let elapsed=readings[i].sampledAtMs-readings[i-1].sampledAtMs
+   let status=if elapsed<0{"clock-regressed"}else{if elapsed==0{"duplicate-time"}else{if policy.expectedIntervalMs+policy.toleranceMs<elapsed{"gap"}else{if elapsed<policy.expectedIntervalMs-policy.toleranceMs{"early"}else{"cadence"}}}}
+   let missing=if status=="gap"&&floorMod(elapsed,policy.expectedIntervalMs)==0{some(elapsed/policy.expectedIntervalMs-1)}else{none(Int)}
+   let jump=status=="cadence"&&sensorFresh(states[i])&&sensorFresh(states[i-1])&&policy.maxJump<Float64::abs(readings[i].value-readings[i-1].value)
+   record{elapsedMs:elapsed,status:status,missingSamples:missing,jump:jump}
+  }
+ }
+ let gaps=filter(pairs,fn(x){x.status=="gap"})
+ let minValue=if len(fresh)==0{none(Float64)}else{some(fold(fresh,fresh[0],fn(a:Float64,b:Float64){if a<b{a}else{b}}))}
+ let maxValue=if len(fresh)==0{none(Float64)}else{some(fold(fresh,fresh[0],fn(a:Float64,b:Float64){if a<b{b}else{a}}))}
+ let meanValue=if len(fresh)==0{none(Float64)}else{some(fold(fresh,float64("0"),fn(a:Float64,b:Float64){a+b})/float64FromInt(len(fresh)))}
+ let duplicate=countWhere(pairs,fn(x){x.status=="duplicate-time"})
+ let regress=countWhere(pairs,fn(x){x.status=="clock-regressed"})
+ let early=countWhere(pairs,fn(x){x.status=="early"})
+ let coverage=if len(readings)==0{"unavailable"}else{if len(fresh)<len(readings)||0<len(gaps)+duplicate+regress+early{"partial"}else{"observed-window"}}
+ record{coverage:coverage,samples:len(readings),fresh:len(fresh),stale:countWhere(states,fn(x){x.state=="stale"}),future:countWhere(states,fn(x){x.state=="future"}),outside:countWhere(states,fn(x){x.state=="outside-range"}),gaps:len(gaps),knownMissingSamples:fold(for x in gaps{unwrapOr(x.missingSamples,0)},0,fn(a:Int,b:Int){a+b}),unknownGapIntervals:countWhere(gaps,fn(x){!isSome(x.missingSamples)}),duplicateTimestamps:duplicate,clockRegressions:regress,earlyIntervals:early,abruptChanges:countWhere(pairs,fn(x){x.jump}),minimum:minValue,maximum:maxValue,mean:meanValue}
+}
+# Unsigned device counter deltas. Only infer one wrap inside an explicitly
+# supplied edge window and max-delta/gap policy; other decreases are unknown.
+type SensorCounterReading=Record{raw:Int,sampledAtMs:Int}
+type SensorCounterPolicy=Record{bits:Int,wrapWindow:Int,maxDelta:Int,maxGapMs:Int}
+type SensorCounterDelta=Record{before:Int,after:Int,elapsedMs:Int,status:String,delta:Option[Int]}
+export fn sensorCounterDeltas(readings:List[SensorCounterReading],policy:SensorCounterPolicy)->Record{samples:Int,intervals:Int,accepted:Int,wrapped:Int,unknown:Int,totalDelta:Int,complete:Bool,rows:List[SensorCounterDelta]}{
+ require(policy.bits==16||policy.bits==32,"counter requires 16 or 32 unsigned bits")
+ let modulus=if policy.bits==16{65536}else{4294967296}
+ require(len(readings)<=32&&0<policy.wrapWindow&&policy.wrapWindow<=modulus/4&&0<=policy.maxDelta&&policy.maxDelta<modulus&&0<policy.maxGapMs&&policy.maxGapMs<=86400000&&all(readings,fn(x){iotClock(x.sampledAtMs)&&0<=x.raw&&x.raw<modulus}),"invalid counter observations or policy")
+ let rows=if len(readings)<2{empty(SensorCounterDelta)}else{
+  for i in range(1,len(readings)){
+   let a=readings[i-1];let b=readings[i];let elapsed=b.sampledAtMs-a.sampledAtMs
+   let decreases=b.raw<a.raw;let candidate=decreases&&modulus-policy.wrapWindow<=a.raw&&b.raw<policy.wrapWindow
+   let value=if decreases{modulus-a.raw+b.raw}else{b.raw-a.raw}
+   let status=if elapsed<0{"clock-regressed"}else{if elapsed==0{"duplicate-time"}else{if policy.maxGapMs<elapsed{"gap"}else{if decreases&&!candidate{"reset-or-wrap-unknown"}else{if policy.maxDelta<value{"excessive-delta"}else{if decreases{"wrapped"}else{"normal"}}}}}}
+   record{before:i-1,after:i,elapsedMs:elapsed,status:status,delta:if status=="normal"||status=="wrapped"{some(value)}else{none(Int)}}
+  }
+ }
+ let accepted=countWhere(rows,fn(x){isSome(x.delta)})
+ record{samples:len(readings),intervals:len(rows),accepted:accepted,wrapped:countWhere(rows,fn(x){x.status=="wrapped"}),unknown:len(rows)-accepted,totalDelta:fold(for x in rows{unwrapOr(x.delta,0)},0,fn(a:Int,b:Int){a+b}),complete:0<len(rows)&&accepted==len(rows),rows:rows}
+}
+# Deterministic read-only retry plan, not a scheduler or automatic device action.
+type ReadRetryStep=Record{attempt:Int,delayMs:Int,dueAfterMs:Int}
+type ReadRetryState=Record{base:Int,elapsed:Int,steps:List[ReadRetryStep],stopped:Bool}
+export fn iotReadRetryPlan(baseMs:Int,capMs:Int,maxAttempts:Int,budgetMs:Int,staggerMs:Int)->Record{planned:Int,deferred:Int,elapsedMs:Int,steps:List[ReadRetryStep]}{
+ require(100<=baseMs&&baseMs<=600000&&baseMs<=capMs&&capMs<=3600000&&0<maxAttempts&&maxAttempts<=16&&0<=budgetMs&&budgetMs<=86400000&&0<=staggerMs&&staggerMs<=baseMs/2,"invalid read retry policy")
+ fn advance(s:ReadRetryState,index:Int)->ReadRetryState{
+  if s.stopped{s}else{
+   let delay=if capMs<s.base+staggerMs{capMs}else{s.base+staggerMs}
+   let due=s.elapsed+delay
+   if budgetMs<due{record{base:s.base,elapsed:s.elapsed,steps:s.steps,stopped:true}}
+   else{let nextBase=if capMs<s.base*2{capMs}else{s.base*2}
+    record{base:nextBase,elapsed:due,steps:for i in range(0,len(s.steps)+1){if i==len(s.steps){record{attempt:index+1,delayMs:delay,dueAfterMs:due}}else{s.steps[i]}},stopped:false}
+   }
+  }
+ }
+ let state=fold(range(0,maxAttempts),record{base:baseMs,elapsed:0,steps:empty(ReadRetryStep),stopped:false},advance)
+ record{planned:len(state.steps),deferred:maxAttempts-len(state.steps),elapsedMs:state.elapsed,steps:state.steps}
+}

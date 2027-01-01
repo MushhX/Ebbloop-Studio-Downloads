@@ -1,0 +1,4 @@
+# XMLTreeKit: bounded explicit XML data documents, no external resources.
+export fn parseXMLTree(document:String)->Result[String,String]{String::xmlTree(document)}
+export fn selectXMLTree(document:String,path:String)->Result[String,String]{String::xmlSelect(document,path)}
+export fn normalizeXMLDocument(document:String)->Result[String,String]{String::xmlNormalize(document)}

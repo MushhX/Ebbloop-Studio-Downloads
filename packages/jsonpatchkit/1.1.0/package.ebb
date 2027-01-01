@@ -1,0 +1,21 @@
+# Atomic local JSON Patch facade over the Ebbloop native bounded parser.
+# No filesystem, network, persistent CAS or host capabilities are granted.
+type JSONPatchPreview=Record{document:String,beforeDigest:String,afterDigest:String}
+export fn applyJSONPatch(document:String,patch:String)->Result[String,String]{String::jsonPatch(document,patch)}
+# Independently expected SHA-256 binds exact source bytes. External adapters
+# must recheck the commitment atomically before persisting a proposed result.
+export fn applyPinnedJSONPatch(document:String,expectedDigest:String,patch:String)->Result[JSONPatchPreview,String]{
+ let valid=textLength(expectedDigest)==64&&matchResult(regexFindAll(expectedDigest,"^[0-9a-f]{64}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})
+ require(valid,"invalid trusted JSON source commitment")
+ let before=sha256Text(document)
+ if before!=expectedDigest{err(JSONPatchPreview,"source-drift")}else{
+  match String::jsonPatch(document,patch){
+   ok(value){ok(String,record{document:value,beforeDigest:before,afterDigest:sha256Text(value)})}
+   err(message){err(JSONPatchPreview,message)}
+  }
+ }
+}
+
+# RFC 7396 merge patches and deterministic RFC 6902 semantic change plans.
+export fn applyJSONMergePatch(document:String,patch:String)->Result[String,String]{String::jsonMergePatch(document,patch)}
+export fn planJSONDiff(before:String,after:String)->Result[String,String]{String::jsonDiff(before,after)}

@@ -1,0 +1,169 @@
+# WireKit 1.0.0: bounded offline interoperable binary data.
+export fn encodeCBOR(value:String)->Result[Bytes,String]{String::cborEncodeJSON(value)}
+export fn decodeCBOR(value:Bytes)->Result[String,String]{Bytes::cborToJSON(value)}
+export fn encodeMessagePack(value:String)->Result[Bytes,String]{String::messagePackEncodeJSON(value)}
+export fn decodeMessagePack(value:Bytes)->Result[String,String]{Bytes::messagePackToJSON(value)}
+export fn gzipCompress(value:Bytes,level:Int)->Result[Bytes,String]{Bytes::gzipCompress(value,level)}
+export fn gzipDecompress(value:Bytes,maximum:Int)->Result[Bytes,String]{Bytes::gzipDecompress(value,maximum)}
+export fn zlibCompress(value:Bytes,level:Int)->Result[Bytes,String]{Bytes::zlibCompress(value,level)}
+export fn zlibDecompress(value:Bytes,maximum:Int)->Result[Bytes,String]{Bytes::zlibDecompress(value,maximum)}
+export fn crc32(value:Bytes)->Result[Int,String]{Bytes::crc32(value)}
+export fn adler32(value:Bytes)->Result[Int,String]{Bytes::adler32(value)}
+
+# Explicit bounded binary envelope with metadata and payload identity committed
+# by SHA-256. A digest supplied by an untrusted sender is not authentication.
+type WireEnvelope=Record{format:String,compression:String,encodedBytes:Int,wireBytes:Int,encodedDigest:String,wireDigest:String,commitment:String,payload:Bytes}
+fn wireFormatValid(s:String)->Bool{s=="cbor"||s=="messagepack"}
+fn wireCompressionValid(s:String)->Bool{s=="none"||s=="gzip"||s=="zlib"}
+fn wireDigestValid(s:String)->Bool{textLength(s)==64&&matchResult(regexFindAll(s,"^[a-f0-9]{64}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn wireMetaCommitment(format:String,compression:String,encodedBytes:Int,wireBytes:Int,encodedDigest:String,wireDigest:String)->String{
+ sha256Text(jsonEncodeCanonical(record{domain:"ebb-wire-envelope-v1",format:format,compression:compression,encodedBytes:encodedBytes,wireBytes:wireBytes,encodedDigest:encodedDigest,wireDigest:wireDigest}))
+}
+fn wireCompressPayload(data:Bytes,compression:String,level:Int)->Result[Bytes,String]{
+ if compression=="gzip"{gzipCompress(data,level)}else{if compression=="zlib"{zlibCompress(data,level)}else{ok(String,data)}}
+}
+fn wireExpandPayload(data:Bytes,compression:String,maximum:Int)->Result[Bytes,String]{
+ if compression=="gzip"{gzipDecompress(data,maximum)}else{if compression=="zlib"{zlibDecompress(data,maximum)}else{ok(String,data)}}
+}
+export fn encodeWireEnvelope(value:String,format:String,compression:String,level:Int)->Result[WireEnvelope,String]{
+ require(wireFormatValid(format)&&wireCompressionValid(compression)&&0<=level&&level<=9&&(compression!="none"||level==0),"invalid wire envelope codec")
+ let encoded=if format=="cbor"{encodeCBOR(value)}else{encodeMessagePack(value)}
+ match encoded{
+  err(message){err(WireEnvelope,"wire encoding failed")}
+  ok(raw){
+   match wireCompressPayload(raw,compression,level){
+    err(message){err(WireEnvelope,"wire compression failed")}
+    ok(payload){
+     let encodedBytes=bytesLength(raw);let wireBytes=bytesLength(payload)
+     let encodedDigest=sha256Bytes(raw);let wireDigest=sha256Bytes(payload)
+     let commitment=wireMetaCommitment(format,compression,encodedBytes,wireBytes,encodedDigest,wireDigest)
+     ok(String,record{format:format,compression:compression,encodedBytes:encodedBytes,wireBytes:wireBytes,encodedDigest:encodedDigest,wireDigest:wireDigest,commitment:commitment,payload:payload})
+    }
+   }
+  }
+ }
+}
+# Verify wire bytes and entire codec metadata before any decompression.
+export fn verifyWireEnvelope(envelope:WireEnvelope,expectedCommitment:String,maxDecodedBytes:Int)->Bool{
+ require(wireDigestValid(expectedCommitment)&&0<maxDecodedBytes&&maxDecodedBytes<=65536,"invalid trusted wire envelope policy")
+ wireFormatValid(envelope.format)&&wireCompressionValid(envelope.compression)&&0<envelope.encodedBytes&&envelope.encodedBytes<=maxDecodedBytes&&0<envelope.wireBytes&&envelope.wireBytes<=262144&&envelope.wireBytes==bytesLength(envelope.payload)&&
+ wireDigestValid(envelope.encodedDigest)&&wireDigestValid(envelope.wireDigest)&&wireDigestValid(envelope.commitment)&&
+ envelope.commitment==expectedCommitment&&wireMetaCommitment(envelope.format,envelope.compression,envelope.encodedBytes,envelope.wireBytes,envelope.encodedDigest,envelope.wireDigest)==expectedCommitment&&sha256Bytes(envelope.payload)==envelope.wireDigest&&
+ (envelope.compression!="none"||(envelope.encodedBytes==envelope.wireBytes&&envelope.encodedDigest==envelope.wireDigest))
+}
+export fn decodeWireEnvelope(envelope:WireEnvelope,expectedCommitment:String,maxDecodedBytes:Int)->Result[String,String]{
+ if !verifyWireEnvelope(envelope,expectedCommitment,maxDecodedBytes){err(String,"wire envelope identity or budget mismatch")}else{
+  # Cap decompression at the exact declared size, itself bounded by caller policy.
+  match wireExpandPayload(envelope.payload,envelope.compression,envelope.encodedBytes){
+   err(message){err(String,"wire expansion failed")}
+   ok(raw){
+    if bytesLength(raw)!=envelope.encodedBytes||sha256Bytes(raw)!=envelope.encodedDigest{err(String,"decoded wire identity mismatch")}
+    else{if envelope.format=="cbor"{decodeCBOR(raw)}else{decodeMessagePack(raw)}}
+   }
+  }
+ }
+}
+
+# Strict unsigned Protocol Buffers wire profile; no descriptors, RPC,
+# schema interpretation, signed/zigzag or floating-point coercion.
+type ProtoUInt64=Record{hi:Int,lo:Int}
+type ProtoVarintRead=Record{value:ProtoUInt64,next:Int}
+type ProtoWireField=Record{number:Int,wire:Int,payload:Bytes}
+fn protoWord(n:Int)->Bool{0<=n&&n<=4294967295}
+fn protoUIntValid(v:ProtoUInt64)->Bool{protoWord(v.hi)&&protoWord(v.lo)}
+fn protoEmpty()->Bytes{bytesFromList(empty(Int))}
+export fn protobufEncodeVarint(v:ProtoUInt64)->Bytes{
+ require(protoUIntValid(v),"invalid unsigned protobuf word")
+ let lowPowers=[1,128,16384,2097152,268435456]
+ if v.hi==0{
+  bytesFromList(for p in filter(lowPowers,fn(p){p==1||p<=v.lo}){let q=v.lo/p;floorMod(q,128)+(if q>=128{128}else{0})})
+ }else{
+  let highPowers=[8,1024,131072,16777216,2147483648]
+  let digits=[floorMod(v.lo,128),floorMod(v.lo/128,128),floorMod(v.lo/16384,128),floorMod(v.lo/2097152,128),v.lo/268435456+floorMod(v.hi,8)*16,floorMod(v.hi/highPowers[0],128),floorMod(v.hi/highPowers[1],128),floorMod(v.hi/highPowers[2],128),floorMod(v.hi/highPowers[3],128),floorMod(v.hi/highPowers[4],128)]
+  let nonzero=filter(range(0,10),fn(i){digits[i]!=0})
+  let last=nonzero[len(nonzero)-1]
+  bytesFromList(for i in range(0,last+1){digits[i]+(if i<last{128}else{0})})
+ }
+}
+fn protoVarintEnd(raw:Bytes,offset:Int)->Int{
+ let n=bytesLength(raw)
+ require(0<=offset&&offset<n,"truncated protobuf varint")
+ let stop=if offset+10<n{offset+10}else{n}
+ let ends=filter(range(offset,stop),fn(i){byteAt(raw,i)<128})
+ require(len(ends)>0,"truncated or overlong protobuf varint")
+ let last=ends[0];let count=last-offset+1;let finalByte=byteAt(raw,last)
+ require((count==1||finalByte!=0)&&(count<10||finalByte==1),"noncanonical or overflowing protobuf varint")
+ last+1
+}
+fn protoReadVarint(raw:Bytes,offset:Int)->ProtoVarintRead{
+ let after=protoVarintEnd(raw,offset);let last=after-1
+ let decoded=fold(reverseList(range(offset,last+1)),record{hi:0,lo:0},fn(s:ProtoUInt64,i:Int)->ProtoUInt64{
+  let low=s.lo*128+floorMod(byteAt(raw,i),128)
+  let carry=low/4294967296
+  record{hi:s.hi*128+carry,lo:low-carry*4294967296}
+ })
+ require(protoUIntValid(decoded),"protobuf uint64 overflow")
+ record{value:decoded,next:last+1}
+}
+export fn protobufDecodeVarint(raw:Bytes)->ProtoUInt64{
+ require(1<=bytesLength(raw)&&bytesLength(raw)<=10,"invalid protobuf varint byte count")
+ let read=protoReadVarint(raw,0)
+ require(read.next==bytesLength(raw),"trailing protobuf varint bytes")
+ read.value
+}
+export fn protobufEncodeFixed(v:ProtoUInt64,width:Int)->Bytes{
+ require(protoUIntValid(v)&&(width==4||width==8)&&(width!=4||v.hi==0),"invalid protobuf fixed width or value")
+ let powers=[1,256,65536,16777216]
+ bytesFromList(for i in range(0,width){floorMod((if i<4{v.lo}else{v.hi})/powers[floorMod(i,4)],256)})
+}
+export fn protobufDecodeFixed(raw:Bytes)->ProtoUInt64{
+ let width=bytesLength(raw);require(width==4||width==8,"invalid protobuf fixed byte count")
+ let powers=[1,256,65536,16777216]
+ let low=sum(range(0,4),fn(i){byteAt(raw,i)*powers[i]})
+ let high=if width==4{0}else{sum(range(0,4),fn(i){byteAt(raw,i+4)*powers[i]})}
+ record{hi:high,lo:low}
+}
+fn protoFieldNumber(n:Int)->Bool{1<=n&&n<=536870911&&(n<19000||19999<n)}
+fn protoWireSupported(n:Int)->Bool{n==0||n==1||n==2||n==5}
+fn protoWireFieldValid(f:ProtoWireField)->Bool{
+ require(protoFieldNumber(f.number)&&protoWireSupported(f.wire),"invalid protobuf field number or unsupported wire type")
+ let n=bytesLength(f.payload)
+ if f.wire==0{1<=n&&n<=10&&all(range(0,n-1),fn(i){byteAt(f.payload,i)>=128})&&byteAt(f.payload,n-1)<128&&(n==1||byteAt(f.payload,n-1)>0)&&(n<10||byteAt(f.payload,n-1)==1)}else{if f.wire==1{n==8}else{if f.wire==5{n==4}else{n<=512}}}
+}
+# Payload is canonical raw varint bytes (wire 0), exact fixed-width bytes
+# (1/5), or opaque content excluding its length prefix (2).
+export fn protobufEncodeFields(fields:List[ProtoWireField])->Bytes{
+ require(len(fields)<=12&&all(fields,protoWireFieldValid),"invalid protobuf wire fields")
+ let raw=fold(fields,protoEmpty(),fn(a:Bytes,f:ProtoWireField)->Bytes{
+  let tag=protobufEncodeVarint(record{hi:0,lo:f.number*8+f.wire})
+  let value=if f.wire==2{bytesConcat(protobufEncodeVarint(record{hi:0,lo:bytesLength(f.payload)}),f.payload)}else{f.payload}
+  let next=bytesConcat(bytesConcat(a,tag),value)
+  require(bytesLength(next)<=1024,"protobuf message exceeds byte budget");next
+ })
+ raw
+}
+type ProtoMessageRead=Record{offset:Int,fields:List[ProtoWireField]}
+export fn protobufDecodeFields(raw:Bytes)->List[ProtoWireField]{
+ let n=bytesLength(raw);require(n<=1024,"protobuf message exceeds byte budget")
+ let read=fold(range(0,12),record{offset:0,fields:empty(ProtoWireField)},fn(s:ProtoMessageRead,i:Int)->ProtoMessageRead{
+  if s.offset==n{s}else{
+   let tag=protoReadVarint(raw,s.offset)
+   require(tag.value.hi==0,"protobuf tag out of range")
+   let number=tag.value.lo/8;let wire=floorMod(tag.value.lo,8)
+   require(protoFieldNumber(number)&&protoWireSupported(wire),"invalid protobuf field number or unsupported wire type")
+   let value=if wire==0{
+    let stop=protoVarintEnd(raw,tag.next)
+    record{start:tag.next,stop:stop}
+   }else{if wire==2{
+    let length=protoReadVarint(raw,tag.next)
+    require(length.value.hi==0&&length.value.lo<=512,"protobuf length exceeds field budget")
+    record{start:length.next,stop:length.next+length.value.lo}
+   }else{record{start:tag.next,stop:tag.next+(if wire==1{8}else{4})}}}
+   require(value.start<=value.stop&&value.stop<=n,"truncated protobuf field")
+   let f=record{number:number,wire:wire,payload:bytesSlice(raw,value.start,value.stop)}
+   record{offset:value.stop,fields:for j in range(0,len(s.fields)+1){if j==len(s.fields){f}else{s.fields[j]}}}
+  }
+ })
+ require(read.offset==n,"protobuf message exceeds field count budget")
+ read.fields
+}

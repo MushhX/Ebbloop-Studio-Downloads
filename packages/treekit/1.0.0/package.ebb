@@ -1,0 +1,19 @@
+# TreeKit 1.0.0: deterministic bounded CART multiclass and regression trees.
+type TreeClass64=Record{features:Int,nodes:Matrix[Float64],classes:List[Int]}
+type TreeReg64=Record{features:Int,nodes:Matrix[Float64],targetCenter:Float64,targetScale:Float64}
+export fn treeClassFit(x:Matrix[Float64],labels:List[Int],maxDepth:Int,minLeaf:Int)->TreeClass64{Float64::cartClassFit(x,labels,maxDepth,minLeaf)}
+export fn treeClassPredict(x:Matrix[Float64],model:TreeClass64)->List[Int]{Float64::cartClassPredict(x,model)}
+export fn treeClassProbabilities(x:Matrix[Float64],model:TreeClass64)->Matrix[Float64]{Float64::cartClassProbabilities(x,model)}
+export fn treeClassImportance(model:TreeClass64)->List[Float64]{Float64::cartClassImportance(model)}
+export fn treeRegFit(x:Matrix[Float64],y:List[Float64],maxDepth:Int,minLeaf:Int)->TreeReg64{Float64::cartRegFit(x,y,maxDepth,minLeaf)}
+export fn treeRegPredict(x:Matrix[Float64],model:TreeReg64)->List[Float64]{Float64::cartRegPredict(x,model)}
+export fn treeRegImportance(model:TreeReg64)->List[Float64]{Float64::cartRegImportance(model)}
+type TreeClass32=Record{features:Int,nodes:Matrix[Float32],classes:List[Int]}
+type TreeReg32=Record{features:Int,nodes:Matrix[Float32],targetCenter:Float32,targetScale:Float32}
+export fn treeClassFit32(x:Matrix[Float32],labels:List[Int],maxDepth:Int,minLeaf:Int)->TreeClass32{Float32::cartClassFit(x,labels,maxDepth,minLeaf)}
+export fn treeClassPredict32(x:Matrix[Float32],model:TreeClass32)->List[Int]{Float32::cartClassPredict(x,model)}
+export fn treeClassProbabilities32(x:Matrix[Float32],model:TreeClass32)->Matrix[Float32]{Float32::cartClassProbabilities(x,model)}
+export fn treeClassImportance32(model:TreeClass32)->List[Float32]{Float32::cartClassImportance(model)}
+export fn treeRegFit32(x:Matrix[Float32],y:List[Float32],maxDepth:Int,minLeaf:Int)->TreeReg32{Float32::cartRegFit(x,y,maxDepth,minLeaf)}
+export fn treeRegPredict32(x:Matrix[Float32],model:TreeReg32)->List[Float32]{Float32::cartRegPredict(x,model)}
+export fn treeRegImportance32(model:TreeReg32)->List[Float32]{Float32::cartRegImportance(model)}

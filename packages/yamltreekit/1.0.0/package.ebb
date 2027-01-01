@@ -1,0 +1,2 @@
+# YAMLTreeKit: offline typed YAML 1.2 Core subset to JSON.
+export fn parseYAMLTree(document:String)->Result[String,String]{String::yamlTree(document)}

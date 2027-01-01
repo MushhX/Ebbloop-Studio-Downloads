@@ -1,0 +1,130 @@
+type RGB = Record{r: Int, g: Int, b: Int}
+fn channel(n: Int) -> Bool { !(n < 0) && n < 256 }
+fn colorOk(c: RGB) -> Bool { channel(c.r) && channel(c.g) && channel(c.b) }
+
+export fn mixRGB(a: RGB, b: RGB, weightBps: Int) -> RGB {
+  require(colorOk(a) && colorOk(b) && !(weightBps < 0) && weightBps < 10001, "invalid color or blend weight")
+  fn mix(x: Int, y: Int) -> Int { (x*(10000-weightBps)+y*weightBps+5000)/10000 }
+  record{r:mix(a.r,b.r),g:mix(a.g,b.g),b:mix(a.b,b.b)}
+}
+
+export fn rgbHex(c: RGB) -> String {
+  require(colorOk(c), "invalid RGB channel")
+  let digits = ["0","1","2","3","4","5","6","7","8","9","A","B","C","D","E","F"]
+  fn pair(n: Int) -> String { digits[n/16] + digits[floorMod(n,16)] }
+  "#" + pair(c.r) + pair(c.g) + pair(c.b)
+}
+
+fn known(c: RGB) -> Bool { require(colorOk(c),"invalid RGB channel"); true }
+fn low(a: Int,b: Int) -> Int { if a < b { a } else { b } }
+fn high(a: Int,b: Int) -> Int { if a < b { b } else { a } }
+fn cap8(n: Int) -> Int { low(255,high(0,n)) }
+
+export fn invertRGB(c: RGB) -> RGB { require(known(c),"invalid RGB channel"); record{r:255-c.r,g:255-c.g,b:255-c.b} }
+export fn luma8(c: RGB) -> Int { require(known(c),"invalid RGB channel"); (2126*c.r+7152*c.g+722*c.b+5000)/10000 }
+export fn grayscaleRGB(c: RGB) -> RGB { let level=luma8(c); record{r:level,g:level,b:level} }
+export fn offsetRGB(c: RGB, delta: Int) -> RGB {
+  require(known(c) && !(delta < -255) && delta < 256,"invalid brightness offset")
+  record{r:cap8(c.r+delta),g:cap8(c.g+delta),b:cap8(c.b+delta)}
+}
+export fn rgbDistanceSquared(a: RGB,b: RGB) -> Int {
+  require(known(a) && known(b),"invalid RGB channel")
+  let dr=a.r-b.r; let dg=a.g-b.g; let db=a.b-b.b
+  dr*dr+dg*dg+db*db
+}
+export fn nearestPalette(c: RGB, palette: List[RGB]) -> Option[RGB] {
+  require(known(c) && len(palette)<257 && all(palette,colorOk),"invalid palette")
+  fn distance(candidate: RGB) -> Int { rgbDistanceSquared(c,candidate) }
+  if len(palette)==0 { none(RGB) } else { some(sortBy(palette,distance)[0]) }
+}
+export fn gradientRGB(a: RGB,b: RGB,steps: Int) -> List[RGB] {
+  require(known(a) && known(b) && 1 < steps && steps < 257,"gradient requires 2..256 steps")
+  for i in range(0,steps) { mixRGB(a,b,(i*10000+(steps-1)/2)/(steps-1)) }
+}
+export fn compositeRGB(background: RGB,foreground: RGB,alpha: Int) -> RGB {
+  require(channel(alpha),"alpha must be 0..255")
+  mixRGB(background,foreground,(alpha*10000+127)/255)
+}
+export fn packRGB(c: RGB) -> Int { require(known(c),"invalid RGB channel"); c.r*65536+c.g*256+c.b }
+export fn unpackRGB(value: Int) -> RGB {
+  require(!(value < 0) && value < 16777216,"packed RGB must be 0..16777215")
+  record{r:value/65536,g:floorMod(value/256,256),b:floorMod(value,256)}
+}
+
+# Integer RGB channel statistics, not WCAG contrast or perceptual luminance.
+export fn paletteChannelSummary(colors:List[RGB])->Record{count:Int,average:Option[RGB],darkest:Option[RGB],brightest:Option[RGB]} {
+  require(len(colors)<129 && all(colors,colorOk),"invalid palette")
+  let n=len(colors)
+  if n==0 {record{count:0,average:none(RGB),darkest:none(RGB),brightest:none(RGB)}}
+  else {
+    let avg=record{r:(sum(for c in colors{c.r})+n/2)/n,g:(sum(for c in colors{c.g})+n/2)/n,b:(sum(for c in colors{c.b})+n/2)/n}
+    record{count:n,average:some(avg),darkest:minBy(colors,luma8),brightest:maxBy(colors,luma8)}
+  }
+}
+
+# Rounded millionth sRGB transfer table. The output is an estimate,
+# not a certification; avoid judging threshold-edge cases by rounding alone.
+export fn relativeLuminanceMillionths(c:RGB)->Int {srgbLuminanceMillionths(c)}
+export fn contrastRatioMilli(a:RGB,b:RGB)->Int {srgbContrastMilli(a,b)}
+
+type TextColorChoice=Record{foreground:RGB,ratioMilli:Int,whiteRatioMilli:Int,blackRatioMilli:Int}
+export fn chooseReadableText(background:RGB)->TextColorChoice {
+  let white=record{r:255,g:255,b:255}
+  let black=record{r:0,g:0,b:0}
+  let w=contrastRatioMilli(background,white)
+  let k=contrastRatioMilli(background,black)
+  record{foreground:if k<w {white} else {black},ratioMilli:high(w,k),whiteRatioMilli:w,blackRatioMilli:k}
+}
+
+# Review opaque supplied sRGB pairs with an explicit caller threshold.
+# Ratio is a floor of the quantized estimate, not accessibility certification.
+type ContrastPair=Record{foreground:RGB,background:RGB}
+type ContrastReview=Record{row:Int,ratioMilli:Int,marginMilli:Int,passes:Bool}
+fn contrastThresholdOK(n:Int)->Bool{1000<=n&&n<=21000}
+export fn reviewContrastPairs(pairs:List[ContrastPair],thresholdMilli:Int)->List[ContrastReview]{
+ require(len(pairs)<65&&contrastThresholdOK(thresholdMilli),"invalid contrast review threshold or count")
+ let ratios=srgbContrastPairs(pairs)
+ for i in range(0,len(ratios)){record{row:i,ratioMilli:ratios[i],marginMilli:ratios[i]-thresholdMilli,passes:thresholdMilli<=ratios[i]}}
+}
+# Return the highest-contrast indexed choice even when none meet the target;
+# a tie keeps the earliest candidate. Empty palettes have absent evidence.
+export fn choosePaletteText(background:RGB,candidates:List[RGB],thresholdMilli:Int)->Record{index:Option[Int],foreground:Option[RGB],ratioMilli:Option[Int],passes:Bool}{
+ require(colorOk(background)&&len(candidates)<65&&contrastThresholdOK(thresholdMilli),"invalid palette contrast review")
+ if len(candidates)==0{
+  record{index:none(Int),foreground:none(RGB),ratioMilli:none(Int),passes:false}
+ }else{
+  let ratios=srgbContrastPairs(for c in candidates{record{foreground:c,background:background}})
+  let best=fold(range(1,len(ratios)),0,fn(a:Int,b:Int)->Int{if ratios[a]<ratios[b]{b}else{a}})
+  record{index:some(best),foreground:some(candidates[best]),ratioMilli:some(ratios[best]),passes:thresholdMilli<=ratios[best]}
+ }
+}
+
+# WCAG relative luminance on explicitly supplied sRGB layers. Compositing is
+# unrounded in encoded sRGB coordinates over a known opaque canvas; the ratio
+# is computed in binary64, and pass decisions use the unrounded ratio.
+type AlphaColor=Record{color:RGB,alphaBps:Int}
+type EffectiveRGB=Record{r:Float64,g:Float64,b:Float64}
+type EffectiveContrast=Record{foreground:EffectiveRGB,background:EffectiveRGB,ratio:Float64,passesAA:Bool,passesAAA:Bool,passesNonText:Bool}
+fn alphaColorValid(x:AlphaColor)->Bool{colorOk(x.color)&&0<=x.alphaBps&&x.alphaBps<=10000}
+fn effectiveRGB(c:RGB)->EffectiveRGB{record{r:float64FromInt(c.r)/float64("255"),g:float64FromInt(c.g)/float64("255"),b:float64FromInt(c.b)/float64("255")}}
+fn effectiveBlend(back:EffectiveRGB,layer:AlphaColor)->EffectiveRGB{
+ let f=effectiveRGB(layer.color);let a=float64FromInt(layer.alphaBps)/float64("10000");let b=float64("1")-a
+ record{r:back.r*b+f.r*a,g:back.g*b+f.g*a,b:back.b*b+f.b*a}
+}
+fn effectiveLinear(v:Float64)->Float64{if v<=float64("0.04045"){v/float64("12.92")}else{Float64::pow((v+float64("0.055"))/float64("1.055"),float64("2.4"))}}
+fn effectiveLuminance(c:EffectiveRGB)->Float64{float64("0.2126")*effectiveLinear(c.r)+float64("0.7152")*effectiveLinear(c.g)+float64("0.0722")*effectiveLinear(c.b)}
+export fn effectiveContrastReview(canvas:RGB,layers:List[AlphaColor],text:AlphaColor,largeText:Bool)->EffectiveContrast{
+ require(colorOk(canvas)&&len(layers)<=8&&all(layers,alphaColorValid)&&alphaColorValid(text),"invalid effective color layers")
+ let background=fold(layers,effectiveRGB(canvas),effectiveBlend);let foreground=effectiveBlend(background,text)
+ let a=effectiveLuminance(background);let b=effectiveLuminance(foreground)
+ let ratio=(Float64::max(a,b)+float64("0.05"))/(Float64::min(a,b)+float64("0.05"))
+ record{foreground:foreground,background:background,ratio:ratio,passesAA:(if largeText{float64("3")}else{float64("4.5")})<=ratio,passesAAA:(if largeText{float64("4.5")}else{float64("7")})<=ratio,passesNonText:float64("3")<=ratio}
+}
+# Test across multiple explicitly provided canvas alternatives (e.g. photo
+# samples or theme surfaces). Not exhaustive over an unseen image or gradient.
+export fn effectiveContrastAcrossCanvases(canvases:List[RGB],layers:List[AlphaColor],text:AlphaColor,largeText:Bool)->Record{samples:Int,passesAA:Bool,passesAAA:Bool,passesNonText:Bool,worstAAIndex:Option[Int],minimumRatio:Option[Float64]}{
+ require(0<len(canvases)&&len(canvases)<=8&&len(layers)<=4,"invalid sampled contrast dimensions")
+ let reports=for c in canvases{effectiveContrastReview(c,layers,text,largeText)}
+ let worst=fold(range(1,len(reports)),0,fn(a:Int,b:Int)->Int{if reports[b].ratio<reports[a].ratio{b}else{a}})
+ record{samples:len(reports),passesAA:all(reports,fn(x){x.passesAA}),passesAAA:all(reports,fn(x){x.passesAAA}),passesNonText:all(reports,fn(x){x.passesNonText}),worstAAIndex:some(worst),minimumRatio:some(reports[worst].ratio)}
+}

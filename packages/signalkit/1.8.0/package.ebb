@@ -1,0 +1,161 @@
+# SignalKit 1.2.0: bounded numerical signal analysis, offline.
+# Frequencies are in Hz. Spectrum returns the one-sided normalized DFT;
+# magnitudes are not doubled and are not a calibrated power spectral density.
+
+type SignalBin=Record{bin:Int,frequencyHz:Float64,real:Float64,imaginary:Float64,magnitude:Float64}
+
+fn signalSampleValid(x:Float64)->Bool{Float64::abs(x)<=float64("1e100")}
+export fn signalSpectrum(values:List[Float64],sampleRateHz:Float64)->List[SignalBin]{
+ require(0<len(values)&&len(values)<=63&&all(values,signalSampleValid)&&float64("0")<sampleRateHz&&sampleRateHz<=float64("1000000000"),"invalid signal spectrum dimensions")
+ let n=len(values)
+ let d=float64FromInt(n)
+ let spectrum=Float64::spectrum(values)
+ for k in range(0,n/2+1){
+  record{bin:k,frequencyHz:sampleRateHz*float64FromInt(k)/d,real:matrixGet(spectrum,k,0),imaginary:matrixGet(spectrum,k,1),magnitude:matrixGet(spectrum,k,2)}
+ }
+}
+
+export fn signalRms(values:List[Float64])->Float64{
+ require(0<len(values)&&len(values)<=128&&all(values,signalSampleValid),"invalid RMS samples")
+ Float64::norm(values)/Float64::sqrt(float64FromInt(len(values)))
+}
+
+export fn signalMovingAverage(values:List[Float64],window:Int)->List[Float64]{
+ require(0<len(values)&&len(values)<=128&&0<window&&window<=32&&all(values,signalSampleValid),"invalid moving average dimensions")
+ Float64::movingAverage(values,window)
+}
+
+# Ignore DC and select the first lowest-index bin in a measured tie.
+# The result is absent if all non-DC bins are zero or below the threshold.
+export fn signalDominant(values:List[Float64],sampleRateHz:Float64,threshold:Float64)->Option[SignalBin]{
+ require(float64("0")<=threshold&&threshold<=float64("1e100"),"invalid signal threshold")
+ let bins=signalSpectrum(values,sampleRateHz)
+ if len(bins)<2{none(SignalBin)}else{
+  let tail=slice(bins,1,len(bins))
+  let best=Float64::maxOf(for bin in tail{bin.magnitude})
+  if best<=float64("0")||best<threshold{none(SignalBin)}else{
+   let winners=filter(tail,fn(bin:SignalBin)->Bool{bin.magnitude==best})
+   some(winners[0])
+  }
+ }
+}
+
+# Symmetric windows, not gain-corrected. Preserve a bounded input vector.
+export fn signalWindow(values:List[Float64],mode:String)->List[Float64]{
+ let n=len(values)
+ require(0<n&&n<=63&&all(values,signalSampleValid)&&(mode=="rectangular"||mode=="hann"||mode=="hamming"||mode=="blackman"),"invalid window dimensions or kind")
+ if mode=="rectangular"{values}else{
+  require(3<=n,"window requires at least three samples")
+  for i in range(0,n){
+   let angle=float64("2")*Float64::pi()*float64FromInt(i)/float64FromInt(n-1)
+   let wave=Float64::cos(angle)
+   let weight=if mode=="hann"{float64("0.5")-float64("0.5")*wave}else{
+    if mode=="hamming"{float64("0.54")-float64("0.46")*wave}else{float64("0.42")-float64("0.5")*wave+float64("0.08")*Float64::cos(float64("2")*angle)}
+   }
+   values[i]*Float64::clamp(weight,float64("0"),float64("1"))
+  }
+ }
+}
+export fn signalWindowedSpectrum(values:List[Float64],sampleRateHz:Float64,mode:String)->List[SignalBin]{
+ require(len(values)<=31,"windowed spectrum supports at most 31 samples")
+ signalSpectrum(signalWindow(values,mode),sampleRateHz)
+}
+
+# Normalized biased, mean-centered autocorrelation. Each lag uses the same
+# full-vector energy. Scale first to avoid tiny/large intermediate energy.
+export fn signalAutocorrelation(values:List[Float64],maxLag:Int)->Option[List[Float64]]{
+ let n=len(values)
+ require(2<=n&&n<=128&&0<=maxLag&&maxLag<=16&&maxLag<n&&all(values,signalSampleValid),"invalid autocorrelation dimensions")
+ Float64::autocorrelation(values,maxLag)
+}
+
+# Stable offline Float64 linear algebra; no external libraries or devices.
+export fn signalConvolution(samples:List[Float64],kernel:List[Float64])->List[Float64]{Float64::convolution(samples,kernel)}
+export fn signalCholesky(covariance:Matrix[Float64])->Matrix[Float64]{Float64::cholesky(covariance)}
+export fn signalNumericalRank(values:Matrix[Float64])->Int{Float64::rank(values)}
+export fn signalLeastSquares(design:Matrix[Float64],observed:List[Float64])->List[Float64]{Float64::leastSquares(design,observed)}
+export fn signalEigenvaluesSymmetric(values:Matrix[Float64])->List[Float64]{Float64::symmetricEigenvalues(values)}
+
+# SignalKit 1.3.0: bounded power-of-two real FFT; nested lists preserve Matrix limits.
+# Raw bins are [real, imaginary]. Inverse expects raw bins and the original size.
+export fn signalRfft(samples:List[Float64])->List[List[Float64]]{Float64::rfft(samples)}
+export fn signalIrfft(bins:List[List[Float64]],sampleCount:Int)->List[Float64]{Float64::irfft(bins,sampleCount)}
+export fn signalFastSpectrum(samples:List[Float64],sampleRateHz:Float64)->Record{sampleCount:Int,sampleRateHz:Float64,binWidthHz:Float64,bins:List[List[Float64]]}{
+ require(float64("0.000001")<=sampleRateHz&&sampleRateHz<=float64("1000000000"),"invalid sample rate")
+ let bins=Float64::fftSpectrum(samples)
+ record{sampleCount:len(samples),sampleRateHz:sampleRateHz,binWidthHz:sampleRateHz/float64FromInt(len(samples)),bins:bins}
+}
+export fn signalRfft32(samples:List[Float32])->List[List[Float32]]{Float32::rfft(samples)}
+export fn signalIrfft32(bins:List[List[Float32]],sampleCount:Int)->List[Float32]{Float32::irfft(bins,sampleCount)}
+export fn signalFastSpectrum32(samples:List[Float32],sampleRateHz:Float32)->Record{sampleCount:Int,sampleRateHz:Float32,binWidthHz:Float32,bins:List[List[Float32]]}{
+ require(float32("0.000001")<=sampleRateHz&&sampleRateHz<=float32("1000000000"),"invalid sample rate")
+ let bins=Float32::fftSpectrum(samples)
+ record{sampleCount:len(samples),sampleRateHz:sampleRateHz,binWidthHz:sampleRateHz/float32FromInt(len(samples)),bins:bins}
+}
+
+
+# SignalKit 1.4.0: bounded one-sided Jacobi SVD (real matrices, no normal equations).
+# Singular values descend; relativeCutoff is explicit and must exceed the storage precision floor.
+export fn signalSingularValues(values:Matrix[Float64])->List[Float64]{Float64::singularValues(values)}
+export fn signalPseudoInverse(values:Matrix[Float64],relativeCutoff:Float64)->Matrix[Float64]{Float64::pseudoInverse(values,relativeCutoff)}
+export fn signalLeastSquaresMinNorm(values:Matrix[Float64],observed:List[Float64],relativeCutoff:Float64)->List[Float64]{Float64::leastSquaresMinNorm(values,observed,relativeCutoff)}
+export fn signalSingularValues32(values:Matrix[Float32])->List[Float32]{Float32::singularValues(values)}
+export fn signalPseudoInverse32(values:Matrix[Float32],relativeCutoff:Float32)->Matrix[Float32]{Float32::pseudoInverse(values,relativeCutoff)}
+export fn signalLeastSquaresMinNorm32(values:Matrix[Float32],observed:List[Float32],relativeCutoff:Float32)->List[Float32]{Float32::leastSquaresMinNorm(values,observed,relativeCutoff)}
+
+# SignalKit 1.5.0: bounded linear Kalman filter for sensor series.
+# State matrix: first row mean, remaining rows covariance. Masked measurements [values; flags].
+export fn signalKalmanState(meanValues:List[Float64],covariance:Matrix[Float64])->Matrix[Float64]{Float64::kalmanState(meanValues,covariance)}
+export fn signalKalmanPredict(estimate:Matrix[Float64],transition:Matrix[Float64],processNoise:Matrix[Float64])->Matrix[Float64]{Float64::kalmanPredict(estimate,transition,processNoise)}
+export fn signalKalmanUpdate(estimate:Matrix[Float64],measurement:List[Float64],observation:Matrix[Float64],sensorNoise:Matrix[Float64])->Matrix[Float64]{Float64::kalmanUpdate(estimate,measurement,observation,sensorNoise)}
+export fn signalKalmanUpdateMasked(estimate:Matrix[Float64],measurementFlags:Matrix[Float64],observation:Matrix[Float64],sensorNoise:Matrix[Float64])->Matrix[Float64]{Float64::kalmanUpdateMasked(estimate,measurementFlags,observation,sensorNoise)}
+export fn signalKalmanMean(estimate:Matrix[Float64])->List[Float64]{Float64::kalmanMean(estimate)}
+export fn signalKalmanCovariance(estimate:Matrix[Float64])->Matrix[Float64]{Float64::kalmanCovariance(estimate)}
+export fn signalKalmanState32(meanValues:List[Float32],covariance:Matrix[Float32])->Matrix[Float32]{Float32::kalmanState(meanValues,covariance)}
+export fn signalKalmanPredict32(estimate:Matrix[Float32],transition:Matrix[Float32],processNoise:Matrix[Float32])->Matrix[Float32]{Float32::kalmanPredict(estimate,transition,processNoise)}
+export fn signalKalmanUpdate32(estimate:Matrix[Float32],measurement:List[Float32],observation:Matrix[Float32],sensorNoise:Matrix[Float32])->Matrix[Float32]{Float32::kalmanUpdate(estimate,measurement,observation,sensorNoise)}
+export fn signalKalmanUpdateMasked32(estimate:Matrix[Float32],measurementFlags:Matrix[Float32],observation:Matrix[Float32],sensorNoise:Matrix[Float32])->Matrix[Float32]{Float32::kalmanUpdateMasked(estimate,measurementFlags,observation,sensorNoise)}
+export fn signalKalmanMean32(estimate:Matrix[Float32])->List[Float32]{Float32::kalmanMean(estimate)}
+export fn signalKalmanCovariance32(estimate:Matrix[Float32])->Matrix[Float32]{Float32::kalmanCovariance(estimate)}
+
+# SignalKit 1.6.0: canonical sparse CSR records and bounded SDD-SPD conjugate gradient.
+type SignalCSR64=Record{rows:Int,cols:Int,rowPtr:List[Int],colIndex:List[Int],values:List[Float64]}
+type SignalCSR32=Record{rows:Int,cols:Int,rowPtr:List[Int],colIndex:List[Int],values:List[Float32]}
+type SignalCG64=Record{solution:List[Float64],iterations:Int,relativeResidual:Float64}
+type SignalCG32=Record{solution:List[Float32],iterations:Int,relativeResidual:Float32}
+export fn signalCsrFromCoo(rowCount:Int,colCount:Int,coordinates:List[List[Int]],entries:List[Float64])->SignalCSR64{Float64::csrFromCOO(rowCount,colCount,coordinates,entries)}
+export fn signalCsrValidate(sparseMatrix:SignalCSR64)->Bool{Float64::csrValidate(sparseMatrix)}
+export fn signalCsrTranspose(sparseMatrix:SignalCSR64)->SignalCSR64{Float64::csrTranspose(sparseMatrix)}
+export fn signalCsrMatVec(sparseMatrix:SignalCSR64,vector:List[Float64])->List[Float64]{Float64::csrMatVec(sparseMatrix,vector)}
+export fn signalCsrMatDense(sparseMatrix:SignalCSR64,denseMatrix:Matrix[Float64])->Matrix[Float64]{Float64::csrMatDense(sparseMatrix,denseMatrix)}
+export fn signalCsrCG(sparseMatrix:SignalCSR64,rhs:List[Float64],relativeTolerance:Float64,maxIterations:Int)->SignalCG64{Float64::csrCG(sparseMatrix,rhs,relativeTolerance,maxIterations)}
+export fn signalCsrFromCoo32(rowCount:Int,colCount:Int,coordinates:List[List[Int]],entries:List[Float32])->SignalCSR32{Float32::csrFromCOO(rowCount,colCount,coordinates,entries)}
+export fn signalCsrValidate32(sparseMatrix:SignalCSR32)->Bool{Float32::csrValidate(sparseMatrix)}
+export fn signalCsrTranspose32(sparseMatrix:SignalCSR32)->SignalCSR32{Float32::csrTranspose(sparseMatrix)}
+export fn signalCsrMatVec32(sparseMatrix:SignalCSR32,vector:List[Float32])->List[Float32]{Float32::csrMatVec(sparseMatrix,vector)}
+export fn signalCsrMatDense32(sparseMatrix:SignalCSR32,denseMatrix:Matrix[Float32])->Matrix[Float32]{Float32::csrMatDense(sparseMatrix,denseMatrix)}
+export fn signalCsrCG32(sparseMatrix:SignalCSR32,rhs:List[Float32],relativeTolerance:Float32,maxIterations:Int)->SignalCG32{Float32::csrCG(sparseMatrix,rhs,relativeTolerance,maxIterations)}
+
+# SignalKit 1.7.0: pivoted Householder QR and normalized polynomial fits.
+type SignalQR64=Record{q:Matrix[Float64],r:Matrix[Float64],permutation:List[Int],rank:Int}
+export fn signalQrFactor(a:Matrix[Float64],cutoff:Float64)->SignalQR64{Float64::qrFactor(a,cutoff)}
+export fn signalQrLeastSquares(a:Matrix[Float64],rhs:List[Float64],cutoff:Float64)->List[Float64]{Float64::qrLeastSquares(a,rhs,cutoff)}
+export fn signalPolynomialFit(x:List[Float64],y:List[Float64],degree:Int,cutoff:Float64)->List[Float64]{Float64::polynomialFit(x,y,degree,cutoff)}
+export fn signalPolynomialPredict(model:List[Float64],x:List[Float64])->List[Float64]{Float64::polynomialPredict(model,x)}
+type SignalQR32=Record{q:Matrix[Float32],r:Matrix[Float32],permutation:List[Int],rank:Int}
+export fn signalQrFactor32(a:Matrix[Float32],cutoff:Float32)->SignalQR32{Float32::qrFactor(a,cutoff)}
+export fn signalQrLeastSquares32(a:Matrix[Float32],rhs:List[Float32],cutoff:Float32)->List[Float32]{Float32::qrLeastSquares(a,rhs,cutoff)}
+export fn signalPolynomialFit32(x:List[Float32],y:List[Float32],degree:Int,cutoff:Float32)->List[Float32]{Float32::polynomialFit(x,y,degree,cutoff)}
+export fn signalPolynomialPredict32(model:List[Float32],x:List[Float32])->List[Float32]{Float32::polynomialPredict(model,x)}
+
+# SignalKit 1.8.0: PCHIP and natural cubic Hermite interpolation with analytic calculus.
+export fn signalPchipFit(x:List[Float64],y:List[Float64])->Matrix[Float64]{Float64::pchipFit(x,y)}
+export fn signalNaturalSplineFit(x:List[Float64],y:List[Float64])->Matrix[Float64]{Float64::naturalSplineFit(x,y)}
+export fn signalSplineEvaluate(model:Matrix[Float64],x:List[Float64])->List[Float64]{Float64::splineEvaluate(model,x)}
+export fn signalSplineDerivative(model:Matrix[Float64],x:List[Float64],order:Int)->List[Float64]{Float64::splineDerivative(model,x,order)}
+export fn signalSplineIntegral(model:Matrix[Float64],start:Float64,end:Float64)->Float64{Float64::splineIntegral(model,start,end)}
+export fn signalPchipFit32(x:List[Float32],y:List[Float32])->Matrix[Float32]{Float32::pchipFit(x,y)}
+export fn signalNaturalSplineFit32(x:List[Float32],y:List[Float32])->Matrix[Float32]{Float32::naturalSplineFit(x,y)}
+export fn signalSplineEvaluate32(model:Matrix[Float32],x:List[Float32])->List[Float32]{Float32::splineEvaluate(model,x)}
+export fn signalSplineDerivative32(model:Matrix[Float32],x:List[Float32],order:Int)->List[Float32]{Float32::splineDerivative(model,x,order)}
+export fn signalSplineIntegral32(model:Matrix[Float32],start:Float32,end:Float32)->Float32{Float32::splineIntegral(model,start,end)}

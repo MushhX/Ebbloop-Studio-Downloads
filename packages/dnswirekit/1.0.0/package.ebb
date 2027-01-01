@@ -1,0 +1,150 @@
+# Strict bounded offline DNS wire profile. No resolver, sockets, queries,
+# scanning, or DNSSEC authenticity claims. Names are absolute and canonical.
+type DNSQuestion=Record{name:String,qtype:Int,qclass:Int}
+type DNSWireRecord=Record{section:String,name:String,rrtype:Int,rrclass:Int,ttl:Int,dataLength:Int,address:Option[String],target:Option[String],preference:Option[Int],txtHex:List[String],rawHex:Option[String]}
+type DNSBoundary=Record{offset:Int,labels:List[String],wireLength:Int,jumps:Int}
+type DNSPendingBoundary=Record{offset:Int,index:Int,before:Int}
+type DNSNameState=Record{cursor:Int,done:Bool,wireLength:Int,labels:List[String],pending:List[DNSPendingBoundary],jumps:Int}
+type DNSNameRead=Record{name:String,next:Int,offsets:List[DNSBoundary]}
+type DNSQuestionState=Record{offset:Int,known:List[DNSBoundary],questions:List[DNSQuestion]}
+type DNSRecordState=Record{offset:Int,known:List[DNSBoundary],records:List[DNSWireRecord]}
+type DNSRData=Record{address:Option[String],target:Option[String],preference:Option[Int],txtHex:List[String],rawHex:Option[String],offsets:List[DNSBoundary]}
+type DNSHeader=Record{id:Int,qr:Bool,opcode:Int,aa:Bool,tc:Bool,rd:Bool,ra:Bool,ad:Bool,cd:Bool,rcode:Int,questionCount:Int,answerCount:Int,authorityCount:Int,additionalCount:Int}
+type DNSMessage=Record{header:DNSHeader,questions:List[DNSQuestion],records:List[DNSWireRecord]}
+fn dnsReadU16(raw:Bytes,i:Int,limit:Int)->Int{require(0<=i&&i+2<=limit,"truncated DNS uint16");byteAt(raw,i)*256+byteAt(raw,i+1)}
+fn dnsReadU32(raw:Bytes,i:Int,limit:Int)->Int{require(0<=i&&i+4<=limit,"truncated DNS uint32");dnsReadU16(raw,i,limit)*65536+dnsReadU16(raw,i+2,limit)}
+fn dnsBit(n:Int,mask:Int)->Bool{floorMod(n/mask,2)==1}
+fn dnsPattern(s:String,p:String)->Bool{matchResult(regexFindAll(s,p,1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn dnsWordHex(n:Int)->String{
+ let full=bytesToHex(bytesFromList([n/256,floorMod(n,256)]))
+ let positions=filter(range(0,4),fn(i){sliceText(full,i,i+1)!="0"})
+ if len(positions)==0{"0"}else{sliceText(full,positions[0],4)}
+}
+fn dnsAddressFormat(family:Int,words:List[Int])->String{
+ if family==4{join(for w in words{toText(w)},".")}else{if slice(words,0,5)==[0,0,0,0,0]&&words[5]==65535{"::ffff:"+join(for w in [words[6]/256,floorMod(words[6],256),words[7]/256,floorMod(words[7],256)]{toText(w)},".")}else{
+  let runs=matchingRuns(words,fn(w:Int){w==0},2);let best=maxBy(runs,fn(r){r.stop-r.start})
+  if !isSome(best){join(for w in words{dnsWordHex(w)},":")}else{
+   let r=unwrapOr(best,record{start:0,stop:0})
+   join(for w in slice(words,0,r.start){dnsWordHex(w)},":")+"::"+join(for w in slice(words,r.stop,8){dnsWordHex(w)},":")
+  }
+ }}
+}
+fn dnsLabelChar(n:Int)->Bool{48<=n&&n<=57||65<=n&&n<=90||97<=n&&n<=122||n==45||n==95}
+fn dnsEscapeByte(n:Int)->String{
+ if dnsLabelChar(n){lower(unwrapOr(bytesToText(bytesFromList([n])),""))}else{"\\"+(if n<10{"00"}else{if n<100{"0"}else{""}})+toText(n)}
+}
+fn dnsLabelText(raw:Bytes)->String{
+ let text=bytesToText(raw)
+ if isSome(text)&&dnsPattern(unwrapOr(text,""),"^[A-Za-z0-9_-]+$"){lower(unwrapOr(text,""))}else{join(for n in bytesToList(raw){dnsEscapeByte(n)},"")}
+}
+fn dnsAddBoundaries(a:List[DNSBoundary],b:List[DNSBoundary])->List[DNSBoundary]{flatMap([a,b],fn(xs:List[DNSBoundary])->List[DNSBoundary]{xs})}
+# Previously parsed physical label offsets store the validated canonical
+# suffix and accumulated compression depth. A pointer can only reuse one of
+# those immutable earlier suffixes, so traversal cannot introduce a cycle.
+fn dnsReadName(raw:Bytes,start:Int,limit:Int,known:List[DNSBoundary])->DNSNameRead{
+ let n=bytesLength(raw)
+ require(12<=start&&start<limit&&limit<=n,"invalid DNS name offset")
+ let state=fold(range(0,17),record{cursor:start,done:false,wireLength:1,labels:empty(String),pending:empty(DNSPendingBoundary),jumps:0},fn(s:DNSNameState,i:Int)->DNSNameState{
+  if s.done{s}else{
+   let pos=s.cursor;require(pos<limit,"truncated DNS name")
+   let b=record{offset:pos,index:len(s.labels),before:s.wireLength-1}
+   let pending=for j in range(0,len(s.pending)+1){if j==len(s.pending){b}else{s.pending[j]}}
+   let first=byteAt(raw,pos)
+   if first==0{
+    record{cursor:pos+1,done:true,wireLength:s.wireLength,labels:s.labels,pending:pending,jumps:0}
+   }else{if first>=192{
+    require(pos+2<=limit,"truncated DNS compression pointer")
+    let target=(first-192)*256+byteAt(raw,pos+1)
+    require(12<=target&&target<pos,"DNS pointer must target an earlier name boundary")
+    let found=find(known,fn(x){x.offset==target})
+    require(isSome(found),"DNS compression pointer target not a validated prior name boundary")
+    let suffix=unwrapOr(found,record{offset:target,labels:empty(String),wireLength:1,jumps:0})
+    require(suffix.jumps<8&&len(s.labels)+len(suffix.labels)<=16&&s.wireLength+suffix.wireLength-1<=255,"DNS compressed name exceeds expansion budget")
+    record{cursor:pos+2,done:true,wireLength:s.wireLength+suffix.wireLength-1,labels:flatMap([s.labels,suffix.labels],fn(xs:List[String])->List[String]{xs}),pending:pending,jumps:suffix.jumps+1}
+   }else{
+    require(first<=63&&pos+1+first<=limit&&len(s.labels)<16&&s.wireLength+first+1<=255,"invalid DNS label or expanded name length")
+    let label=dnsLabelText(bytesSlice(raw,pos+1,pos+1+first))
+    record{cursor:pos+1+first,done:false,wireLength:s.wireLength+first+1,labels:for j in range(0,len(s.labels)+1){if j==len(s.labels){label}else{s.labels[j]}},pending:pending,jumps:0}
+   }}
+  }
+ })
+ require(state.done,"DNS name traversal exceeds step budget")
+ let boundaries=for p in state.pending{record{offset:p.offset,labels:slice(state.labels,p.index,len(state.labels)),wireLength:state.wireLength-p.before,jumps:state.jumps}}
+ record{name:if len(state.labels)==0{"."}else{join(state.labels,".")+"."},next:state.cursor,offsets:boundaries}
+}
+fn dnsHeader(raw:Bytes)->DNSHeader{
+ let n=bytesLength(raw);require(12<=n&&n<=1024,"DNS message size outside profile")
+ let flags=dnsReadU16(raw,2,n);require(!dnsBit(flags,64),"DNS reserved header bit set")
+ record{id:dnsReadU16(raw,0,n),qr:dnsBit(flags,32768),opcode:floorMod(flags/2048,16),aa:dnsBit(flags,1024),tc:dnsBit(flags,512),rd:dnsBit(flags,256),ra:dnsBit(flags,128),ad:dnsBit(flags,32),cd:dnsBit(flags,16),rcode:floorMod(flags,16),questionCount:dnsReadU16(raw,4,n),answerCount:dnsReadU16(raw,6,n),authorityCount:dnsReadU16(raw,8,n),additionalCount:dnsReadU16(raw,10,n)}
+}
+fn dnsTXT(raw:Bytes,start:Int,stop:Int)->List[String]{
+ require(start<stop,"missing DNS TXT character string")
+ let r=fold(range(0,8),record{at:start,items:empty(String)},fn(s,i){
+  if s.at==stop{s}else{
+   let size=byteAt(raw,s.at);let end=s.at+size+1
+   require(end<=stop,"truncated DNS TXT character string")
+   let text=bytesToHex(bytesSlice(raw,s.at+1,end))
+   record{at:end,items:for j in range(0,len(s.items)+1){if j==len(s.items){text}else{s.items[j]}}}
+  }
+ })
+ require(r.at==stop,"too many DNS TXT character strings");r.items
+}
+fn dnsRData(raw:Bytes,start:Int,stop:Int,typ:Int,cls:Int,known:List[DNSBoundary])->DNSRData{
+ let size=stop-start
+ if cls==1&&(typ==1||typ==28){
+  require(size==(if typ==1{4}else{16}),"invalid DNS address RDATA length")
+  let addr=if typ==1{dnsAddressFormat(4,for i in range(start,stop){byteAt(raw,i)})}else{dnsAddressFormat(6,for i in range(0,8){dnsReadU16(raw,start+i*2,stop)})}
+  record{address:some(addr),target:none(String),preference:none(Int),txtHex:empty(String),rawHex:none(String),offsets:empty(DNSBoundary)}
+ }else{if cls==1&&(typ==2||typ==5||typ==12||typ==15){
+  let offset=if typ==15{start+2}else{start}
+  let pref=if typ==15{some(dnsReadU16(raw,start,stop))}else{none(Int)}
+  let name=dnsReadName(raw,offset,stop,known)
+  require(name.next==stop,"trailing DNS target name bytes")
+  record{address:none(String),target:some(name.name),preference:pref,txtHex:empty(String),rawHex:none(String),offsets:name.offsets}
+ }else{if cls==1&&typ==16{
+  record{address:none(String),target:none(String),preference:none(Int),txtHex:dnsTXT(raw,start,stop),rawHex:none(String),offsets:empty(DNSBoundary)}
+ }else{
+  record{address:none(String),target:none(String),preference:none(Int),txtHex:empty(String),rawHex:some(bytesToHex(bytesSlice(raw,start,stop))),offsets:empty(DNSBoundary)}
+ }}}
+}
+export fn dnsWireParse(raw:Bytes)->DNSMessage{
+ let h=dnsHeader(raw);let n=bytesLength(raw);let total=h.answerCount+h.authorityCount+h.additionalCount
+ require(h.questionCount<=2&&total<=6&&h.questionCount+total<=7,"DNS section counts exceed profile")
+ let q=fold(range(0,h.questionCount),record{offset:12,known:empty(DNSBoundary),questions:empty(DNSQuestion)},fn(s:DNSQuestionState,i:Int)->DNSQuestionState{
+  let name=dnsReadName(raw,s.offset,n,s.known)
+  let typ=dnsReadU16(raw,name.next,n);let cls=dnsReadU16(raw,name.next+2,n)
+  require(0<typ&&0<cls,"invalid DNS question type or class")
+  let item=record{name:name.name,qtype:typ,qclass:cls}
+  record{offset:name.next+4,known:dnsAddBoundaries(s.known,name.offsets),questions:for j in range(0,len(s.questions)+1){if j==len(s.questions){item}else{s.questions[j]}}}
+ })
+ let rr=fold(range(0,total),record{offset:q.offset,known:q.known,records:empty(DNSWireRecord)},fn(s:DNSRecordState,i:Int)->DNSRecordState{
+  let owner=dnsReadName(raw,s.offset,n,s.known);let offset=owner.next
+  let typ=dnsReadU16(raw,offset,n);let cls=dnsReadU16(raw,offset+2,n);let ttl=dnsReadU32(raw,offset+4,n);let size=dnsReadU16(raw,offset+8,n)
+  let start=offset+10;let stop=start+size
+  require(0<typ&&0<cls&&stop<=n,"invalid or truncated DNS resource record")
+  let known=dnsAddBoundaries(s.known,owner.offsets)
+  let d=dnsRData(raw,start,stop,typ,cls,known)
+  let section=if i<h.answerCount{"answer"}else{if i<h.answerCount+h.authorityCount{"authority"}else{"additional"}}
+  let item=record{section:section,name:owner.name,rrtype:typ,rrclass:cls,ttl:ttl,dataLength:size,address:d.address,target:d.target,preference:d.preference,txtHex:d.txtHex,rawHex:d.rawHex}
+  record{offset:stop,known:dnsAddBoundaries(known,d.offsets),records:for j in range(0,len(s.records)+1){if j==len(s.records){item}else{s.records[j]}}}
+ })
+ require(rr.offset==n,"trailing DNS message bytes")
+ record{header:h,questions:q.questions,records:rr.records}
+}
+fn dnsU16(n:Int)->Bytes{require(0<=n&&n<=65535,"DNS uint16 out of range");bytesFromList([n/256,floorMod(n,256)])}
+fn dnsAbsoluteName(name:String)->Bytes{
+ require(name=="."||(endsWith(name,".")&&textLength(name)<=254),"DNS query name must be absolute")
+ if name=="."{bytesFromList([0])}else{
+  let parts=split(name,".");let labels=slice(parts,0,len(parts)-1)
+  require(0<len(labels)&&len(labels)<=16&&all(labels,fn(x){0<textLength(x)&&textLength(x)<=63&&dnsPattern(x,"^[a-z0-9_-]+$")}),"invalid canonical query name label")
+  let raw=fold(labels,bytesFromList(empty(Int)),fn(a:Bytes,label:String)->Bytes{bytesConcat(bytesConcat(a,bytesFromList([textLength(label)])),bytes(label))})
+  require(bytesLength(raw)+1<=255,"DNS query name exceeds wire length");bytesConcat(raw,bytesFromList([0]))
+ }
+}
+# Build only an offline deterministic query packet, with no compression,
+# no sockets, no server address, no EDNS options and no send operation.
+export fn dnsWireEncodeQuery(id:Int,recursionDesired:Bool,questions:List[DNSQuestion])->Bytes{
+ require(0<=id&&id<=65535&&1<=len(questions)&&len(questions)<=2&&all(questions,fn(q){1<=q.qtype&&q.qtype<=65535&&1<=q.qclass&&q.qclass<=65535}),"invalid DNS query metadata")
+ let header=bytesConcat(bytesConcat(dnsU16(id),dnsU16(if recursionDesired{256}else{0})),bytesConcat(dnsU16(len(questions)),bytesFromList([0,0,0,0,0,0])))
+ fold(questions,header,fn(a:Bytes,q:DNSQuestion)->Bytes{bytesConcat(a,bytesConcat(dnsAbsoluteName(q.name),bytesConcat(dnsU16(q.qtype),dnsU16(q.qclass))))})
+}

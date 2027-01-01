@@ -1,0 +1,272 @@
+# WireKit 1.0.0: bounded offline interoperable binary data.
+export fn encodeCBOR(value:String)->Result[Bytes,String]{String::cborEncodeJSON(value)}
+export fn decodeCBOR(value:Bytes)->Result[String,String]{Bytes::cborToJSON(value)}
+export fn encodeMessagePack(value:String)->Result[Bytes,String]{String::messagePackEncodeJSON(value)}
+export fn decodeMessagePack(value:Bytes)->Result[String,String]{Bytes::messagePackToJSON(value)}
+export fn gzipCompress(value:Bytes,level:Int)->Result[Bytes,String]{Bytes::gzipCompress(value,level)}
+export fn gzipDecompress(value:Bytes,maximum:Int)->Result[Bytes,String]{Bytes::gzipDecompress(value,maximum)}
+export fn zlibCompress(value:Bytes,level:Int)->Result[Bytes,String]{Bytes::zlibCompress(value,level)}
+export fn zlibDecompress(value:Bytes,maximum:Int)->Result[Bytes,String]{Bytes::zlibDecompress(value,maximum)}
+export fn crc32(value:Bytes)->Result[Int,String]{Bytes::crc32(value)}
+export fn adler32(value:Bytes)->Result[Int,String]{Bytes::adler32(value)}
+
+# Explicit bounded binary envelope with metadata and payload identity committed
+# by SHA-256. A digest supplied by an untrusted sender is not authentication.
+type WireEnvelope=Record{format:String,compression:String,encodedBytes:Int,wireBytes:Int,encodedDigest:String,wireDigest:String,commitment:String,payload:Bytes}
+fn wireFormatValid(s:String)->Bool{s=="cbor"||s=="messagepack"}
+fn wireCompressionValid(s:String)->Bool{s=="none"||s=="gzip"||s=="zlib"}
+fn wireDigestValid(s:String)->Bool{textLength(s)==64&&matchResult(regexFindAll(s,"^[a-f0-9]{64}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn wireMetaCommitment(format:String,compression:String,encodedBytes:Int,wireBytes:Int,encodedDigest:String,wireDigest:String)->String{
+ sha256Text(jsonEncodeCanonical(record{domain:"ebb-wire-envelope-v1",format:format,compression:compression,encodedBytes:encodedBytes,wireBytes:wireBytes,encodedDigest:encodedDigest,wireDigest:wireDigest}))
+}
+fn wireCompressPayload(data:Bytes,compression:String,level:Int)->Result[Bytes,String]{
+ if compression=="gzip"{gzipCompress(data,level)}else{if compression=="zlib"{zlibCompress(data,level)}else{ok(String,data)}}
+}
+fn wireExpandPayload(data:Bytes,compression:String,maximum:Int)->Result[Bytes,String]{
+ if compression=="gzip"{gzipDecompress(data,maximum)}else{if compression=="zlib"{zlibDecompress(data,maximum)}else{ok(String,data)}}
+}
+export fn encodeWireEnvelope(value:String,format:String,compression:String,level:Int)->Result[WireEnvelope,String]{
+ require(wireFormatValid(format)&&wireCompressionValid(compression)&&0<=level&&level<=9&&(compression!="none"||level==0),"invalid wire envelope codec")
+ let encoded=if format=="cbor"{encodeCBOR(value)}else{encodeMessagePack(value)}
+ match encoded{
+  err(message){err(WireEnvelope,"wire encoding failed")}
+  ok(raw){
+   match wireCompressPayload(raw,compression,level){
+    err(message){err(WireEnvelope,"wire compression failed")}
+    ok(payload){
+     let encodedBytes=bytesLength(raw);let wireBytes=bytesLength(payload)
+     let encodedDigest=sha256Bytes(raw);let wireDigest=sha256Bytes(payload)
+     let commitment=wireMetaCommitment(format,compression,encodedBytes,wireBytes,encodedDigest,wireDigest)
+     ok(String,record{format:format,compression:compression,encodedBytes:encodedBytes,wireBytes:wireBytes,encodedDigest:encodedDigest,wireDigest:wireDigest,commitment:commitment,payload:payload})
+    }
+   }
+  }
+ }
+}
+# Verify wire bytes and entire codec metadata before any decompression.
+export fn verifyWireEnvelope(envelope:WireEnvelope,expectedCommitment:String,maxDecodedBytes:Int)->Bool{
+ require(wireDigestValid(expectedCommitment)&&0<maxDecodedBytes&&maxDecodedBytes<=65536,"invalid trusted wire envelope policy")
+ wireFormatValid(envelope.format)&&wireCompressionValid(envelope.compression)&&0<envelope.encodedBytes&&envelope.encodedBytes<=maxDecodedBytes&&0<envelope.wireBytes&&envelope.wireBytes<=262144&&envelope.wireBytes==bytesLength(envelope.payload)&&
+ wireDigestValid(envelope.encodedDigest)&&wireDigestValid(envelope.wireDigest)&&wireDigestValid(envelope.commitment)&&
+ envelope.commitment==expectedCommitment&&wireMetaCommitment(envelope.format,envelope.compression,envelope.encodedBytes,envelope.wireBytes,envelope.encodedDigest,envelope.wireDigest)==expectedCommitment&&sha256Bytes(envelope.payload)==envelope.wireDigest&&
+ (envelope.compression!="none"||(envelope.encodedBytes==envelope.wireBytes&&envelope.encodedDigest==envelope.wireDigest))
+}
+export fn decodeWireEnvelope(envelope:WireEnvelope,expectedCommitment:String,maxDecodedBytes:Int)->Result[String,String]{
+ if !verifyWireEnvelope(envelope,expectedCommitment,maxDecodedBytes){err(String,"wire envelope identity or budget mismatch")}else{
+  # Cap decompression at the exact declared size, itself bounded by caller policy.
+  match wireExpandPayload(envelope.payload,envelope.compression,envelope.encodedBytes){
+   err(message){err(String,"wire expansion failed")}
+   ok(raw){
+    if bytesLength(raw)!=envelope.encodedBytes||sha256Bytes(raw)!=envelope.encodedDigest{err(String,"decoded wire identity mismatch")}
+    else{if envelope.format=="cbor"{decodeCBOR(raw)}else{decodeMessagePack(raw)}}
+   }
+  }
+ }
+}
+
+# Strict unsigned Protocol Buffers wire profile; no descriptors, RPC,
+# schema interpretation, signed/zigzag or floating-point coercion.
+type ProtoUInt64=Record{hi:Int,lo:Int}
+type ProtoVarintRead=Record{value:ProtoUInt64,next:Int}
+type ProtoWireField=Record{number:Int,wire:Int,payload:Bytes}
+fn protoWord(n:Int)->Bool{0<=n&&n<=4294967295}
+fn protoUIntValid(v:ProtoUInt64)->Bool{protoWord(v.hi)&&protoWord(v.lo)}
+fn protoEmpty()->Bytes{bytesFromList(empty(Int))}
+export fn protobufEncodeVarint(v:ProtoUInt64)->Bytes{
+ require(protoUIntValid(v),"invalid unsigned protobuf word")
+ let lowPowers=[1,128,16384,2097152,268435456]
+ if v.hi==0{
+  bytesFromList(for p in filter(lowPowers,fn(p){p==1||p<=v.lo}){let q=v.lo/p;floorMod(q,128)+(if q>=128{128}else{0})})
+ }else{
+  let highPowers=[8,1024,131072,16777216,2147483648]
+  let digits=[floorMod(v.lo,128),floorMod(v.lo/128,128),floorMod(v.lo/16384,128),floorMod(v.lo/2097152,128),v.lo/268435456+floorMod(v.hi,8)*16,floorMod(v.hi/highPowers[0],128),floorMod(v.hi/highPowers[1],128),floorMod(v.hi/highPowers[2],128),floorMod(v.hi/highPowers[3],128),floorMod(v.hi/highPowers[4],128)]
+  let nonzero=filter(range(0,10),fn(i){digits[i]!=0})
+  let last=nonzero[len(nonzero)-1]
+  bytesFromList(for i in range(0,last+1){digits[i]+(if i<last{128}else{0})})
+ }
+}
+fn protoVarintEnd(raw:Bytes,offset:Int)->Int{
+ let n=bytesLength(raw)
+ require(0<=offset&&offset<n,"truncated protobuf varint")
+ let stop=if offset+10<n{offset+10}else{n}
+ let ends=filter(range(offset,stop),fn(i){byteAt(raw,i)<128})
+ require(len(ends)>0,"truncated or overlong protobuf varint")
+ let last=ends[0];let count=last-offset+1;let finalByte=byteAt(raw,last)
+ require((count==1||finalByte!=0)&&(count<10||finalByte==1),"noncanonical or overflowing protobuf varint")
+ last+1
+}
+fn protoReadVarint(raw:Bytes,offset:Int)->ProtoVarintRead{
+ let after=protoVarintEnd(raw,offset);let last=after-1
+ let decoded=fold(reverseList(range(offset,last+1)),record{hi:0,lo:0},fn(s:ProtoUInt64,i:Int)->ProtoUInt64{
+  let low=s.lo*128+floorMod(byteAt(raw,i),128)
+  let carry=low/4294967296
+  record{hi:s.hi*128+carry,lo:low-carry*4294967296}
+ })
+ require(protoUIntValid(decoded),"protobuf uint64 overflow")
+ record{value:decoded,next:last+1}
+}
+export fn protobufDecodeVarint(raw:Bytes)->ProtoUInt64{
+ require(1<=bytesLength(raw)&&bytesLength(raw)<=10,"invalid protobuf varint byte count")
+ let read=protoReadVarint(raw,0)
+ require(read.next==bytesLength(raw),"trailing protobuf varint bytes")
+ read.value
+}
+export fn protobufEncodeFixed(v:ProtoUInt64,width:Int)->Bytes{
+ require(protoUIntValid(v)&&(width==4||width==8)&&(width!=4||v.hi==0),"invalid protobuf fixed width or value")
+ let powers=[1,256,65536,16777216]
+ bytesFromList(for i in range(0,width){floorMod((if i<4{v.lo}else{v.hi})/powers[floorMod(i,4)],256)})
+}
+export fn protobufDecodeFixed(raw:Bytes)->ProtoUInt64{
+ let width=bytesLength(raw);require(width==4||width==8,"invalid protobuf fixed byte count")
+ let powers=[1,256,65536,16777216]
+ let low=sum(range(0,4),fn(i){byteAt(raw,i)*powers[i]})
+ let high=if width==4{0}else{sum(range(0,4),fn(i){byteAt(raw,i+4)*powers[i]})}
+ record{hi:high,lo:low}
+}
+fn protoFieldNumber(n:Int)->Bool{1<=n&&n<=536870911&&(n<19000||19999<n)}
+fn protoWireSupported(n:Int)->Bool{n==0||n==1||n==2||n==5}
+fn protoWireFieldValid(f:ProtoWireField)->Bool{
+ require(protoFieldNumber(f.number)&&protoWireSupported(f.wire),"invalid protobuf field number or unsupported wire type")
+ let n=bytesLength(f.payload)
+ if f.wire==0{1<=n&&n<=10&&all(range(0,n-1),fn(i){byteAt(f.payload,i)>=128})&&byteAt(f.payload,n-1)<128&&(n==1||byteAt(f.payload,n-1)>0)&&(n<10||byteAt(f.payload,n-1)==1)}else{if f.wire==1{n==8}else{if f.wire==5{n==4}else{n<=512}}}
+}
+# Payload is canonical raw varint bytes (wire 0), exact fixed-width bytes
+# (1/5), or opaque content excluding its length prefix (2).
+export fn protobufEncodeFields(fields:List[ProtoWireField])->Bytes{
+ require(len(fields)<=12&&all(fields,protoWireFieldValid),"invalid protobuf wire fields")
+ let raw=fold(fields,protoEmpty(),fn(a:Bytes,f:ProtoWireField)->Bytes{
+  let tag=protobufEncodeVarint(record{hi:0,lo:f.number*8+f.wire})
+  let value=if f.wire==2{bytesConcat(protobufEncodeVarint(record{hi:0,lo:bytesLength(f.payload)}),f.payload)}else{f.payload}
+  let next=bytesConcat(bytesConcat(a,tag),value)
+  require(bytesLength(next)<=1024,"protobuf message exceeds byte budget");next
+ })
+ raw
+}
+type ProtoMessageRead=Record{offset:Int,fields:List[ProtoWireField]}
+export fn protobufDecodeFields(raw:Bytes)->List[ProtoWireField]{
+ let n=bytesLength(raw);require(n<=1024,"protobuf message exceeds byte budget")
+ let read=fold(range(0,12),record{offset:0,fields:empty(ProtoWireField)},fn(s:ProtoMessageRead,i:Int)->ProtoMessageRead{
+  if s.offset==n{s}else{
+   let tag=protoReadVarint(raw,s.offset)
+   require(tag.value.hi==0,"protobuf tag out of range")
+   let number=tag.value.lo/8;let wire=floorMod(tag.value.lo,8)
+   require(protoFieldNumber(number)&&protoWireSupported(wire),"invalid protobuf field number or unsupported wire type")
+   let value=if wire==0{
+    let stop=protoVarintEnd(raw,tag.next)
+    record{start:tag.next,stop:stop}
+   }else{if wire==2{
+    let length=protoReadVarint(raw,tag.next)
+    require(length.value.hi==0&&length.value.lo<=512,"protobuf length exceeds field budget")
+    record{start:length.next,stop:length.next+length.value.lo}
+   }else{record{start:tag.next,stop:tag.next+(if wire==1{8}else{4})}}}
+   require(value.start<=value.stop&&value.stop<=n,"truncated protobuf field")
+   let f=record{number:number,wire:wire,payload:bytesSlice(raw,value.start,value.stop)}
+   record{offset:value.stop,fields:for j in range(0,len(s.fields)+1){if j==len(s.fields){f}else{s.fields[j]}}}
+  }
+ })
+ require(read.offset==n,"protobuf message exceeds field count budget")
+ read.fields
+}
+
+# Strict flat BSON scalar document profile. No nested documents/arrays,
+# extended JSON conversion, database driver, network, or schema.
+type BSONScalar=Record{key:String,kind:String,textValue:Option[String],integerValue:Option[Int],booleanValue:Option[Bool],binaryValue:Option[Bytes]}
+type BSONReadState=Record{offset:Int,fields:List[BSONScalar]}
+type BSONParsedScalar=Record{field:BSONScalar,next:Int}
+fn bsonKeyValid(s:String)->Bool{s!=""&&textLength(s,"bytes")<=64&&isPrintable(s)}
+fn bsonType(kind:String)->Int{
+ if kind=="doubleBits"{1}else{if kind=="string"{2}else{if kind=="binary"{5}else{if kind=="objectId"{7}else{if kind=="bool"{8}else{if kind=="datetime"{9}else{if kind=="null"{10}else{if kind=="int32"{16}else{if kind=="int64"{18}else{0}}}}}}}}}
+}
+fn bsonInt32(n:Int)->Bool{-2147483648<=n&&n<=2147483647}
+fn bsonFieldValid(x:BSONScalar)->Bool{
+ let typ=bsonType(x.kind);let text=isSome(x.textValue);let integer=isSome(x.integerValue);let boolean=isSome(x.booleanValue);let binary=isSome(x.binaryValue)
+ let data=unwrapOr(x.binaryValue,protoEmpty())
+ bsonKeyValid(x.key)&&typ!=0&&text==(typ==2)&&integer==(typ==9||typ==16||typ==18)&&boolean==(typ==8)&&binary==(typ==1||typ==5||typ==7)&&
+ (typ!=2||textLength(unwrapOr(x.textValue,""),"bytes")<=512)&&(typ!=16||bsonInt32(unwrapOr(x.integerValue,0)))&&(typ!=1||bytesLength(data)==8)&&(typ!=7||bytesLength(data)==12)&&(typ!=5||bytesLength(data)<=512)
+}
+fn bsonLE32(n:Int)->Bytes{require(bsonInt32(n),"BSON int32 out of range");protobufEncodeFixed(record{hi:0,lo:floorMod(n,4294967296)},4)}
+fn bsonLE64(n:Int)->Bytes{protobufEncodeFixed(record{hi:floorMod(floorDiv(n,4294967296),4294967296),lo:floorMod(n,4294967296)},8)}
+fn bsonReadInt32(raw:Bytes,at:Int,limit:Int)->Int{
+ require(0<=at&&at+4<=limit,"truncated BSON int32")
+ let x=protobufDecodeFixed(bytesSlice(raw,at,at+4)).lo
+ if x>=2147483648{x-4294967296}else{x}
+}
+fn bsonReadInt64(raw:Bytes,at:Int,limit:Int)->Int{
+ require(0<=at&&at+8<=limit,"truncated BSON int64")
+ let x=protobufDecodeFixed(bytesSlice(raw,at,at+8))
+ let hi=if x.hi>=2147483648{x.hi-4294967296}else{x.hi}
+ hi*4294967296+x.lo
+}
+fn bsonEncodeValue(x:BSONScalar)->Bytes{
+ let typ=bsonType(x.kind)
+ if typ==2{
+  let data=bytes(unwrapOr(x.textValue,""))
+  bytesConcat(bytesConcat(bsonLE32(bytesLength(data)+1),data),bytesFromList([0]))
+ }else{if typ==8{bytesFromList([if unwrapOr(x.booleanValue,false){1}else{0}])}else{if typ==16{bsonLE32(unwrapOr(x.integerValue,0))}else{
+  if typ==9||typ==18{bsonLE64(unwrapOr(x.integerValue,0))}else{if typ==5{
+   let data=unwrapOr(x.binaryValue,protoEmpty());bytesConcat(bytesConcat(bsonLE32(bytesLength(data)),bytesFromList([0])),data)
+  }else{if typ==1||typ==7{unwrapOr(x.binaryValue,protoEmpty())}else{protoEmpty()}}}
+ }}}
+}
+export fn bsonEncodeScalars(fields:List[BSONScalar])->Bytes{
+ require(len(fields)<=10&&all(fields,bsonFieldValid)&&len(distinctBy(fields,fn(x){x.key}))==len(fields),"invalid or duplicate BSON fields")
+ let data=fold(fields,protoEmpty(),fn(a:Bytes,x:BSONScalar)->Bytes{
+  let element=bytesConcat(bytesConcat(bytesFromList([bsonType(x.kind)]),bytes( x.key)),bytesFromList([0]))
+  let next=bytesConcat(bytesConcat(a,element),bsonEncodeValue(x))
+  require(bytesLength(next)<=1019,"BSON document exceeds byte budget");next
+ })
+ bytesConcat(bytesConcat(bsonLE32(bytesLength(data)+5),data),bytesFromList([0]))
+}
+fn bsonTextField(raw:Bytes,at:Int,limit:Int,key:String)->BSONParsedScalar{
+ let n=bsonReadInt32(raw,at,limit);let start=at+4
+ require(1<=n&&n<=513&&start+n<=limit&&byteAt(raw,start+n-1)==0,"invalid BSON string length or terminator")
+ let value=bytesToText(bytesSlice(raw,start,start+n-1))
+ require(isSome(value),"invalid BSON UTF-8 string")
+ record{field:record{key:key,kind:"string",textValue:value,integerValue:none(Int),booleanValue:none(Bool),binaryValue:none(Bytes)},next:start+n}
+}
+fn bsonBinaryField(raw:Bytes,at:Int,limit:Int,key:String,typ:Int)->BSONParsedScalar{
+ let n=if typ==5{bsonReadInt32(raw,at,limit)}else{if typ==1{8}else{12}}
+ let start=if typ==5{at+5}else{at}
+ require(0<=n&&n<=512&&start+n<=limit&&(typ!=5||byteAt(raw,at+4)==0),"invalid BSON binary length or unsupported subtype")
+ let kind=if typ==5{"binary"}else{if typ==1{"doubleBits"}else{"objectId"}}
+ record{field:record{key:key,kind:kind,textValue:none(String),integerValue:none(Int),booleanValue:none(Bool),binaryValue:some(bytesSlice(raw,start,start+n))},next:start+n}
+}
+fn bsonNumberField(raw:Bytes,at:Int,limit:Int,key:String,typ:Int)->BSONParsedScalar{
+ let n=if typ==16{bsonReadInt32(raw,at,limit)}else{bsonReadInt64(raw,at,limit)}
+ let kind=if typ==16{"int32"}else{if typ==9{"datetime"}else{"int64"}}
+ record{field:record{key:key,kind:kind,textValue:none(String),integerValue:some(n),booleanValue:none(Bool),binaryValue:none(Bytes)},next:at+(if typ==16{4}else{8})}
+}
+fn bsonReadScalar(raw:Bytes,at:Int,limit:Int,key:String,typ:Int)->BSONParsedScalar{
+ if typ==2{bsonTextField(raw,at,limit,key)}else{if typ==5||typ==1||typ==7{bsonBinaryField(raw,at,limit,key,typ)}else{
+  if typ==16||typ==9||typ==18{bsonNumberField(raw,at,limit,key,typ)}else{
+   if typ==8{
+    require(at<limit&&byteAt(raw,at)<=1,"invalid BSON boolean")
+    record{field:record{key:key,kind:"bool",textValue:none(String),integerValue:none(Int),booleanValue:some(byteAt(raw,at)==1),binaryValue:none(Bytes)},next:at+1}
+   }else{
+    require(typ==10,"unsupported BSON element type")
+    record{field:record{key:key,kind:"null",textValue:none(String),integerValue:none(Int),booleanValue:none(Bool),binaryValue:none(Bytes)},next:at}
+   }
+  }
+ }}
+}
+export fn bsonDecodeScalars(raw:Bytes)->List[BSONScalar]{
+ let n=bytesLength(raw)
+ require(5<=n&&n<=1024&&bsonReadInt32(raw,0,n)==n&&byteAt(raw,n-1)==0,"invalid BSON document length or terminator")
+ let limit=n-1
+ let result=fold(range(0,10),record{offset:4,fields:empty(BSONScalar)},fn(s:BSONReadState,i:Int)->BSONReadState{
+  if s.offset==limit{s}else{
+   require(s.offset<limit,"invalid BSON element offset")
+   let typ=byteAt(raw,s.offset)
+   require(typ==1||typ==2||typ==5||typ==7||typ==8||typ==9||typ==10||typ==16||typ==18,"unsupported BSON element type")
+   let keyStart=s.offset+1;let keyLimit=if keyStart+65<limit{keyStart+65}else{limit}
+   let end=unwrapOr(find(range(keyStart,keyLimit),fn(j){byteAt(raw,j)==0}),-1)
+   require(keyStart<end,"empty or unterminated BSON field name")
+   let key=unwrapOr(bytesToText(bytesSlice(raw,keyStart,end)),"")
+   require(bsonKeyValid(key)&&!any(s.fields,fn(x){x.key==key}),"invalid UTF-8 or duplicate BSON field name")
+   let item=bsonReadScalar(raw,end+1,limit,key,typ)
+   record{offset:item.next,fields:for j in range(0,len(s.fields)+1){if j==len(s.fields){item.field}else{s.fields[j]}}}
+  }
+ })
+ require(result.offset==limit,"BSON document exceeds field count budget")
+ result.fields
+}

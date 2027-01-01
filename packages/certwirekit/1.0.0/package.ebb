@@ -1,0 +1,254 @@
+# Bounded ASN.1 DER/TLV and X.509 common metadata profile.
+# No private keys, signature verification, trust decisions or network.
+type DERElement=Record{classCode:Int,constructed:Bool,tag:Int,offset:Int,headerBytes:Int,length:Int,valueOffset:Int,end:Int}
+type DERIdentifier=Record{classCode:Int,constructed:Bool,tag:Int,next:Int}
+type DERNode=Record{depth:Int,element:DERElement}
+type DERInspectionState=Record{at:Int,ends:List[Int],node:Option[DERNode]}
+type X509ExtensionMeta=Record{oid:String,critical:Bool,valueOffset:Int,valueLength:Int,valueDigest:String}
+type X509SANMeta=Record{tag:Int,dnsName:Option[String],ipHex:Option[String],valueDigest:String}
+type X509ExtensionParsed=Record{meta:X509ExtensionMeta,value:DERElement}
+type X509ExtensionParts=Record{oid:DERElement,critical:Bool,value:DERElement}
+fn derHighIdentifier(raw:Bytes,at:Int,limit:Int)->Record{tag:Int,next:Int}{
+ let start=at+1;let stop=if start+3<limit{start+3}else{limit}
+ let end=unwrapOr(find(range(start,stop),fn(i){byteAt(raw,i)<128}),-1)
+ require(start<=end&&byteAt(raw,start)!=128,"invalid high DER tag encoding")
+ let tag=fold(range(start,end+1),0,fn(a:Int,i:Int)->Int{a*128+floorMod(byteAt(raw,i),128)})
+ require(31<=tag&&tag<=65535,"nonminimal or oversized DER tag")
+ record{tag:tag,next:end+1}
+}
+fn derRead(raw:Bytes,at:Int,limit:Int)->DERElement{
+ require(0<=at&&at<limit&&limit<=bytesLength(raw),"DER offset outside input")
+ let first=byteAt(raw,at);let low=floorMod(first,32);let cls=first/64
+ require(cls!=0||low!=0,"DER end-of-content tag prohibited")
+ let id=if low<31{record{tag:low,next:at+1}}else{derHighIdentifier(raw,at,limit)}
+ let p=id.next;require(p<limit,"truncated DER length")
+ let b=byteAt(raw,p);let count=if b<128{0}else{b-128}
+ require(count==0||(1<=count&&count<=2&&p+1+count<=limit&&byteAt(raw,p+1)>0),"indefinite, oversized or noncanonical DER length")
+ require(b!=128,"indefinite DER length")
+ let length=if count==0{b}else{if count==1{byteAt(raw,p+1)}else{byteAt(raw,p+1)*256+byteAt(raw,p+2)}}
+ let start=p+1+count;let end=start+length
+ require((count==0||length>=128)&&end<=limit,"DER nonminimal length or value exceeds container")
+ record{classCode:cls,constructed:floorMod(first/32,2)==1,tag:id.tag,offset:at,headerBytes:start-at,length:length,valueOffset:start,end:end}
+}
+fn derTag(e:DERElement,cls:Int,tag:Int,constructed:Bool)->Bool{e.classCode==cls&&e.tag==tag&&e.constructed==constructed}
+fn derExpect(e:DERElement,cls:Int,tag:Int,constructed:Bool)->DERElement{
+ require(derTag(e,cls,tag,constructed),"unexpected DER element tag or form");e
+}
+fn derChildren(raw:Bytes,parent:DERElement,maximum:Int)->List[DERElement]{
+ require(parent.constructed&&1<=maximum&&maximum<=16,"invalid DER child container")
+ let states=scan(range(0,maximum),record{at:parent.valueOffset,element:none(DERElement)},fn(s,i){
+  if s.at==parent.end{record{at:s.at,element:none(DERElement)}}else{
+   let e=derRead(raw,s.at,parent.end)
+   record{at:e.end,element:some(e)}
+  }
+ })
+ require(states[len(states)-1].at==parent.end,"DER child count exceeds profile")
+ filterMap(states,fn(s){s.element})
+}
+fn derIntegerCheck(raw:Bytes,e:DERElement)->Bool{
+ require(0<e.length,"empty DER INTEGER")
+ if e.length==1{true}else{
+  let a=byteAt(raw,e.valueOffset);let b=byteAt(raw,e.valueOffset+1)
+  !(a==0&&b<128||a==255&&b>=128)
+ }
+}
+fn derBitStringCheck(raw:Bytes,e:DERElement)->Bool{
+ require(0<e.length,"empty DER BIT STRING")
+ let unused=byteAt(raw,e.valueOffset)
+ 0<=unused&&unused<=7&&(if e.length==1{unused==0}else{floorMod(byteAt(raw,e.end-1),[1,2,4,8,16,32,64,128][unused])==0})
+}
+fn derOID(raw:Bytes,e:DERElement)->String{
+ require(derTag(e,0,6,false)&&0<e.length&&e.length<=64,"invalid OID tag or length")
+ let state=fold(range(e.valueOffset,e.end),record{acc:0,run:0,arcs:empty(Int)},fn(s,i){
+  let b=byteAt(raw,i);let low=floorMod(b,128)
+  require((s.run>0||b!=128)&&s.run<5&&s.acc<=(2147483647-low)/128,"noncanonical or oversized DER OID arc")
+  let value=s.acc*128+low
+  if b>=128{record{acc:value,run:s.run+1,arcs:s.arcs}}else{
+   require(len(s.arcs)<15,"too many DER OID arcs")
+   record{acc:0,run:0,arcs:for j in range(0,len(s.arcs)+1){if j==len(s.arcs){value}else{s.arcs[j]}}}
+  }
+ })
+ require(state.run==0&&len(state.arcs)>0,"truncated DER OID arc")
+ let first=if state.arcs[0]<40{0}else{if state.arcs[0]<80{1}else{2}}
+ join(flatMap([[toText(first),toText(state.arcs[0]-first*40)],for a in slice(state.arcs,1,len(state.arcs)){toText(a)}],fn(xs:List[String])->List[String]{xs}),".")
+}
+fn derPrimitiveReview(raw:Bytes,e:DERElement)->Bool{
+ if e.classCode!=0{true}else{
+  if e.tag==16||e.tag==17{e.constructed}else{
+   if len(intersectList([e.tag],[1,2,3,4,5,6,12,19,22,23,24]))==0{true}else{
+    if e.constructed{false}else{
+     if e.tag==1{e.length==1&&(byteAt(raw,e.valueOffset)==0||byteAt(raw,e.valueOffset)==255)}else{
+      if e.tag==2{derIntegerCheck(raw,e)}else{if e.tag==3{derBitStringCheck(raw,e)}else{if e.tag==5{e.length==0}else{if e.tag==6{let name=derOID(raw,e);true}else{true}}}}
+     }
+    }
+   }
+  }
+ }
+}
+# Structural tree inspection, not complete DER canonical validation of every
+# universal type (SET sorting and unsupported semantic string types excluded).
+export fn derWireInspect(raw:Bytes)->Record{digest:String,nodes:List[DERNode]}{
+ let n=bytesLength(raw);require(2<=n&&n<=4096,"DER input size outside profile")
+ let root=derRead(raw,0,n);require(root.end==n,"trailing DER root bytes")
+ let states=scan(range(0,24),record{at:0,ends:empty(Int),node:none(DERNode)},fn(s:DERInspectionState,i:Int)->DERInspectionState{
+  if s.at==n{record{at:s.at,ends:s.ends,node:none(DERNode)}}else{
+   let active=filter(s.ends,fn(end){s.at<end})
+   let limit=if len(active)==0{n}else{active[len(active)-1]}
+   require(len(active)<=8,"DER tree depth exceeds profile")
+   let e=derRead(raw,s.at,limit)
+   require(derPrimitiveReview(raw,e),"invalid DER universal primitive form")
+   let node=record{depth:len(active),element:e}
+   let nested=e.constructed&&e.length>0
+   let ends=if nested{for j in range(0,len(active)+1){if j==len(active){e.end}else{active[j]}}}else{active}
+   record{at:if nested{e.valueOffset}else{e.end},ends:ends,node:some(node)}
+  }
+ })
+ require(states[len(states)-1].at==n,"DER tree node count exceeds profile")
+ record{digest:sha256Bytes(raw),nodes:filterMap(states,fn(s){s.node})}
+}
+export fn derWireOID(raw:Bytes)->String{
+ let n=bytesLength(raw);require(2<=n&&n<=68,"DER OID input size outside profile")
+ let e=derRead(raw,0,n);require(e.end==n,"trailing DER OID bytes");derOID(raw,e)
+}
+fn x509Pattern(s:String,p:String)->Bool{matchResult(regexFindAll(s,p,1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn x509Algorithm(raw:Bytes,e:DERElement)->String{
+ let rows=derChildren(raw,derExpect(e,0,16,true),2)
+ require(1<=len(rows)&&len(rows)<=2,"invalid X.509 algorithm identifier")
+ if len(rows)==2{require(derPrimitiveReview(raw,rows[1]),"invalid X.509 algorithm parameters")}else{require(true,"algorithm")}
+ derOID(raw,rows[0])
+}
+fn x509Time(raw:Bytes,e:DERElement)->Int{
+ require(derTag(e,0,23,false)||derTag(e,0,24,false),"unsupported X.509 validity time type")
+ let value=unwrapOr(bytesToText(bytesSlice(raw,e.valueOffset,e.end)),"")
+ let utc=e.tag==23
+ require((if utc{textLength(value)==13}else{textLength(value)==15})&&x509Pattern(value,"^[0-9]+Z$"),"invalid X.509 time syntax")
+ let digits=if utc{2}else{4}
+ let yearRaw=unwrapOr(tryParseInt(sliceText(value,0,digits)),-1)
+ let year=if utc{if yearRaw>=50{1900+yearRaw}else{2000+yearRaw}}else{yearRaw}
+ require(1<=year&&year<=9999&&(utc||year>=2050),"noncanonical X.509 validity year encoding")
+ let yearText=(if year<10{"000"}else{if year<100{"00"}else{if year<1000{"0"}else{""}}})+toText(year)
+ let date=tryParseDate(yearText+"-"+sliceText(value,digits,digits+2)+"-"+sliceText(value,digits+2,digits+4))
+ let h=unwrapOr(tryParseInt(sliceText(value,digits+4,digits+6)),-1);let m=unwrapOr(tryParseInt(sliceText(value,digits+6,digits+8)),-1);let sec=unwrapOr(tryParseInt(sliceText(value,digits+8,digits+10)),-1)
+ require(isSome(date)&&0<=h&&h<=23&&0<=m&&m<=59&&0<=sec&&sec<=59,"invalid X.509 civil time")
+ unwrapOr(date,0)*86400+h*3600+m*60+sec
+}
+fn x509DNSValid(s:String)->Bool{
+ let name=if startsWith(s,"*."){sliceText(s,2,textLength(s))}else{s}
+ let labels=split(name,".")
+ s!=""&&textLength(s)<=253&&len(labels)<=12&&all(labels,fn(x){0<textLength(x)&&textLength(x)<=63&&x509Pattern(x,"^[A-Za-z0-9-]+$")&&!startsWith(x,"-")&&!endsWith(x,"-")})&&x509Pattern(name,".*[A-Za-z].*")
+}
+fn x509SAN(raw:Bytes,value:DERElement)->List[X509SANMeta]{
+ let seq=derExpect(derRead(raw,value.valueOffset,value.end),0,16,true);require(seq.end==value.end,"trailing X.509 SAN extension bytes")
+ let names=derChildren(raw,seq,8);require(len(names)>0,"empty X.509 SAN extension")
+ for name in names{
+  require(name.classCode==2&&0<=name.tag&&name.tag<=8&&name.constructed==(name.tag==0||name.tag==3||name.tag==4||name.tag==5),"invalid GeneralName tag or form")
+  let data=bytesSlice(raw,name.valueOffset,name.end)
+  let dns=if name.tag==2{
+   require(!name.constructed,"invalid constructed dNSName")
+   let s=unwrapOr(bytesToText(data),"");require(x509DNSValid(s),"invalid ASCII DNS SAN");some(lower(s))
+  }else{none(String)}
+  let ip=if name.tag==7{
+   require(!name.constructed&&(name.length==4||name.length==16),"invalid IP SAN length");some(bytesToHex(data))
+  }else{none(String)}
+  record{tag:name.tag,dnsName:dns,ipHex:ip,valueDigest:sha256Bytes(data)}
+ }
+}
+fn x509ExtensionParts(raw:Bytes,e:DERElement)->X509ExtensionParts{
+ let rows=derChildren(raw,derExpect(e,0,16,true),3)
+ require(len(rows)==2||len(rows)==3,"invalid X.509 extension shape")
+ let oid=derExpect(rows[0],0,6,false)
+ let critical=len(rows)==3
+ require(!critical||(derTag(rows[1],0,1,false)&&rows[1].length==1&&byteAt(raw,rows[1].valueOffset)==255),"invalid explicit critical extension Boolean")
+ record{oid:oid,critical:critical,value:derExpect(rows[len(rows)-1],0,4,false)}
+}
+fn x509ReadExtension(raw:Bytes,e:DERElement)->X509ExtensionParsed{
+ let x=x509ExtensionParts(raw,e);let oid=derOID(raw,x.oid);let value=x.value
+ record{meta:record{oid:oid,critical:x.critical,valueOffset:value.valueOffset,valueLength:value.length,valueDigest:sha256Bytes(bytesSlice(raw,value.valueOffset,value.end))},value:value}
+}
+fn x509FullDigest(raw:Bytes,e:DERElement)->String{sha256Bytes(bytesSlice(raw,e.offset,e.end))}
+fn x509ExtensionElements(raw:Bytes,fields:List[DERElement],shift:Int,version:Int)->List[DERElement]{
+ if len(fields)==7+shift{
+  require(version==3,"X.509 extensions require v3")
+  let wrapper=derExpect(fields[6+shift],2,3,true);let enc=derChildren(raw,wrapper,1);require(len(enc)==1,"invalid X.509 extension wrapper")
+  let rows=derChildren(raw,derExpect(enc[0],0,16,true),6);require(len(rows)>0,"empty X.509 extensions")
+  rows
+ }else{empty(DERElement)}
+}
+fn x509ExtensionRows(raw:Bytes,rows:List[DERElement])->List[X509ExtensionParsed]{
+ let result=for e in rows{x509ReadExtension(raw,e)}
+ require(len(distinctBy(result,fn(x){x.meta.oid}))==len(result),"duplicate X.509 extension OID")
+ result
+}
+export fn x509WireMetadata(raw:Bytes)->Record{version:Int,serialBytes:Int,notBefore:Int,notAfter:Int,signatureOID:String,publicKeyOID:String,certificateDigest:String,spkiDigest:String,issuerDigest:String,subjectDigest:String,extensionCount:Int}{
+ let n=bytesLength(raw);require(2<=n&&n<=4096,"X.509 DER input size outside profile")
+ let root=derExpect(derRead(raw,0,n),0,16,true);require(root.end==n,"trailing X.509 bytes")
+ let outer=derChildren(raw,root,3);require(len(outer)==3,"invalid X.509 Certificate envelope")
+ let tbs=derExpect(outer[0],0,16,true);let sig=x509Algorithm(raw,outer[1])
+ let signature=derExpect(outer[2],0,3,false);require(signature.length>1&&derBitStringCheck(raw,signature)&&byteAt(raw,signature.valueOffset)==0,"invalid X.509 signature BIT STRING")
+ let fields=derChildren(raw,tbs,8)
+ require(len(fields)>=6,"missing X.509 TBSCertificate fields")
+ let explicit=derTag(fields[0],2,0,true)
+ let shift=if explicit{1}else{0}
+ let version=if explicit{
+  let v=derChildren(raw,fields[0],1);require(len(v)==1&&derTag(v[0],0,2,false)&&v[0].length==1,"invalid X.509 explicit version")
+  let value=byteAt(raw,v[0].valueOffset);require(value==1||value==2,"noncanonical or unsupported X.509 version");value+1
+ }else{1}
+ require(len(fields)==6+shift||len(fields)==7+shift,"unsupported optional X.509 TBSCertificate fields")
+ let serial=derExpect(fields[shift],0,2,false)
+ require(1<=serial.length&&serial.length<=20&&derIntegerCheck(raw,serial)&&byteAt(raw,serial.valueOffset)<128&&(serial.length>1||byteAt(raw,serial.valueOffset)>0),"invalid X.509 positive serial INTEGER")
+ let inner=derExpect(fields[shift+1],0,16,true);require(bytesSlice(raw,inner.offset,inner.end)==bytesSlice(raw,outer[1].offset,outer[1].end),"signature algorithm metadata mismatch")
+ let issuer=derExpect(fields[shift+2],0,16,true)
+ let validity=derChildren(raw,derExpect(fields[shift+3],0,16,true),2);require(len(validity)==2,"invalid X.509 validity sequence")
+ let notBefore=x509Time(raw,validity[0]);let notAfter=x509Time(raw,validity[1]);require(notBefore<=notAfter,"reversed X.509 validity")
+ let subject=derExpect(fields[shift+4],0,16,true);let spki=derExpect(fields[shift+5],0,16,true)
+ let pk=derChildren(raw,spki,2);require(len(pk)==2,"invalid X.509 SubjectPublicKeyInfo")
+ let pub=x509Algorithm(raw,pk[0]);let bits=derExpect(pk[1],0,3,false);require(bits.length>1&&derBitStringCheck(raw,bits),"invalid X.509 public key BIT STRING")
+ let count=len(x509ExtensionElements(raw,fields,shift,version))
+ record{version:version,serialBytes:serial.length,notBefore:notBefore,notAfter:notAfter,signatureOID:sig,publicKeyOID:pub,certificateDigest:sha256Bytes(raw),spkiDigest:x509FullDigest(raw,spki),issuerDigest:x509FullDigest(raw,issuer),subjectDigest:x509FullDigest(raw,subject),extensionCount:count}
+}
+
+# Independent SAN view: structurally validates the outer/TBS/extension
+# containers; validity, signature algorithm and SPKI checks belong to
+# x509WireMetadata. Neither function establishes cryptographic trust.
+fn x509WireExtensionElements(raw:Bytes)->List[DERElement]{
+ let n=bytesLength(raw);require(2<=n&&n<=4096,"X.509 DER input size outside profile")
+ let root=derExpect(derRead(raw,0,n),0,16,true);require(root.end==n,"trailing X.509 bytes")
+ let outer=derChildren(raw,root,3);require(len(outer)==3,"invalid X.509 Certificate envelope")
+ let fields=derChildren(raw,derExpect(outer[0],0,16,true),8)
+ require(len(fields)>=6,"missing X.509 TBSCertificate fields")
+ let explicit=derTag(fields[0],2,0,true);let shift=if explicit{1}else{0}
+ let version=if explicit{
+  let v=derChildren(raw,fields[0],1);require(len(v)==1&&derTag(v[0],0,2,false)&&v[0].length==1,"invalid X.509 explicit version")
+  let value=byteAt(raw,v[0].valueOffset);require(value==1||value==2,"noncanonical or unsupported X.509 version");value+1
+ }else{1}
+ require(len(fields)==6+shift||len(fields)==7+shift,"unsupported optional X.509 TBSCertificate fields")
+ x509ExtensionElements(raw,fields,shift,version)
+}
+export fn x509WireExtensions(raw:Bytes)->List[X509ExtensionMeta]{
+ for x in x509ExtensionRows(raw,x509WireExtensionElements(raw)){x.meta}
+}
+fn x509OIDShape(raw:Bytes,e:DERElement)->Bool{
+ require(0<e.length&&e.length<=64,"invalid OID length")
+ let state=fold(range(e.valueOffset,e.end),record{acc:0,run:0,arcs:0},fn(s,i){
+  let b=byteAt(raw,i);let low=floorMod(b,128)
+  require((s.run>0||b!=128)&&s.run<5&&s.acc<=(2147483647-low)/128,"noncanonical or oversized DER OID arc")
+  if b>=128{record{acc:s.acc*128+low,run:s.run+1,arcs:s.arcs}}else{record{acc:0,run:0,arcs:s.arcs+1}}
+ })
+ state.run==0&&0<state.arcs&&state.arcs<=15
+}
+export fn x509WireSAN(raw:Bytes)->List[X509SANMeta]{
+ let extensions=for e in x509WireExtensionElements(raw){
+  let p=x509ExtensionParts(raw,e);require(x509OIDShape(raw,p.oid),"invalid extension OID")
+  record{oidHex:bytesToHex(bytesSlice(raw,p.oid.valueOffset,p.oid.end)),value:p.value}
+ }
+ require(len(distinctBy(extensions,fn(x){x.oidHex}))==len(extensions),"duplicate X.509 extension OID")
+ let found=filter(extensions,fn(x){x.oidHex=="551d11"})
+ if len(found)==0{empty(X509SANMeta)}else{x509SAN(raw,found[0].value)}
+}
+
+# For dense certificates, use the SAN extension valueOffset/valueLength
+# from x509WireExtensions and pass that exact DER slice in a separate call.
+export fn x509WireSANValue(raw:Bytes)->List[X509SANMeta]{
+ let n=bytesLength(raw);require(2<=n&&n<=4096,"SAN DER value size outside profile")
+ x509SAN(raw,record{classCode:0,constructed:false,tag:4,offset:0,headerBytes:0,length:n,valueOffset:0,end:n})
+}

@@ -1,0 +1,113 @@
+# Offline typed data validation; diagnostics never include source values.
+type Column=Record{name: String,kind: String,required: Bool}
+type CSVResult=Record{valid: Bool,code: String,row: Int,column: Int,line: Int,character: Int}
+type JSONResult=Record{valid: Bool,code: String,path: String,nearByte: Int}
+
+export fn csvSchema(text: String,separator: String,columns: List[Column])->CSVResult {
+  csvSchemaCheck(text,separator,columns)
+}
+export fn jsonIntegers(text: String)->JSONResult {jsonValidate(Dict[Int],text)}
+export fn jsonTexts(text: String)->JSONResult {jsonValidate(Dict[String],text)}
+export fn jsonIntRows(text: String)->JSONResult {jsonValidate(List[List[Int]],text)}
+
+export fn jsonNullableTextFields(text:String)->JSONResult {jsonValidate(Dict[Option[String]],text)}
+export fn jsonBooleanRows(text:String)->JSONResult {jsonValidate(List[List[Bool]],text)}
+
+
+# Private field and matrix policy reviews. Return schema labels, row indices
+# and counts; never echo source values or names of unknown input fields.
+type SchemaIntField=Record{name:String,required:Bool,min:Int,max:Int}
+type SchemaTextField=Record{name:String,required:Bool,min:Int,max:Int}
+type SchemaFieldReview=Record{valid:Bool,code:String,missing:List[String],invalid:List[String],unknown:Int}
+type SchemaMatrixReview=Record{valid:Bool,code:String,rows:Int,columns:Int,invalidRows:List[Int]}
+fn schemaName(s:String)->Bool {matchResult(regexFindAll(s,"^[A-Za-z_][A-Za-z0-9_]{0,63}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn schemaBody(raw:String)->Bool{textLength(raw)<8193}
+fn schemaIssue(code:String)->SchemaFieldReview{record{valid:false,code:code,missing:empty(String),invalid:empty(String),unknown:0}}
+fn schemaFieldReport(missing:List[String],bad:List[String],unknown:Int)->SchemaFieldReview{
+ let valid=len(missing)==0&&len(bad)==0&&unknown==0
+ record{valid:valid,code:if valid{"ok"}else{"field-policy"},missing:missing,invalid:bad,unknown:unknown}
+}
+export fn schemaIntegerFields(raw:String,specs:List[SchemaIntField])->SchemaFieldReview{
+ require(0<len(specs)&&len(specs)<33&&all(specs,fn(s:SchemaIntField)->Bool{schemaName(s.name)&&!(s.max<s.min)})&&len(distinctBy(specs,fn(s:SchemaIntField)->String{s.name}))==len(specs),"invalid integer field schema")
+ require(schemaBody(raw),"schema input too large")
+ if !jsonValidate(Dict[Int],raw).valid {schemaIssue("invalid-int-object")}else{
+  let data=jsonDecode(Dict[Int],raw)
+  let present=keys(data)
+  if 64<len(present){schemaIssue("too-many-fields")}else{
+   let names=for s in specs{s.name}
+   fn exists(s:SchemaIntField)->Bool{isSome(lookup(data,s.name))}
+   fn invalid(s:SchemaIntField)->Bool{if exists(s){data[s.name]<s.min||s.max<data[s.name]}else{false}}
+   let missing=for s in filter(specs,fn(s:SchemaIntField)->Bool{s.required&&!exists(s)}){s.name}
+   let bad=for s in filter(specs,invalid){s.name}
+   schemaFieldReport(missing,bad,len(diffList(present,names)))
+  }
+ }
+}
+export fn schemaTextFields(raw:String,specs:List[SchemaTextField])->SchemaFieldReview{
+ require(0<len(specs)&&len(specs)<33&&all(specs,fn(s:SchemaTextField)->Bool{schemaName(s.name)&&!(s.min<0)&&!(s.max<s.min)&&s.max<513})&&len(distinctBy(specs,fn(s:SchemaTextField)->String{s.name}))==len(specs),"invalid text field schema")
+ require(schemaBody(raw),"schema input too large")
+ if !jsonValidate(Dict[String],raw).valid {schemaIssue("invalid-text-object")}else{
+  let data=jsonDecode(Dict[String],raw)
+  let present=keys(data)
+  if 64<len(present){schemaIssue("too-many-fields")}else{
+   let names=for s in specs{s.name}
+   fn exists(s:SchemaTextField)->Bool{isSome(lookup(data,s.name))}
+   fn invalid(s:SchemaTextField)->Bool{if exists(s){let value=data[s.name];let n=textLength(value);n<s.min||s.max<n||(s.required&&trim(value)=="")||!isPrintable(value)}else{false}}
+   let missing=for s in filter(specs,fn(s:SchemaTextField)->Bool{s.required&&!exists(s)}){s.name}
+   let bad=for s in filter(specs,invalid){s.name}
+   schemaFieldReport(missing,bad,len(diffList(present,names)))
+  }
+ }
+}
+export fn schemaIntegerMatrix(raw:String,minRows:Int,maxRows:Int,minColumns:Int,maxColumns:Int,rectangular:Bool)->SchemaMatrixReview{
+ require(!(minRows<0)&&!(maxRows<minRows)&&maxRows<65&&!(minColumns<0)&&!(maxColumns<minColumns)&&maxColumns<65,"invalid matrix schema")
+ require(schemaBody(raw),"schema input too large")
+ if !jsonValidate(List[List[Int]],raw).valid{record{valid:false,code:"invalid-int-matrix",rows:0,columns:0,invalidRows:empty(Int)}}else{
+  let rows=jsonDecode(List[List[Int]],raw)
+  let count=len(rows)
+  let cols=if count==0{0}else{len(rows[0])}
+  if 128<count{record{valid:false,code:"too-many-rows",rows:count,columns:cols,invalidRows:empty(Int)}}else{
+   let bad=for i in filter(range(0,count),fn(i:Int)->Bool{let n=len(rows[i]);n<minColumns||maxColumns<n||(rectangular&&n!=cols)}){i+1}
+   let valid=!(count<minRows)&&!(maxRows<count)&&len(bad)==0
+   record{valid:valid,code:if valid{"ok"}else{"shape-policy"},rows:count,columns:cols,invalidRows:bad}
+  }
+ }
+}
+
+# Declarative migration evidence. Digests refer to immutable reviewed artifacts;
+# no SQL text or execution, and destructive migrations never receive a plan.
+type MigrationFact=Record{id:String,digest:String,dependsOn:List[String],risk:String}
+type MigrationApplied=Record{id:String,digest:String}
+type MigrationPolicy=Record{manifestPin:String,ledgerPin:String,maximumPending:Int}
+type MigrationEdge=Record{from:Int,to:Int,cost:Int}
+fn migrationHash(s:String)->Bool{textLength(s)==64&&matchResult(regexFindAll(s,"^[a-f0-9]{64}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn migrationName(s:String)->Bool{schemaName(s)}
+fn migrationValid(m:MigrationFact)->Bool{migrationName(m.id)&&migrationHash(m.digest)&&len(m.dependsOn)<=4&&all(m.dependsOn,migrationName)&&len(uniqueList(m.dependsOn))==len(m.dependsOn)&&len(intersectList(m.dependsOn,[m.id]))==0&&(m.risk=="safe"||m.risk=="review"||m.risk=="destructive")}
+fn migrationFactsValid(rows:List[MigrationFact])->Bool{0<len(rows)&&len(rows)<=12&&all(rows,migrationValid)&&len(distinctBy(rows,fn(x){x.id}))==len(rows)}
+fn migrationLedgerValid(rows:List[MigrationApplied])->Bool{len(rows)<=12&&all(rows,fn(x){migrationName(x.id)&&migrationHash(x.digest)})&&len(distinctBy(rows,fn(x){x.id}))==len(rows)}
+fn migrationManifestCommit(rows:List[MigrationFact])->String{
+ let ordered=sortBy(rows,fn(x){x.id});let canonical=for x in ordered{record{id:x.id,digest:x.digest,dependsOn:sortBy(x.dependsOn,fn(s:String){s}),risk:x.risk}}
+ sha256Text(jsonEncodeCanonical(record{format:"ebb-migration-manifest-v1",items:canonical}))
+}
+fn migrationLedgerCommit(rows:List[MigrationApplied])->String{sha256Text(jsonEncodeCanonical(record{format:"ebb-migration-ledger-v1",items:rows}))}
+export fn migrationManifestHash(rows:List[MigrationFact])->String{require(migrationFactsValid(rows),"invalid migration manifest");migrationManifestCommit(rows)}
+export fn migrationLedgerHash(rows:List[MigrationApplied])->String{require(migrationLedgerValid(rows),"invalid migration ledger");migrationLedgerCommit(rows)}
+# Pending order is deterministic for the canonical ID-sorted graph. The entire
+# plan is blocked by any ledger conflict, missing edge, cycle or unsafe pending step.
+export fn migrationPlanReview(rows:List[MigrationFact],ledger:List[MigrationApplied],p:MigrationPolicy)->Record{allowed:Bool,reason:String,manifestDigest:String,ledgerDigest:String,applied:Int,pending:Int,blocked:List[String],steps:List[MigrationApplied]}{
+ require(migrationFactsValid(rows)&&migrationLedgerValid(ledger)&&migrationHash(p.manifestPin)&&migrationHash(p.ledgerPin)&&0<=p.maximumPending&&p.maximumPending<=12,"invalid migration evidence or policy")
+ let canonical=sortBy(rows,fn(x){x.id});let names=for x in canonical{x.id};let positions=dictFromPairs(names,range(0,len(names)))
+ let appliedNames=for x in ledger{x.id};let appliedPositions=dictFromPairs(appliedNames,range(0,len(ledger)))
+ let manifest=migrationManifestCommit(rows);let snapshot=migrationLedgerCommit(ledger)
+ let missingEdges=filter(canonical,fn(x){len(diffList(x.dependsOn,names))!=0})
+ let conflicts=filter(ledger,fn(x){if !has(positions,x.id){true}else{canonical[positions[x.id]].digest!=x.digest}})
+ let prerequisiteConflicts=filter(ledger,fn(x){if !has(positions,x.id){true}else{let deps=canonical[positions[x.id]].dependsOn;any(deps,fn(s:String){!has(appliedPositions,s)||appliedPositions[x.id]<=appliedPositions[s]})}})
+ let edges=if len(missingEdges)!=0{empty(MigrationEdge)}else{flatMap(range(0,len(canonical)),fn(i:Int)->List[MigrationEdge]{for s in canonical[i].dependsOn{record{from:positions[s],to:i,cost:1}}})}
+ let sequence=if len(missingEdges)!=0{none(List[Int])}else{graphTopologicalOrder(len(canonical),edges)}
+ let pending=filter(canonical,fn(x){!has(appliedPositions,x.id)})
+ let blocked=for x in filter(pending,fn(x){x.risk!="safe"}){x.id}
+ let reason=if manifest!=p.manifestPin{"manifest-drift"}else{if snapshot!=p.ledgerPin{"ledger-drift"}else{if len(missingEdges)!=0{"unknown-dependency"}else{if !isSome(sequence){"dependency-cycle"}else{if len(conflicts)!=0{"ledger-conflict"}else{if len(prerequisiteConflicts)!=0{"ledger-order-conflict"}else{if len(blocked)!=0{"risk-review-required"}else{if p.maximumPending<len(pending){"pending-budget"}else{"ready"}}}}}}}}
+ let allowed=reason=="ready"
+ let order=if allowed{filter(unwrapOr(sequence,empty(Int)),fn(i:Int){!has(appliedPositions,canonical[i].id)})}else{empty(Int)}
+ record{allowed:allowed,reason:reason,manifestDigest:manifest,ledgerDigest:snapshot,applied:len(ledger),pending:len(pending),blocked:blocked,steps:for i in order{record{id:canonical[i].id,digest:canonical[i].digest}}}
+}

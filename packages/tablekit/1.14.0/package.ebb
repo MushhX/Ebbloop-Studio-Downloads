@@ -1,0 +1,399 @@
+import {labelKey, safeLabels} from "pkg:textkit@1.3.0"
+type Projection = Record{header: List[String], rows: List[List[String]]}
+
+# Match headers case-insensitively with NFC normalization; keep desired display names.
+export fn selectColumns(headers: List[String], rows: List[List[String]], desired: List[String]) -> Projection {
+  require(0 < len(headers) && len(headers) < 129 && 0 < len(desired) &&
+    len(desired) < 129 && len(rows) < 2049, "invalid header or table size")
+  let cleaned = safeLabels(headers)
+  let wanted = safeLabels(desired)
+  require(len(cleaned) == len(headers) && len(wanted) == len(desired), "blank or duplicate header")
+  fn complete(row: List[String]) -> Bool { len(row) == len(headers) }
+  require(all(rows,complete), "row does not match header width")
+  fn column(target: String) -> Int {
+    fn matching(i: Int) -> Bool { labelKey(cleaned[i]) == labelKey(target) }
+    let found = filter(range(0,len(cleaned)),matching)
+    require(len(found) == 1, "unknown requested column")
+    found[0]
+  }
+  let indices = for target in wanted { column(target) }
+  require(len(indices) * len(rows) < 16385, "projected output exceeds 16384 cells")
+  fn select(row: List[String]) -> List[String] { for index in indices { row[index] } }
+  record{header: wanted, rows: for row in rows { select(row) }}
+}
+
+export fn matchingRows(headers: List[String], rows: List[List[String]], columnName: String, needle: String) -> List[Int] {
+  let selected = selectColumns(headers,rows,[columnName]).rows
+  let query = labelKey(needle)
+  fn matches(i: Int) -> Bool { labelKey(selected[i][0])==query }
+  filter(range(0,len(selected)),matches)
+}
+
+fn validatedTable(headers: List[String],rows: List[List[String]]) -> Projection { selectColumns(headers,rows,headers) }
+fn columnValues(headers: List[String],rows: List[List[String]],name: String) -> List[String] {
+  for row in selectColumns(headers,rows,[name]).rows { row[0] }
+}
+type CellCount = Record{cell: String,count: Int}
+
+export fn tableShape(headers: List[String],rows: List[List[String]]) -> Record{columns: Int,rows: Int} {
+  let tab=validatedTable(headers,rows)
+  record{columns:len(tab.header),rows:len(tab.rows)}
+}
+export fn tableColumn(headers: List[String],rows: List[List[String]],name: String) -> List[String] { columnValues(headers,rows,name) }
+export fn tableCell(headers: List[String],rows: List[List[String]],name: String,row: Int) -> Option[String] {
+  require(!(row < 0),"row index cannot be negative")
+  let values=columnValues(headers,rows,name)
+  if row<len(values) { some(values[row]) } else { none(String) }
+}
+export fn filterTableRows(headers: List[String],rows: List[List[String]],name: String,needle: String) -> Projection {
+  let tab=validatedTable(headers,rows)
+  let indices=matchingRows(tab.header,tab.rows,name,needle)
+  record{header:tab.header,rows:for i in indices { tab.rows[i] }}
+}
+export fn tablePage(headers: List[String],rows: List[List[String]],offset: Int,limit: Int) -> Projection {
+  require(!(offset < 0) && offset<2049 && 0<limit && limit<513,"invalid table page")
+  let tab=validatedTable(headers,rows)
+  let n=len(tab.rows)
+  let last=if n<offset+limit { n } else { offset+limit }
+  record{header:tab.header,rows:if offset<n { slice(tab.rows,offset,last) } else { empty(List[String]) }}
+}
+export fn blankColumnRows(headers: List[String],rows: List[List[String]],name: String) -> List[Int] {
+  matchingRows(headers,rows,name,"")
+}
+export fn distinctTableValues(headers: List[String],rows: List[List[String]],name: String) -> List[String] {
+  safeLabels(columnValues(headers,rows,name))
+}
+export fn columnFrequencies(headers: List[String],rows: List[List[String]],name: String) -> List[CellCount] {
+  let values=columnValues(headers,rows,name)
+  let counts=countBy(values,labelKey)
+  for cell in safeLabels(values) { record{cell:cell,count:unwrapOr(lookup(counts,labelKey(cell)),0)} }
+}
+export fn sortTableByColumn(headers: List[String],rows: List[List[String]],name: String) -> Projection {
+  let tab=validatedTable(headers,rows)
+  let values=columnValues(tab.header,tab.rows,name)
+  require(len(values)<513,"table sort supports at most 512 rows")
+  fn key(i: Int) -> String { labelKey(values[i]) }
+  record{header:tab.header,rows:for i in sortBy(range(0,len(values)),key) { tab.rows[i] }}
+}
+export fn spreadsheetTableCSV(headers: List[String],rows: List[List[String]]) -> String {
+  let tab=validatedTable(headers,rows)
+  require(len(tab.rows)<513,"spreadsheet export supports at most 512 rows")
+  fn line(i: Int) -> List[String] { if i==0 { tab.header } else { tab.rows[i-1] } }
+  csvEncodeSpreadsheet(for i in range(0,len(tab.rows)+1) { line(i) })
+}
+
+export fn renameTableColumn(headers: List[String],rows: List[List[String]],name: String,replacement: String) -> Projection {
+  let tab=validatedTable(headers,rows)
+  let wanted=labelKey(name)
+  fn matches(h: String)->Bool {labelKey(h)==wanted}
+  require(isSome(find(tab.header,matches)),"unknown column name")
+  fn rename(h: String)->String {if matches(h) {replacement}else{h}}
+  validatedTable(for h in tab.header {rename(h)},tab.rows)
+}
+export fn appendTableRows(headers: List[String],existing: List[List[String]],added: List[List[String]]) -> Projection {
+  require(len(existing)+len(added)<513,"combined table exceeds 512 rows")
+  fn allRows(x: List[List[String]])->List[List[String]] {x}
+  validatedTable(headers,flatMap([existing,added],allRows))
+}
+export fn tablePageCount(headers: List[String],rows: List[List[String]],size: Int) -> Int {
+  require(0<size && size<513,"invalid table page size")
+  let n=tableShape(headers,rows).rows
+  (n+size-1)/size
+}
+
+export fn dropTableColumns(headers: List[String],rows: List[List[String]],dropped: List[String]) -> Projection {
+  let tab=validatedTable(headers,rows)
+  require(len(dropped)<129,"too many columns to remove")
+  let excluded=safeLabels(dropped)
+  require(len(excluded)==len(dropped),"invalid columns to remove")
+  let names=countBy(tab.header,labelKey)
+  fn exists(name: String)->Bool {has(names,labelKey(name))}
+  require(all(excluded,exists),"unknown column to remove")
+  let skip=countBy(excluded,labelKey)
+  fn allowed(h: String)->Bool {!has(skip,labelKey(h))}
+  let keep=filter(tab.header,allowed)
+  require(0<len(keep),"cannot remove every column")
+  selectColumns(tab.header,tab.rows,keep)
+}
+
+fn integerTableColumn(headers: List[String],rows: List[List[String]],name: String)->List[Int] {
+  require(len(rows)<257,"integer table operations support 256 rows")
+  let values=columnValues(headers,rows,name)
+  fn number(s: String)->Int {
+    let n=tryParseInt(trim(s))
+    require(isSome(n),"non-integer table cell")
+    unwrapOr(n,0)
+  }
+  for s in values {number(s)}
+}
+export fn integerColumnTotal(headers: List[String],rows: List[List[String]],name: String)->Int { sum(integerTableColumn(headers,rows,name)) }
+export fn tableRowsInIntRange(headers: List[String],rows: List[List[String]],name: String,minimum: Int,maximum: Int)->Projection {
+  require(!(maximum<minimum),"invalid table integer range")
+  let tab=validatedTable(headers,rows)
+  let values=integerTableColumn(tab.header,tab.rows,name)
+  fn allowed(i: Int)->Bool {!(values[i]<minimum) && !(maximum<values[i])}
+  record{header:tab.header,rows:for i in filter(range(0,len(values)),allowed) {tab.rows[i]}}
+}
+
+# Validates the table but only parses amounts in matching rows. Blank criteria are allowed.
+export fn integerColumnTotalWhere(headers: List[String],rows: List[List[String]],statusColumn: String,value: String,amountColumn: String)->Record{count: Int,total: Int} {
+  require(len(rows)<257,"filtered totals support at most 256 rows")
+  let same = labelKey(statusColumn)==labelKey(amountColumn)
+  let tab = selectColumns(headers,rows,if same {[statusColumn]} else {[statusColumn,amountColumn]})
+  let target = labelKey(value)
+  let amountIndex = if same {0} else {1}
+  fn matches(row: List[String])->Bool {labelKey(row[0])==target}
+  fn amount(row: List[String])->Int {
+    let n=tryParseInt(trim(row[amountIndex]))
+    require(isSome(n),"non-integer amount in matching row")
+    unwrapOr(n,0)
+  }
+  summarizeWhere(tab.rows,matches,amount)
+}
+
+# Group names are normalized as for matchingRows, and ordered by first occurrence.
+export fn integerColumnTotalsBy(headers: List[String],rows: List[List[String]],groupColumn: String,amountColumn: String)->Dict[Int] {
+  require(len(rows)<257,"grouped totals support at most 256 rows")
+  let same = labelKey(groupColumn)==labelKey(amountColumn)
+  let tab = selectColumns(headers,rows,if same {[groupColumn]} else {[groupColumn,amountColumn]})
+  let amountIndex = if same {0} else {1}
+  fn key(row: List[String])->String {labelKey(row[0])}
+  fn amount(row: List[String])->Int {
+    let n=tryParseInt(trim(row[amountIndex]))
+    require(isSome(n),"non-integer amount in grouped row")
+    unwrapOr(n,0)
+  }
+  sumBy(tab.rows,key,amount)
+}
+
+type GroupedIntegers = Record{count: Int,total: Int,minimum: Int,maximum: Int}
+export fn integerColumnSummaryBy(headers: List[String],rows: List[List[String]],groupColumn: String,amountColumn: String)->Dict[GroupedIntegers] {
+  require(len(rows)<257,"grouped totals support at most 256 rows")
+  let same=labelKey(groupColumn)==labelKey(amountColumn)
+  let tab=selectColumns(headers,rows,if same {[groupColumn]} else {[groupColumn,amountColumn]})
+  let amountIndex=if same {0} else {1}
+  fn key(row: List[String])->String {labelKey(row[0])}
+  fn amount(row: List[String])->Int {
+    let n=tryParseInt(trim(row[amountIndex]))
+    require(isSome(n),"non-integer amount in grouped row")
+    unwrapOr(n,0)
+  }
+  groupSummary(tab.rows,key,amount)
+}
+
+type RowPair = Record{leftRow: Int, rightRow: Int}
+type JoinRows = Record{matches: List[RowPair], unmatchedLeft: List[Int], unmatchedRight: List[Int]}
+fn joinIdentity(value: String)->String {value}
+fn joinKey(key: List[String])->String {jsonEncodeCanonical(key)}
+
+let joinPairLimit=128
+
+fn checkJoinShape(leftHeaders: List[String],leftRows: List[List[String]],leftKeys: List[String],
+  rightHeaders: List[String],rightRows: List[List[String]],rightKeys: List[String],cardinality: String)->Bool {
+  require(len(leftRows)<33 && len(rightRows)<33 && len(leftHeaders)<17 && len(rightHeaders)<17 &&
+    0 < len(leftKeys) && len(leftKeys)<5 && len(leftKeys)==len(rightKeys),"join limits exceeded")
+  require(cardinality=="one-to-one" || cardinality=="one-to-many" || cardinality=="many-to-one" ||
+    cardinality=="many-to-many","unknown join cardinality")
+  true
+}
+fn encodedJoinRows(headers: List[String],rows: List[List[String]],columns: List[String])->List[String] {
+  for row in selectColumns(headers,rows,columns).rows {joinKey(row)}
+}
+
+# Return row pairs rather than copying or silently overwriting table columns.
+export fn joinTableRows(leftHeaders: List[String],leftRows: List[List[String]],leftKeys: List[String],
+  rightHeaders: List[String],rightRows: List[List[String]],rightKeys: List[String],cardinality: String)->JoinRows {
+  checkJoinShape(leftHeaders,leftRows,leftKeys,rightHeaders,rightRows,rightKeys,cardinality)
+  let l=encodedJoinRows(leftHeaders,leftRows,leftKeys)
+  let r=encodedJoinRows(rightHeaders,rightRows,rightKeys)
+  require((cardinality=="many-to-one" || cardinality=="many-to-many" || len(uniqueList(l))==len(l)) &&
+    (cardinality=="one-to-many" || cardinality=="many-to-many" || len(uniqueList(r))==len(r)),
+    "join cardinality violation")
+  let lSet=countBy(l,joinIdentity)
+  let rSet=countBy(r,joinIdentity)
+  let rightIndices=range(0,len(r))
+  fn key(i: Int)->String {r[i]}
+  let grouped=groupBy(rightIndices,key)
+  fn rightFor(i: Int)->List[Int] {unwrapOr(lookup(grouped,l[i]),empty(Int))}
+  let leftIndices=range(0,len(l))
+  let totals=for i in leftIndices {len(rightFor(i))}
+  require(!(joinPairLimit<sum(totals)),"too many joined pairs")
+  fn paired(i: Int)->List[RowPair] {for j in rightFor(i) {record{leftRow:i,rightRow:j}}}
+  fn noRight(i: Int)->Bool {!has(rSet,l[i])}
+  fn noLeft(j: Int)->Bool {!has(lSet,r[j])}
+  record{matches:flatMap(leftIndices,paired),unmatchedLeft:filter(leftIndices,noRight),unmatchedRight:filter(rightIndices,noLeft)}
+}
+
+# The report exposes row indices, not the contents of the key columns.
+type DuplicateKeys = Record{keptRows: List[Int], duplicateGroups: List[List[Int]]}
+export fn duplicateTableKeys(headers: List[String],rows: List[List[String]],keyColumns: List[String],useNormalized: Bool)->DuplicateKeys {
+  require(len(rows)<257 && 0<len(keyColumns) && len(keyColumns)<9,"duplicate-key review limits exceeded")
+  let cols=selectColumns(headers,rows,keyColumns).rows
+  fn valid(row: List[String])->Bool {all(row,fn(s: String){trim(s)!="" && textLength(s)<129})}
+  require(all(cols,valid),"key contains an empty or oversized field")
+  let encoded=for row in cols {joinKey(if useNormalized {for s in row {labelKey(s)}} else {row})}
+  let indices=range(0,len(encoded))
+  fn key(i: Int)->String {encoded[i]}
+  let first=distinctBy(indices,key)
+  let groups=groupBy(indices,key)
+  let grouped=for i in first {unwrapOr(lookup(groups,key(i)),empty(Int))}
+  record{keptRows:first,duplicateGroups:filter(grouped,fn(xs: List[Int]){1<len(xs)})}
+}
+
+# Analyze join shape without allocating any output pairs or disclosing join keys.
+type JoinPreview = Record{predictedPairs: Int,unmatchedLeft: List[Int],unmatchedRight: List[Int],
+  duplicateLeft: List[List[Int]],duplicateRight: List[List[Int]],leftViolates: Bool,rightViolates: Bool,
+  exceedsPairLimit: Bool,canJoin: Bool}
+
+fn joinGroups(encoded: List[String])->Dict[List[Int]] {
+  groupBy(range(0,len(encoded)),fn(i: Int){encoded[i]})
+}
+fn joinDuplicateGroups(groups: Dict[List[Int]])->List[List[Int]] {
+  filter(for key in keys(groups) {groups[key]},fn(indices: List[Int]){1<len(indices)})
+}
+
+export fn previewTableJoin(leftHeaders: List[String],leftRows: List[List[String]],leftKeys: List[String],
+  rightHeaders: List[String],rightRows: List[List[String]],rightKeys: List[String],cardinality: String)->JoinPreview {
+  checkJoinShape(leftHeaders,leftRows,leftKeys,rightHeaders,rightRows,rightKeys,cardinality)
+  let l=encodedJoinRows(leftHeaders,leftRows,leftKeys)
+  let r=encodedJoinRows(rightHeaders,rightRows,rightKeys)
+  let lg=joinGroups(l)
+  let rg=joinGroups(r)
+  let ld=joinDuplicateGroups(lg)
+  let rd=joinDuplicateGroups(rg)
+  let lv=0<len(ld) && (cardinality=="one-to-one" || cardinality=="one-to-many")
+  let rv=0<len(rd) && (cardinality=="one-to-one" || cardinality=="many-to-one")
+  let shared=filter(keys(lg),fn(key: String){has(rg,key)})
+  let predicted=sum(shared,fn(key: String){len(lg[key])*len(rg[key])})
+  let oversized=joinPairLimit<predicted
+  let unmatchedL=filter(range(0,len(l)),fn(i: Int){!has(rg,l[i])})
+  let unmatchedR=filter(range(0,len(r)),fn(i: Int){!has(lg,r[i])})
+  record{predictedPairs:predicted,unmatchedLeft:unmatchedL,unmatchedRight:unmatchedR,
+    duplicateLeft:ld,duplicateRight:rd,leftViolates:lv,rightViolates:rv,
+    exceedsPairLimit:oversized,canJoin:!(lv || rv || oversized)}
+}
+
+# Compare normalized schemas without touching the rows; common order is
+# checked independently of added/removed fields.
+type SchemaDifference = Record{added: List[String], removed: List[String], commonOrderPreserved: Bool, sameSchema: Bool}
+export fn compareTableSchemas(before: List[String],after: List[String])->SchemaDifference {
+  require(0<len(before) && 0<len(after) && len(before)<129 && len(after)<129,"invalid schema size")
+  let old=safeLabels(before)
+  let fresh=safeLabels(after)
+  require(len(old)==len(before) && len(fresh)==len(after),"blank or duplicate header")
+  let oldKeys=countBy(old,labelKey)
+  let newKeys=countBy(fresh,labelKey)
+  fn removed(x: String)->Bool {!has(newKeys,labelKey(x))}
+  fn added(x: String)->Bool {!has(oldKeys,labelKey(x))}
+  fn commonOld(x: String)->Bool {has(newKeys,labelKey(x))}
+  fn commonNew(x: String)->Bool {has(oldKeys,labelKey(x))}
+  let a=for h in filter(old,commonOld){labelKey(h)}
+  let b=for h in filter(fresh,commonNew){labelKey(h)}
+  let same=jsonEncode(a)==jsonEncode(b)
+  let gone=filter(old,removed)
+  let extra=filter(fresh,added)
+  record{added:extra,removed:gone,commonOrderPreserved:same,sameSchema:same && len(gone)==0 && len(extra)==0}
+}
+
+# Apply a header mapping simultaneously, so swaps are valid but final
+# duplicates or unknown source names are rejected.
+type HeaderRename = Record{fromName: String,toName: String}
+export fn renameTableColumns(headers: List[String],rows: List[List[String]],renames: List[HeaderRename])->Projection {
+  let tab=validatedTable(headers,rows)
+  require(len(renames)<33,"at most 32 renamed headers")
+  let known=countBy(tab.header,labelKey)
+  fn sourceKey(x: HeaderRename)->String {labelKey(x.fromName)}
+  fn valid(x: HeaderRename)->Bool {has(known,sourceKey(x)) && labelKey(x.toName)!=""}
+  require(all(renames,valid) && len(distinctBy(renames,sourceKey))==len(renames),"unknown or duplicate source header")
+  fn renamed(h: String)->String {
+    fn matchSource(x: HeaderRename)->Bool {sourceKey(x)==labelKey(h)}
+    let found=find(renames,matchSource)
+    if isSome(found) {unwrapOr(found,record{fromName:"",toName:h}).toName}else{h}
+  }
+  validatedTable(for h in tab.header {renamed(h)},tab.rows)
+}
+
+# Only caller-approved, public categories can be released. A single small
+# nonempty cell suppresses the entire report (including totals) so a total
+# cannot be used to recover the hidden cell. Not differential privacy.
+type PublicPivotInput=Record{row:String,column:String,amount:Decimal}
+type PublicDecimalPivot=Record{rows:List[String],columns:List[String],values:List[List[Decimal]],total:Decimal}
+export fn privateDecimalPivot(items:List[PublicPivotInput],publicRows:List[String],publicColumns:List[String],minimumCohort:Int)->Option[PublicDecimalPivot] {
+  require(0<len(publicRows) && 0<len(publicColumns) && len(publicRows)*len(publicColumns)<65 &&
+    len(items)<257 && 4<minimumCohort && minimumCohort<257,"invalid private pivot policy")
+  require(len(safeLabels(publicRows))==len(publicRows) && len(safeLabels(publicColumns))==len(publicColumns),"blank or duplicate public pivot label")
+  fn approved(row:PublicPivotInput)->Bool {
+    len(intersectList(publicRows,[row.row]))==1 && len(intersectList(publicColumns,[row.column]))==1
+  }
+  require(all(items,approved),"unapproved pivot category")
+  fn key(row:PublicPivotInput)->String {jsonEncode([row.row,row.column])}
+  let groups=groupBy(items,key)
+  fn small(k:String)->Bool {len(groups[k])<minimumCohort}
+  if len(items)==0 || any(keys(groups),small) {none(PublicDecimalPivot)}
+  else {
+    fn values(r:String)->List[Decimal] {
+      for c in publicColumns {
+        let group=unwrapOr(lookup(groups,jsonEncode([r,c])),empty(PublicPivotInput))
+        fold(group,decimal("0"),fn(total:Decimal,item:PublicPivotInput){total+item.amount})
+      }
+    }
+    let cells=for r in publicRows {values(r)}
+    some(record{rows:publicRows,columns:publicColumns,values:cells,total:fold(items,decimal("0"),fn(total:Decimal,item:PublicPivotInput){total+item.amount})})
+  }
+}
+
+# Local exact row reconciliation. Headers are explicitly mapped and key tuples
+# are canonical JSON, not delimiter joins or locale-folded text. Only indices
+# and mapped comparison-column labels are returned, never raw cell/key values.
+type ReconcilePair=Record{before:String,after:String}
+type ReconcileRow=Record{beforeRow:Int,afterRow:Option[Int],status:String,changed:List[ReconcilePair]}
+fn reconcileHeader(s:String)->Bool{s!=""&&textLength(s)<=64&&trim(s)==s&&isPrintable(s)}
+fn reconcileTable(t:Projection)->Bool{0<len(t.header)&&len(t.header)<=8&&all(t.header,reconcileHeader)&&len(uniqueList(t.header))==len(t.header)&&len(t.rows)<=12&&all(t.rows,fn(r){len(r)==len(t.header)&&all(r,fn(v){textLength(v)<=128&&isPrintable(v)})})}
+fn reconcileKey(row:List[String],columns:List[Int])->Option[String]{
+ let values=for i in columns{row[i]}
+ if any(values,fn(s){trim(s)==""}){none(String)}else{some(jsonEncodeCanonical(values))}
+}
+fn reconcileIndex(keysByRow:List[Option[String]])->Dict[List[Int]]{
+ let indices=filter(range(0,len(keysByRow)),fn(i){isSome(keysByRow[i])})
+ groupBy(indices,fn(i:Int){unwrapOr(keysByRow[i],"")})
+}
+export fn reconcileExactRows(before:Projection,after:Projection,keyMap:List[ReconcilePair],compareMap:List[ReconcilePair])->Record{complete:Bool,matched:Int,changed:Int,addedRows:List[Int],removedRows:List[Int],blankBefore:List[Int],blankAfter:List[Int],ambiguousBefore:List[Int],ambiguousAfter:List[Int],items:List[ReconcileRow]}{
+ require(reconcileTable(before)&&reconcileTable(after)&&1<=len(keyMap)&&len(keyMap)<=3&&1<=len(compareMap)&&len(compareMap)<=4,"invalid reconciliation dimensions")
+ let lh=dictFromPairs(before.header,range(0,len(before.header)));let rh=dictFromPairs(after.header,range(0,len(after.header)))
+ let pairs=flatMap([keyMap,compareMap],fn(xs:List[ReconcilePair])->List[ReconcilePair]{xs})
+ require(all(pairs,fn(p){has(lh,p.before)&&has(rh,p.after)})&&len(distinctBy(pairs,fn(p){p.before}))==len(pairs)&&len(distinctBy(pairs,fn(p){p.after}))==len(pairs),"invalid or ambiguous reconciliation column mapping")
+ let lc=for p in keyMap{lh[p.before]};let rc=for p in keyMap{rh[p.after]}
+ let lk=for row in before.rows{reconcileKey(row,lc)};let rk=for row in after.rows{reconcileKey(row,rc)}
+ let li=reconcileIndex(lk);let ri=reconcileIndex(rk)
+ let blankL=filter(range(0,len(lk)),fn(i){!isSome(lk[i])});let blankR=filter(range(0,len(rk)),fn(i){!isSome(rk[i])})
+ let ambiguousL=filter(range(0,len(lk)),fn(i){if !isSome(lk[i]){false}else{let k=unwrapOr(lk[i],"");len(li[k])>1||len(unwrapOr(lookup(ri,k),empty(Int)))>1}})
+ let ambiguousR=filter(range(0,len(rk)),fn(i){if !isSome(rk[i]){false}else{let k=unwrapOr(rk[i],"");len(ri[k])>1||len(unwrapOr(lookup(li,k),empty(Int)))>1}})
+ let items=for i in range(0,len(lk)){
+  let key=unwrapOr(lk[i],"");let others=unwrapOr(lookup(ri,key),empty(Int))
+  let status=if !isSome(lk[i]){"blank-key"}else{if len(li[key])!=1||len(others)>1{"ambiguous-key"}else{if len(others)==0{"removed"}else{"matched"}}}
+  if status=="matched"{let j=others[0];let changed=filter(compareMap,fn(p){before.rows[i][lh[p.before]]!=after.rows[j][rh[p.after]]});record{beforeRow:i,afterRow:some(j),status:if len(changed)==0{"same"}else{"changed"},changed:changed}}else{record{beforeRow:i,afterRow:none(Int),status:status,changed:empty(ReconcilePair)}}
+ }
+ let added=filter(range(0,len(rk)),fn(i){if !isSome(rk[i]){false}else{let k=unwrapOr(rk[i],"");len(ri[k])==1&&!has(li,k)}})
+ let removed=for r in filter(items,fn(x){x.status=="removed"}){r.beforeRow}
+ record{complete:len(blankL)+len(blankR)+len(ambiguousL)+len(ambiguousR)==0,matched:countWhere(items,fn(x){x.status=="same"||x.status=="changed"}),changed:countWhere(items,fn(x){x.status=="changed"}),addedRows:added,removedRows:removed,blankBefore:blankL,blankAfter:blankR,ambiguousBefore:ambiguousL,ambiguousAfter:ambiguousR,items:items}
+}
+
+# Private explicit composite-axis integer pivot. Null observations and empty
+# cells are distinct from zero. Do not publish this without disclosure review.
+type PivotIntegerItem=Record{row:List[String],column:List[String],amount:Option[Int]}
+type PivotIntegerCell=Record{records:Int,present:Int,missing:Int,total:Option[Int]}
+fn pivotAxisTuple(v:List[String])->Bool{0<len(v)&&len(v)<=3&&all(v,fn(s){trim(s)!=""&&textLength(s)<=64&&isPrintable(s)})}
+fn pivotAxisKey(v:List[String])->String{jsonEncodeCanonical(v)}
+fn pivotPairKey(a:List[String],b:List[String])->String{jsonEncodeCanonical([a,b])}
+fn pivotSummary(xs:List[PivotIntegerItem])->PivotIntegerCell{
+ let values=filterMap(xs,fn(x){x.amount});let n=len(values)
+ record{records:len(xs),present:n,missing:len(xs)-n,total:if n==0{none(Int)}else{some(sum(values))}}
+}
+export fn tableIntegerCompositePivot(items:List[PivotIntegerItem],rowAxes:List[List[String]],columnAxes:List[List[String]])->Record{rows:List[List[String]],columns:List[List[String]],cells:List[List[PivotIntegerCell]],rowTotals:List[PivotIntegerCell],columnTotals:List[PivotIntegerCell],grand:PivotIntegerCell}{
+ require(len(items)<=16&&0<len(rowAxes)&&len(rowAxes)<=4&&0<len(columnAxes)&&len(columnAxes)<=4&&all(rowAxes,pivotAxisTuple)&&all(columnAxes,pivotAxisTuple)&&all(rowAxes,fn(x){len(x)==len(rowAxes[0])})&&all(columnAxes,fn(x){len(x)==len(columnAxes[0])})&&len(distinctBy(rowAxes,pivotAxisKey))==len(rowAxes)&&len(distinctBy(columnAxes,pivotAxisKey))==len(columnAxes),"invalid pivot dimensions")
+ let rk=for v in rowAxes{pivotAxisKey(v)};let ck=for v in columnAxes{pivotAxisKey(v)};let ri=dictFromPairs(rk,for k in rk{true});let ci=dictFromPairs(ck,for k in ck{true})
+ require(all(items,fn(x){len(x.row)<=3&&len(x.column)<=3&&all(x.row,fn(v){textLength(v)<=64})&&all(x.column,fn(v){textLength(v)<=64})&&has(ri,pivotAxisKey(x.row))&&has(ci,pivotAxisKey(x.column))&&(!isSome(x.amount)||(-1000000000<=unwrapOr(x.amount,0)&&unwrapOr(x.amount,0)<=1000000000))}),"pivot row outside declared axes or amount range")
+ let grouped=groupBy(items,fn(x){pivotPairKey(x.row,x.column)});let byRow=groupBy(items,fn(x){pivotAxisKey(x.row)});let byCol=groupBy(items,fn(x){pivotAxisKey(x.column)})
+ let cells=for r in rowAxes{for c in columnAxes{pivotSummary(unwrapOr(lookup(grouped,pivotPairKey(r,c)),empty(PivotIntegerItem)))}}
+ record{rows:rowAxes,columns:columnAxes,cells:cells,rowTotals:for k in rk{pivotSummary(unwrapOr(lookup(byRow,k),empty(PivotIntegerItem)))},columnTotals:for k in ck{pivotSummary(unwrapOr(lookup(byCol,k),empty(PivotIntegerItem)))},grand:pivotSummary(items)}
+}

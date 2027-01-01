@@ -3397,6 +3397,717 @@
       "license": "MIT",
       "minengine": "0.8.0",
       "notes": "Float32/64 convolution, Cholesky, least squares, numerical rank and symmetric eigenvalues; bounded offline numerical operations."
+    },
+    {
+      "reference": "graphkit@1.0.0",
+      "sha256": "dafb12fe8ae804767c9864bda7a07327cc22b9741547245a4cb75f9782e15bbc",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Deterministic weighted shortest paths, distances, topological order, strongly connected components and minimum spanning forest using bounded native graph algorithms."
+    },
+    {
+      "reference": "audiometerkit@1.4.0",
+      "sha256": "ad67fe25c8da55d1fb129ab1db70e0346b063ce65ee18d3b4aaa7c1838d4af98",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "PCM16 stereo routing and balance; bounded windowed linear crossfade."
+    },
+    {
+      "reference": "captionkit@1.8.0",
+      "sha256": "e6196f1bb315308b97cd42415cdd1dc68104653c9ef889e129648b455d737093",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Exact rational subtitle-to-frame spans and safe frame snapping."
+    },
+    {
+      "reference": "animationkit@1.8.0",
+      "sha256": "fc6171c9b7649a7f248098fad78b9b008067b0b229c36c06826b4918044fadcb",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Cubic Bezier time inversion and 3D interpolation."
+    },
+    {
+      "reference": "cutkit@1.6.0",
+      "sha256": "8db665d7a07e2584721972b1050ed34246eac5d435f12995ec3cea62095860b7",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Multipoint time remapping, reverse and freeze planning."
+    },
+    {
+      "reference": "netwatch@1.8.0",
+      "sha256": "4f72286b4efb1130fb4bd73885efa55fa27fff041e24b13496045efab025da6e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Offline rate and coverage aware network evidence review."
+    },
+    {
+      "reference": "cloudguard@1.2.0",
+      "sha256": "2a2620ff973876830f7632546e442f6934bd8bc7f93eb3c45b3fabe20a1fdba5",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Tri-state cloud evidence and privilege drift analysis."
+    },
+    {
+      "reference": "configaudit@1.11.0",
+      "sha256": "2404f22a7866945b3b841bb73c86cebdc1828f61bfe0e67b240d72705b771fea",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Cross-setting dependencies and configuration evidence review."
+    },
+    {
+      "reference": "dependencyaudit@1.3.0",
+      "sha256": "9cc0a46b0ac9c7c90445abaa43254dfdcd802782baa3a348149ae1d8d44fd05c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Dependency reachability and change-evidence analysis."
+    },
+    {
+      "reference": "securitysuite@1.5.0",
+      "sha256": "1b3f8a982ad7a69f72143466c44ef764d042cc8e64f68e9e4c1a54747de21c92",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Defensive remediation prioritization with scoped fresh verification."
+    },
+    {
+      "reference": "wirekit@1.0.0",
+      "sha256": "57c51485c9843dd20bc658e8cd8331c010ee00e5d1a0d6033d0b13981336ae32",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Deterministic bounded CBOR and MessagePack JSON bridges, gzip/zlib compression and integrity checks."
+    },
+    {
+      "reference": "modelmetrics@1.16.0",
+      "sha256": "743f8c6866d1948c3adb7019dc8a4060a5933fe345a755f3890158c08edb129e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Graded retrieval and ranking quality, macro scores and comparisons."
+    },
+    {
+      "reference": "statskit@1.12.0",
+      "sha256": "a943e9620850ffc1b67f0230ab53669a837bc064e018679d378b2678edd19ae9",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.8.0",
+      "notes": "Multiclass probability evaluation, Brier score, calibration and entropy."
+    },
+    {
+      "reference": "physicskit@1.3.0",
+      "sha256": "84d82978f7d8128c27ac5cfc70433196393a8fde7705837e2e218e42643b3192",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Integer 3D AABB movement, contact and grounded state, verified slab raycasts."
+    },
+    {
+      "reference": "tilekit@1.5.0",
+      "sha256": "5aa4ba675b46b892c186960f84affbc918b6e147c975500c2dfb8d24fe4e263a",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Exact supercover visibility, first obstacles and visible target selection."
+    },
+    {
+      "reference": "signkit@1.2.0",
+      "sha256": "e6371a29f3d6480621e631107cc091fb278df92567303f4cf76a179d3e5715d2",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Dual-signed Ed25519 rotation, bounded trust-chain and distinct signer-role quorum review."
+    },
+    {
+      "reference": "releaseguard@1.4.0",
+      "sha256": "c488101f6c15544eac06a1e0af68c2b773a14034d7c8b9419567ae84a01bed33",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Exact artifact signing evidence and rollback eligibility with fresh verification."
+    },
+    {
+      "reference": "integritykit@1.4.0",
+      "sha256": "8dfe7da772fc9d9bdab91e5a5a595573254acd70655750b80a6ace31678d6691",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Canonical SHA commitments, artifact identity comparison, hash-chain linkage."
+    },
+    {
+      "reference": "signalkit@1.3.0",
+      "sha256": "5309757a47322ea168063545fd5310704ddd24447b220deac1044c50b51d396e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded real FFT and inverse, Float32/64 normalized fast spectrum."
+    },
+    {
+      "reference": "botkit@1.30.0",
+      "sha256": "920534ead48fcedb269ea4d06bc19ae6095276b26dc4cbc99f1d94c8290016a3",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Mixed Discord Components V2, modern typed modals, attachment and layout validation; local builders."
+    },
+    {
+      "reference": "botops@1.18.0",
+      "sha256": "b2b80d61a58ecd250a53c35f4b68c55439d10865c64e86790c275415921e1bce",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Safe modern modal submission and attachment review; additive wrappers."
+    },
+    {
+      "reference": "iotkit@1.2.0",
+      "sha256": "72889efeb70b9069a2876c05e2646bc10d597e31c9c9f26572040b604de70c22",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Modbus RTU correlation, MQTT flag validation, counters, sensor windows and retry plans."
+    },
+    {
+      "reference": "wirekit@1.1.0",
+      "sha256": "88ff084a4a9a01731adf31e48d85eede40abc3e129227c023a2968d8531a0b06",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded binary envelopes, SHA-256 integrity before decompression and portable codec checks."
+    },
+    {
+      "reference": "signalkit@1.4.0",
+      "sha256": "593d4719da0b20e440974760f0f04c21bd527f79ad5525b07b976bd9d2d06b1f",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Scaled SVD, pseudoinverse and rank-aware minimum-norm least squares, Float32/64; independent NumPy verification."
+    },
+    {
+      "reference": "serieskit@1.5.0",
+      "sha256": "b1e176f9e17d4e2160fdd0b03fc6a5cf0cda0bb5c858590e68389f4189d32d14",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Time windows, exact nearest-rank percentiles, histograms and recoverable alert hysteresis."
+    },
+    {
+      "reference": "containerguard@1.3.0",
+      "sha256": "86ffdf8143be86916b384186cb7bc0e9e27207cb86fae2e3bc0692884f4c46a6",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Canonical deployment snapshot hashes, drift comparison and reviewed declarative rollback."
+    },
+    {
+      "reference": "schemakit@1.3.0",
+      "sha256": "dd415287b59591c1f8036874672ab15893c4582563c408780bbff5b767c0f371",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Declarative migration DAG, manifest and ledger SHA pins, dependency validation and blocked risky plans."
+    },
+    {
+      "reference": "dataquality@1.13.0",
+      "sha256": "ed0ed48410c4ccdb8e66b7bcdc9cbb01afc5b93141fc70fb1917b226863aa9a4",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Multi-field data contracts with private findings and evidence-based index coverage."
+    },
+    {
+      "reference": "statskit@1.13.0",
+      "sha256": "24d4732a03381584bb6265ba95739f6f3a0c5f47698844cd3852f3abae830c06",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Deterministic PCA and ridge regression with centering/scaling, held-out prediction and Float32/64 models; independent NumPy verification."
+    },
+    {
+      "reference": "routekit@1.3.0",
+      "sha256": "c8537cdb94d822902b4c295ebda34271ad4bcf171e0dc099adfd3db741d132af",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Declarative request idempotency CAS and bounded circuit breaker with unique half-open probe."
+    },
+    {
+      "reference": "batchkit@1.4.0",
+      "sha256": "b28ba9a42b027fba0bbd1882e107aa4d5e1f5fbcf292a01569fc31039e213da3",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Deterministic bounded backoff jitter and conservative deduplicated outbox recovery plans."
+    },
+    {
+      "reference": "statskit@1.14.0",
+      "sha256": "961a1bc02cf08fbf19cf9ff1b924b0027c45afb8b13958c29081d0a65b012fe5",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Deterministic K-means clustering, silhouette, fit/predict, bounded repair and Float32/64; NumPy verified."
+    },
+    {
+      "reference": "colorlab@1.5.0",
+      "sha256": "36e5a29a6f1531f6a8add50241103c5f9e56b14a10aa78b5af969c0d793e2f4e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Effective translucent contrast, fractional sRGB compositing and unrounded WCAG ratio policy."
+    },
+    {
+      "reference": "uikit@1.7.0",
+      "sha256": "77e1bade9a6b3158f5fc9217d6d7c45897d035d7f3c1003c07a2041acf96ec3a",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Declarative semantic focus navigation and EN/ES message plural/placeholder audits."
+    },
+    {
+      "reference": "dependencyaudit@1.4.0",
+      "sha256": "beb8da4230815354e5d162ea82ad0b1ea07b10870d2a5ecc23db5506ec74fbf1",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded offline CycloneDX/SPDX JSON profiles, normalized graph, purls, inventory delta and source digest."
+    },
+    {
+      "reference": "vulnerabilitykit@1.2.0",
+      "sha256": "997f81f7bf42927417b7d63069c73f4eee8a239fffe29e91f8efbf37cb7c886e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Exact evidence-based local VEX/exception triage, issuer/scope/hash/expiry check, no suppressing critical or exploited findings."
+    },
+    {
+      "reference": "statskit@1.15.0",
+      "sha256": "ab1d7fce18c948dfd5db6e06e2c2eeeb6aefd90c99b1efa0fd959955afe36c17",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Binary logistic regression with stable log-loss, Newton/Hessian, L2 regularization, probabilistic classification and NumPy verification."
+    },
+    {
+      "reference": "mcpack@1.10.0",
+      "sha256": "cbeb5bbec1a4bb1d72d12111b3a3fb41c96f5f16f1ecc3bd2d5b76c47b48c343",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Declarative atlas padded UV and parent/texture/alias graph auditing."
+    },
+    {
+      "reference": "spawnkit@1.4.0",
+      "sha256": "158c280195d0aee623b76f566694b5ba20176f8e2561c910f12211aa872e5178",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Reproducible weighted loot and wave plans with explicit seed, unbiased SHA rejection sampling."
+    },
+    {
+      "reference": "mcgrid@1.13.0",
+      "sha256": "f9a923dc7c5b5553396bf1e118dc7a74d2843dc3e0f72d23d90ceffdb5cea5f5",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Exact bounded region/chunk union by world via interval sweep without enumerating chunks."
+    },
+    {
+      "reference": "statskit@1.16.0",
+      "sha256": "c6aa5d34b2d34f6886f31bed43ff55cb5a8bceb2cbfacd919d9024b9202c53ab",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Scaled-dot attention, explicit padding/causal masks and stable Float32/64 weights and output; NumPy verified."
+    },
+    {
+      "reference": "tablekit@1.14.0",
+      "sha256": "2edbaeff52359def24f6185fb15e02f77aa8b8e8a681091a53c86915ca114541",
+      "default": false,
+      "requires": "textkit@1.3.0",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Exact multi-key row reconciliation and bounded multi-axis pivots preserving missing vs null."
+    },
+    {
+      "reference": "reportkit@1.3.0",
+      "sha256": "a9d7618d0c4a3e6ceaa9e4a5e9a8552fe4c3bb09c48d01069de521d597ceef99",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Digest-based document section version diff and escaped EN/ES budget draft, no fiscal issuance."
+    },
+    {
+      "reference": "graphkit@1.1.0",
+      "sha256": "241630fcd4e2cc0d3a4031be79d9b6f08c397c4edae56b32e2216b721e5ea51f",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Critical path CPM with precedence lag/float, bridges and articulation points for bounded disconnected graphs."
+    },
+    {
+      "reference": "reviewcalendar@1.4.0",
+      "sha256": "41dd45fd36414367f7f800ee8c5fad1d36445db8bc1500eb8a7c43f249aa2fc1",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Explicit civil-date monthly and weekly recurrence anchors, leap years, exclusions and business-day adjustments."
+    },
+    {
+      "reference": "statskit@1.17.0",
+      "sha256": "cb4062fc9a648833d39f55253b7fd5f95132e82b167c678473afdd1ee602eb4f",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Small trainable local MLP, deterministic initialization, tanh/ReLU, regression/binary BCE, gradients and bounded Float32/64 prediction."
+    },
+    {
+      "reference": "chapterkit@1.3.0",
+      "sha256": "0cc01b4b6124e3fdb370e9b3c352294db95bb7b60d3f06fe6e4f6902a7d8dd7f",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded safe WebVTT/FFmetadata chapter exchange and exact candidate cut planning with separation."
+    },
+    {
+      "reference": "audiometerkit@1.5.0",
+      "sha256": "42ab947ba37e8595bba4c1150b956e245d4150db42d57cfe62b15d35b0659324",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Resumable PCM analysis gate and compressor gain envelopes with explicit state and hysteresis; no audio modification."
+    },
+    {
+      "reference": "signalkit@1.5.0",
+      "sha256": "162b75075fd373f31e52906f94272e990d6fad55d14dafbae83a5179679b737e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded linear Kalman prediction/update with Joseph covariance and masked missing sensor measurements; Float32/64 NumPy verified."
+    },
+    {
+      "reference": "signalkit@1.6.0",
+      "sha256": "87d3b9697b883dbd1281665aa67f0f2fc822cad5e65e631878e7ceb067865a8b",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded sparse CSR construction, canonical validation, transpose, sparse matrix operations and checked conjugate gradient for symmetric strictly diagonally dominant positive systems."
+    },
+    {
+      "reference": "netwatch@1.9.0",
+      "sha256": "f209ed4401f72438422e3023e03e5a6e664ef42c3c97e5859ad165ae23ffd2b2",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Offline bounded IPv4/IPv6 parsing, CIDR normalization, overlap, longest-prefix selection, allocation and exact prefix collapse."
+    },
+    {
+      "reference": "containerguard@1.4.0",
+      "sha256": "db7caa252238d2ab5dfb7bccba80e0f4ea4f6aa94bba82184761dca8ee011b19",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded declarative DAG deployment coordination with readiness, resource budget and one proposed safe step; no live execution."
+    },
+    {
+      "reference": "configaudit@1.12.0",
+      "sha256": "4a1497ca5f10f1d93599ca2ae71241821be8221c59300e8584c6d6dd2ad43962",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Digest-only configuration snapshots and reversible compare-and-swap migration plans with exact preconditions and backup pins."
+    },
+    {
+      "reference": "signalkit@1.7.0",
+      "sha256": "9063c3fbb1cee0e327e3c297da0a3c67cd2802e23dcfdc82628890569a43346f",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Pivoted Householder QR factorization, rank-aware full-column least squares and scaled polynomial regression/prediction in Float32/64."
+    },
+    {
+      "reference": "routekit@1.4.0",
+      "sha256": "eae7f7ba5362d7015f88f2c74fc822a8e0d0d328c27c7dad9c3d4085672cf7a6",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded versioned dependency cache graphs, transitive invalidation and declarative CAS/hit review with TTL and digest pins."
+    },
+    {
+      "reference": "signalkit@1.8.0",
+      "sha256": "9483dd63af8399397cc782a2fcb15816c513563d56f389df496fb24bf897e210",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded PCHIP and natural cubic Hermite splines, exact knots, derivatives and oriented piecewise integrals, no extrapolation."
+    },
+    {
+      "reference": "webaudit@1.3.0",
+      "sha256": "374af93ac355a62efec194c71a4add27ee531541f5137b72e59940b7bba79063",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded offline HTTP/1.x header framing review, exact IMF-fixdate and conservative cache reuse decisions without sensitive values."
+    },
+    {
+      "reference": "signalkit@1.9.0",
+      "sha256": "5e99cb8ace6a87b9cdbbbaa6594f0a404da67e766f4e12ca7015dc03fca03dcc",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded Huber regression with fixed objective, weighted QR, active Newton and checked convergence plus prediction."
+    },
+    {
+      "reference": "reviewcalendar@1.5.0",
+      "sha256": "c1cc3fced5bd2b3722269f49dd152c1c7f738707db38a5af4444cc2c10f78430",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded offline iCalendar VEVENT import/export with UTC or DATE, exclusive end, escaped text and strict UTF-8 CRLF folding."
+    },
+    {
+      "reference": "signalkit@1.10.0",
+      "sha256": "5d33d6c8912b7a610e3e125bda49f815131fd58405299f8af3af8d3634bfed04",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded FIR windowed designs and stable SOS/biquad filters, explicit streaming state and complex frequency response."
+    },
+    {
+      "reference": "wirekit@1.2.0",
+      "sha256": "76d6260e40f0d4ef57ce5705dfb983e5ade9296e628423a5d58e90ce844cf3bc",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded canonical protobuf wire codec with exact unsigned 64-bit limbs, supported wire types 0/1/2/5 and opaque repeat/order preservation."
+    },
+    {
+      "reference": "wirekit@1.3.0",
+      "sha256": "6a4786da9ea1e28b45ca29a93ecd4ec78f6228854e6107657ad361f5d1c9e879",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded flat BSON wire subset preserving signed integers, UTC timestamps, UTF-8, opaque IEEE/ObjectId and generic binary with strict wire validation."
+    },
+    {
+      "reference": "signalkit@1.11.0",
+      "sha256": "bcc9b0e22c01cbc91f9d87779bb9a2deb9b6d406df6dbb8083ff4ec0965e1178",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded Welch PSD, cross-spectral density and coherence with periodic windows, detrending, one-sided density and explicit zero-power policy."
+    },
+    {
+      "reference": "schemakit@1.4.0",
+      "sha256": "79db439551eb96c935e6897820fbdee3863e86cdb40f2a1bd1e22dfb9f32554c",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded declarative flat API contract compatibility review with exact request/response variance, parameter and status checks and canonical fingerprints."
+    },
+    {
+      "reference": "treekit@1.0.0",
+      "sha256": "18e26de0c8476540eb5a1d6703d1a3f1cf25e5caaaa0439b893f49140e33eb5a",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded deterministic CART multi-class and regression training, validated tree models, predictions, probabilities and feature importance."
+    },
+    {
+      "reference": "treekit@1.1.0",
+      "sha256": "edc012cf367fd6c58472ee94b5ed07346c0318a1ded58c77c4857d3737f6aa73",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded deterministic random forest with bootstrap, per-node feature sampling, validated ensemble inference and explicit out-of-bag coverage."
+    },
+    {
+      "reference": "dnswirekit@1.0.0",
+      "sha256": "cb23e8fc1bccbce8cc96d0da03a776fdd0ed537717b2619065cb7e3cb810bacd",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded defensive DNS message parsing and local uncompressed query encoding with validated compression pointers and common record types; no network."
+    },
+    {
+      "reference": "treekit@1.2.0",
+      "sha256": "aa0d52df4ab6b1ff0ff1ffb37930447c4a6b6f034499fee28731762101825eea",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded gradient boosting for squared regression and binary logistic objectives, shrinkage, monotone stored loss, validation and inference."
+    },
+    {
+      "reference": "webaudit@1.4.0",
+      "sha256": "ebbd6c2060439b0d585c81718af7229a7a8f9135b92f9afb8016eadaf32c1c79",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded offline TLS ClientHello/ServerHello record parser and defensive negotiation consistency metadata review; no network or decryption."
+    },
+    {
+      "reference": "statskit@1.18.0",
+      "sha256": "34970743fcba0c4693ab3b2c1d61ef658d6a645bc587c98798f283cfa2ca27df",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Reviewed bundle migration keeps exact 76-export legacy module plus diagonal Gaussian mixture EM training, densities and probabilities; no previous API changes."
+    },
+    {
+      "reference": "certwirekit@1.0.0",
+      "sha256": "69f748654fdc251bcb7aef0cfbfb141b03b15fb9634673ac26145c34f9a48e92",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded offline DER and X.509 certificate metadata, OIDs and SAN; does not establish trust or verify signatures."
+    },
+    {
+      "reference": "statskit@1.19.0",
+      "sha256": "b2d52e9de962075f62ab27921de9ab122ab4be1667dafa6a0bec0ab2b2840242",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "DBSCAN clustering and LOF novelty/outlier scoring with explicit limits, checked models and reference tests."
+    },
+    {
+      "reference": "binarymetakit@1.0.0",
+      "sha256": "88aaed9fdf10c039d28553c7ed569ad258b4ae8d59dbe5dcf5287b887cc34d1c",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded PE/ELF metadata, section layout and checksums from explicit bytes; no execution or signature trust claims."
+    },
+    {
+      "reference": "statskit@1.20.0",
+      "sha256": "e94109167d49feadeb37c356bf8418848021224469e0f46a9b878261b067131e",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Checked incremental additive damped Holt-Winters seasonal forecasting, rolling errors and explicit model state."
+    },
+    {
+      "reference": "jsonpatchkit@1.0.0",
+      "sha256": "fb024de8a1aa7ae3eb8e8d7b12603021dfa8b411ab03ee24d6ac5a14e2a950d2",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Atomic bounded local JSON Patch operations and reviewed SHA-256 pin; RFC6901/6902 semantics."
+    },
+    {
+      "reference": "jsonpatchkit@1.1.0",
+      "sha256": "d62f938e29d302464f1841a92cea63b94072c2b5a6c0a768085bca830686e596",
+      "default": false,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "RFC7396 merge patch and deterministic structural RFC6902 diff with verified replay and bounded native operations."
+    },
+    {
+      "reference": "xmltreekit@1.0.0",
+      "sha256": "1f887c779e911b0ecde52e7458358c8fff626300c623c362aa2db3720bb7c423",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Native bounded XML tree, exact-path selection and safe deterministic reserialization without DTD or external resolution."
+    },
+    {
+      "reference": "tomltreekit@1.0.0",
+      "sha256": "d4ead43029c68bb15f82e9fb90da59562e39e418828d8de434588cd7c353b00d",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Native bounded typed TOML-to-JSON structural conversion with checked tables and arrays; reduced explicit profile."
+    },
+    {
+      "reference": "yamltreekit@1.0.0",
+      "sha256": "e1f3f8b239f98813345edffe7c39813961579057d581ea8e1ae7ce665d314041",
+      "default": true,
+      "requires": "",
+      "license": "MIT",
+      "minengine": "0.9.0",
+      "notes": "Bounded inert YAML 1.2 Core subset, nested typed JSON, duplicate and unsafe feature rejection."
     }
   ]
 }

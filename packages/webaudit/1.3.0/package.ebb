@@ -1,0 +1,138 @@
+# Review explicit metadata from a service you control, never connect to a target.
+type WebEvidence=Record{https:Bool,tls:String,certDays:Int,hsts:Bool,csp:Bool,frameProtection:Bool,nosniff:Bool,secureCookies:Bool}
+type WebReview=Record{checks:Int,critical:Int,warnings:Int,findings:List[String],ok:Bool}
+export fn reviewWebEvidence(e:WebEvidence,warnDays:Int)->WebReview {
+ require((e.tls=="none" || e.tls=="1.0" || e.tls=="1.1" || e.tls=="1.2" || e.tls=="1.3") && -36601<e.certDays && e.certDays<36601 && 0<warnDays && warnDays<366,"invalid web evidence")
+ let transport=!e.https || !(e.tls=="1.2" || e.tls=="1.3")
+ let expired=e.certDays<0
+ let soon=!expired && e.certDays<warnDays
+ let checks=[record{bad:transport,critical:true,code:"insecure-transport"},record{bad:expired||soon,critical:expired,code:if expired{"certificate-expired"}else{"certificate-expiring"}},record{bad:!e.hsts,critical:false,code:"missing-hsts"},record{bad:!e.csp,critical:false,code:"missing-csp"},record{bad:!e.frameProtection,critical:false,code:"missing-frame-protection"},record{bad:!e.nosniff,critical:false,code:"missing-nosniff"},record{bad:!e.secureCookies,critical:false,code:"missing-secure-cookies"}]
+ let findings=filter(checks,fn(x){x.bad})
+ let critical=countWhere(findings,fn(x){x.critical})
+ record{checks:len(checks),critical:critical,warnings:len(findings)-critical,findings:for x in findings{x.code},ok:len(findings)==0}
+}
+
+# Portfolio of explicit service observations; no URL or certificate content retained.
+export fn reviewWebPortfolio(rows:List[WebEvidence],warnDays:Int)->Record{services:Int,checks:Int,critical:Int,warnings:Int,affected:Int} {
+ require(0<len(rows) && len(rows)<33 && 0<warnDays && warnDays<366,"invalid web portfolio")
+ let reviews=for x in rows {reviewWebEvidence(x,warnDays)}
+ record{services:len(rows),checks:len(rows)*7,critical:fold(for x in reviews{x.critical},0,fn(a:Int,b:Int){a+b}),warnings:fold(for x in reviews{x.warnings},0,fn(a:Int,b:Int){a+b}),affected:countWhere(reviews,fn(x){!x.ok})}
+}
+
+# Bridge actual HEAD/TLS observations into the offline evidence review.
+type WebObservation=Record{https:Bool,tls:String,certDays:Int,hsts:Bool,csp:Bool,frameProtection:Bool,nosniff:Bool,secureCookies:Bool,status:Int,cookieCount:Int,headerEvidenceOnly:Bool}
+export fn reviewWebObservation(o:WebObservation,warnDays:Int)->WebReview {
+ require(o.headerEvidenceOnly && 99<o.status && o.status<600 && !(o.cookieCount<0) && o.cookieCount<4097,"invalid HTTP observation")
+ reviewWebEvidence(record{https:o.https,tls:o.tls,certDays:o.certDays,hsts:o.hsts,csp:o.csp,frameProtection:o.frameProtection,nosniff:o.nosniff,secureCookies:o.secureCookies},warnDays)
+}
+
+
+# Assess supplied authorization and fresh certificate evidence, not live hosts.
+type CertificateService=Record{id:String,authorized:Bool,critical:Bool}
+type CertificateObservation=Record{id:String,checkedAt:Int,reachable:Bool,https:Bool,tls:String,expiresAt:Option[Int],hostnameMatch:Option[Bool],chainValid:Option[Bool]}
+type CertificatePolicy=Record{now:Int,maxAgeSeconds:Int,warnSeconds:Int,limit:Int}
+type CertificateQueueItem=Record{id:String,status:String,reasons:List[String],age:Option[Int],expiresIn:Option[Int]}
+type CertificateInventory=Record{services:Int,unauthorized:Int,missing:Int,stale:Int,unreachable:Int,critical:Int,review:Int,expiring:Int,healthy:Int,deferred:Int,ready:List[CertificateQueueItem]}
+export fn reviewCertificateInventory(services:List[CertificateService],observations:List[CertificateObservation],policy:CertificatePolicy)->CertificateInventory {
+ certificateInventoryPlan(services,observations,policy)
+}
+export fn certificateInventorySummary(services:List[CertificateService],observations:List[CertificateObservation],policy:CertificatePolicy)->Record{services:Int,unauthorized:Int,missing:Int,stale:Int,unreachable:Int,critical:Int,review:Int,expiring:Int,healthy:Int,deferred:Int} {
+ let r=reviewCertificateInventory(services,observations,policy)
+ record{services:r.services,unauthorized:r.unauthorized,missing:r.missing,stale:r.stale,unreachable:r.unreachable,critical:r.critical,review:r.review,expiring:r.expiring,healthy:r.healthy,deferred:r.deferred}
+}
+
+# Strict bounded HTTP/1.x header-section review. This is not a request parser
+# or proxy; start-line, body, trailer, folded lines and non-ASCII are excluded.
+type LocalHTTPField=Record{name:String,value:String}
+type LocalHTTPFraming=Record{valid:Bool,reason:String,framing:String,contentLength:Option[Int],fields:Int}
+fn localHTTPMatch(s:String,p:String)->Bool{matchResult(regexFindAll(s,p,1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn localHTTPLine(line:String)->LocalHTTPField{
+ let parts=split(line,":")
+ require(len(parts)>1&&textLength(parts[0])<=128&&localHTTPMatch(parts[0],"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"),"invalid HTTP header name")
+ let raw=join(slice(parts,1,len(parts)),":")
+ require(textLength(raw)<=1024&&localHTTPMatch(raw,"^[\\x09\\x20-\\x7e]*$"),"invalid HTTP header field value")
+ record{name:lower(parts[0]),value:trim(raw)}
+}
+fn localHTTPParse(raw:String)->List[LocalHTTPField]{
+ require(textLength(raw)<=4096,"HTTP header section exceeds limit")
+ if raw=="\r\n"{empty(LocalHTTPField)}else{
+  require(endsWith(raw,"\r\n\r\n"),"HTTP header section needs CRLF terminator")
+  let lines=split(raw,"\r\n")
+  require(3<=len(lines)&&len(lines)<=26,"HTTP header count exceeds limit")
+  for line in slice(lines,0,len(lines)-2){localHTTPLine(line)}
+ }
+}
+fn localHTTPValues(fields:List[LocalHTTPField],name:String)->List[String]{for f in filter(fields,fn(x){x.name==name}){f.value}}
+fn localHTTPNumber(s:String,maximum:Int)->Option[Int]{
+ if !localHTTPMatch(s,"^[0-9]{1,13}$"){none(Int)}else{
+  match tryParseInt(s){some(x){if 0<=x&&x<=maximum{some(x)}else{none(Int)}}none{none(Int)}}
+ }
+}
+fn localHTTPFramingReview(fields:List[LocalHTTPField])->LocalHTTPFraming{
+ let cl=localHTTPValues(fields,"content-length");let te=localHTTPValues(fields,"transfer-encoding")
+ let count=if len(cl)==1{localHTTPNumber(cl[0],1000000000000)}else{none(Int)}
+ let reason=if len(cl)>0&&len(te)>0{"conflicting-framing"}else{if len(cl)>1{"duplicate-content-length"}else{if len(cl)==1&&!isSome(count){"invalid-content-length"}else{if len(te)>1||(len(te)==1&&lower(te[0])!="chunked"){"unsupported-transfer-encoding"}else{"valid"}}}}
+ let valid=reason=="valid"
+ record{valid:valid,reason:reason,framing:if !valid{"invalid"}else{if len(te)==1{"chunked"}else{if isSome(count){"content-length"}else{"unspecified"}}},contentLength:if valid{count}else{none(Int)},fields:len(fields)}
+}
+export fn httpHeaderFramingReview(raw:String)->LocalHTTPFraming{localHTTPFramingReview(localHTTPParse(raw))}
+# Only IMF-fixdate with GMT, canonical weekday/month spellings, and seconds
+# 00-59. Leap seconds and obsolete HTTP-date formats are outside this subset.
+export fn httpIMFDateSeconds(s:String)->Option[Int]{
+ if textLength(s)!=29||!localHTTPMatch(s,"^[A-Z][a-z]{2}, [0-9]{2} [A-Z][a-z]{2} [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT$"){none(Int)}else{
+  let parts=split(s," ");let months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+  let m=filter(range(0,12),fn(i){months[i]==parts[2]})
+  if len(m)!=1{none(Int)}else{
+   let month=m[0]+1;let ymd=parts[3]+"-"+(if month<10{"0"}else{""})+toText(month)+"-"+parts[1]
+   let date=tryParseDate(ymd);let hms=split(parts[4],":")
+   let h=unwrapOr(localHTTPNumber(hms[0],23),-1);let mi=unwrapOr(localHTTPNumber(hms[1],59),-1);let sec=unwrapOr(localHTTPNumber(hms[2],59),-1)
+   let weekdays=["Mon,","Tue,","Wed,","Thu,","Fri,","Sat,","Sun,"]
+   if !isSome(date)||h<0||mi<0||sec<0{none(Int)}else{
+    let day=unwrapOr(date,0)
+    if weekdays[isoWeekday(day)-1]!=parts[0]{none(Int)}else{some(day*86400+h*3600+mi*60+sec)}
+   }
+  }
+ }
+}
+type LocalCachePolicy=Record{shared:Bool,method:String,status:Int,authorizationPresent:Bool,requestNoCache:Bool,requestAt:Int,responseAt:Int,now:Int}
+type LocalCacheControl=Record{valid:Bool,noStore:Bool,noCache:Bool,private:Bool,maxAge:Option[Int],sMaxAge:Option[Int]}
+fn localCacheDirectiveOK(s:String)->Bool{
+ let a=split(s,"=")
+ if len(a)==1{len(intersectList([s],["public","private","no-cache","no-store","must-revalidate","proxy-revalidate","no-transform","immutable"]))==1}else{
+  if len(a)!=2{false}else{(a[0]=="max-age"||a[0]=="s-maxage")&&isSome(localHTTPNumber(a[1],2147483647))}
+ }
+}
+fn localCacheControl(fields:List[LocalHTTPField])->LocalCacheControl{
+ let values=localHTTPValues(fields,"cache-control")
+ let tokens=if len(values)==0{empty(String)}else{for v in split(join(values,","),","){lower(trim(v))}}
+ let names=for t in tokens{split(t,"=")[0]}
+ let valid=len(tokens)<=16&&all(tokens,localCacheDirectiveOK)&&len(uniqueList(names))==len(names)
+ let max=filter(tokens,fn(t){startsWith(t,"max-age=")});let shared=filter(tokens,fn(t){startsWith(t,"s-maxage=")})
+ record{valid:valid,noStore:len(intersectList(names,["no-store"]))==1,noCache:len(intersectList(names,["no-cache"]))==1,private:len(intersectList(names,["private"]))==1,maxAge:if valid&&len(max)==1{localHTTPNumber(split(max[0],"=")[1],2147483647)}else{none(Int)},sMaxAge:if valid&&len(shared)==1{localHTTPNumber(split(shared[0],"=")[1],2147483647)}else{none(Int)}}
+}
+fn localCacheNonnegative(n:Int)->Int{if n<0{0}else{n}}
+fn localCacheMax(a:Int,b:Int)->Int{if a<b{b}else{a}}
+# Conservative reuse decision, not a fully general HTTP cache. Explicit date
+# and freshness metadata are required; authenticated/personalized responses
+# and unsupported directive policies always fail closed.
+export fn httpCacheReuseReview(raw:String,p:LocalCachePolicy)->Record{action:String,reason:String,currentAge:Option[Int],freshnessLifetime:Option[Int],remainingSeconds:Option[Int]}{
+ require(0<=p.requestAt&&p.requestAt<=p.responseAt&&p.responseAt<=p.now&&p.now<253402300800&&100<=p.status&&p.status<=599&&localHTTPMatch(p.method,"^[A-Z]{1,16}$"),"invalid HTTP cache timing or status")
+ let fields=localHTTPParse(raw);let framing=localHTTPFramingReview(fields);let cc=localCacheControl(fields)
+ let dateHeaders=localHTTPValues(fields,"date");let expiresHeaders=localHTTPValues(fields,"expires");let ageHeaders=localHTTPValues(fields,"age")
+ let date=if len(dateHeaders)==1{httpIMFDateSeconds(dateHeaders[0])}else{none(Int)}
+ let expires=if len(expiresHeaders)==1{httpIMFDateSeconds(expiresHeaders[0])}else{none(Int)}
+ let age=if len(ageHeaders)==0{some(0)}else{if len(ageHeaders)==1{localHTTPNumber(ageHeaders[0],2147483647)}else{none(Int)}}
+ let malformed=len(dateHeaders)>1||len(expiresHeaders)>1||!isSome(age)||(len(dateHeaders)==1&&!isSome(date))||(len(expiresHeaders)==1&&!isSome(expires))
+ let current=if isSome(date)&&isSome(age){some(localCacheMax(localCacheNonnegative(p.responseAt-unwrapOr(date,0)),unwrapOr(age,0)+p.responseAt-p.requestAt)+p.now-p.responseAt)}else{none(Int)}
+ let lifetime=if p.shared&&isSome(cc.sMaxAge){cc.sMaxAge}else{if isSome(cc.maxAge){cc.maxAge}else{if isSome(date)&&isSome(expires){some(localCacheNonnegative(unwrapOr(expires,0)-unwrapOr(date,0)))}else{none(Int)}}}
+ let reason=if !framing.valid{"invalid-framing"}else{if !cc.valid||malformed{"invalid-or-unsupported-cache-metadata"}else{if p.method!="GET"||p.status!=200{"unsupported-method-status"}else{
+  if p.authorizationPresent||len(localHTTPValues(fields,"set-cookie"))>0||len(localHTTPValues(fields,"vary"))>0{"personalized-or-varying"}else{
+   if cc.noStore{"no-store"}else{if p.shared&&cc.private{"private-response"}else{if len(localHTTPValues(fields,"pragma"))>0{"unsupported-pragma"}else{
+    if !isSome(current)||!isSome(lifetime){"freshness-unknown"}else{if cc.noCache||p.requestNoCache{"revalidation-required"}else{if unwrapOr(current,0)>=unwrapOr(lifetime,0){"stale"}else{"fresh"}}}
+   }}}
+  }
+ }}}
+ let action=if reason=="fresh"{"reuse-fresh"}else{if reason=="revalidation-required"||reason=="stale"||reason=="freshness-unknown"{"revalidate"}else{"do-not-store"}}
+ let remaining=if isSome(current)&&isSome(lifetime){some(localCacheNonnegative(unwrapOr(lifetime,0)-unwrapOr(current,0)))}else{none(Int)}
+ record{action:action,reason:reason,currentAge:if action=="do-not-store"{none(Int)}else{current},freshnessLifetime:if action=="do-not-store"{none(Int)}else{lifetime},remainingSeconds:if action=="do-not-store"{none(Int)}else{remaining}}
+}

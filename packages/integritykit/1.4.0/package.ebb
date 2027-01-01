@@ -1,0 +1,93 @@
+type DigestRow = Record{id: String,digest: String}
+export fn validSha256Digest(digest: String) -> Bool {
+  fn hexChar(c: String) -> Bool { contains("0123456789abcdef",c) }
+  textLength(digest)==64 && all(split(lower(digest),""),hexChar)
+}
+export fn verifyTextDigest(content: String,expected: String) -> Bool {
+  require(validSha256Digest(expected),"invalid expected SHA-256 digest")
+  sha256Text(content)==lower(expected)
+}
+fn integrityId(row: DigestRow) -> String {row.id}
+fn digestRowOK(row: DigestRow) -> Bool {
+  row.id!="" && trim(row.id)==row.id && textLength(row.id)<65 && isPrintable(row.id) && validSha256Digest(row.digest)
+}
+export fn mismatchingDigests(expected: List[DigestRow],observed: List[DigestRow]) -> List[String] {
+  require(len(expected)<65 && len(observed)<65 && all(expected,digestRowOK) && all(observed,digestRowOK),"invalid digest rows")
+  require(len(distinctBy(expected,integrityId))==len(expected) && len(distinctBy(observed,integrityId))==len(observed),"duplicate digest ID")
+  fn changed(row: DigestRow)->Bool {
+    fn equalEntry(x: DigestRow)->Bool {x.id==row.id && lower(x.digest)==lower(row.digest)}
+    !isSome(find(observed,equalEntry))
+  }
+  for row in filter(expected,changed) {row.id}
+}
+
+type DigestReview = Record{missing: List[String], changed: List[String], unexpected: List[String], matches: Bool}
+export fn compareDigestManifests(expected: List[DigestRow],observed: List[DigestRow]) -> DigestReview {
+  require(0<len(expected),"trusted manifest must not be empty")
+  let mismatching=mismatchingDigests(expected,observed)
+  let expectedIds=for x in expected {x.id}
+  let observedIds=for x in observed {x.id}
+  let missing=diffList(expectedIds,observedIds)
+  let changed=diffList(mismatching,missing)
+  let unexpected=diffList(observedIds,expectedIds)
+  record{missing:missing,changed:changed,unexpected:unexpected,matches:len(missing)+len(changed)+len(unexpected)==0}
+}
+
+type IntegrityCounts = Record{missing: Int,changed: Int,unexpected: Int,matches: Bool}
+export fn digestChangeCounts(expected: List[DigestRow],observed: List[DigestRow])->IntegrityCounts {
+  let result=compareDigestManifests(expected,observed)
+  record{missing:len(result.missing),changed:len(result.changed),unexpected:len(result.unexpected),matches:result.matches}
+}
+
+export fn digestManifestCoverage(expected:List[DigestRow],observed:List[DigestRow])->Record{expected:Int,matched:Int,missing:Int,changed:Int,unexpected:Int,coverageBps:Option[Int]} {
+  let review=compareDigestManifests(expected,observed)
+  let count=len(expected)
+  let matched=count-len(review.missing)-len(review.changed)
+  record{expected:count,matched:matched,missing:len(review.missing),changed:len(review.changed),unexpected:len(review.unexpected),coverageBps:if count==0{none(Int)}else{some(matched*10000/count)}}
+}
+
+# Explicit portable artifact inventories: hashes are commitments, not signatures.
+type IntegrityArtifact=Record{path:String,digest:String,bytes:Int}
+fn integrityHex(s:String)->Bool{textLength(s)==64&&matchResult(regexFindAll(lower(s),"^[0-9a-f]{64}$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn integrityArtifactValid(x:IntegrityArtifact)->Bool{
+ 0<textLength(x.path)&&textLength(x.path)<=128&&matchResult(regexFindAll(x.path,"^[A-Za-z0-9._/-]+$",1),fn(a:List[String])->Bool{len(a)==1},fn(e:String)->Bool{false})&&all(split(x.path,"/"),fn(s){s!=""&&s!="."&&s!=".."&&!endsWith(s,".")})&&integrityHex(x.digest)&&0<=x.bytes&&x.bytes<=4294967296
+}
+fn integrityArtifactList(xs:List[IntegrityArtifact])->Bool{len(xs)<=24&&all(xs,integrityArtifactValid)&&len(distinctBy(xs,fn(x){lower(x.path)}))==len(xs)}
+fn integrityArtifactBytes(xs:List[IntegrityArtifact])->Int{fold(for x in xs{x.bytes},0,fn(a:Int,b:Int){a+b})}
+export fn artifactSetCommitment(rows:List[IntegrityArtifact])->Record{digest:String,artifacts:Int,bytes:Int}{
+ require(0<len(rows)&&integrityArtifactList(rows),"invalid artifact manifest")
+ let items=for x in sortBy(rows,fn(x){x.path}){record{path:x.path,digest:lower(x.digest),bytes:x.bytes}}
+ record{digest:sha256Text(jsonEncodeCanonical(record{format:"ebb-artifact-set-v1",items:items})),artifacts:len(rows),bytes:integrityArtifactBytes(rows)}
+}
+export fn artifactTransferReview(expected:List[IntegrityArtifact],observed:List[IntegrityArtifact])->Record{matches:Bool,expected:Int,matched:Int,missing:Int,changed:Int,unexpected:Int,expectedBytes:Int,observedBytes:Int}{
+ require(0<len(expected)&&integrityArtifactList(expected)&&integrityArtifactList(observed),"invalid artifact transfer evidence")
+ let a=dictFromPairs(for x in expected{x.path},expected);let b=dictFromPairs(for x in observed{x.path},observed)
+ let common=intersectList(keys(a),keys(b))
+ let changed=countWhere(common,fn(k){lower(a[k].digest)!=lower(b[k].digest)||a[k].bytes!=b[k].bytes})
+ let missing=len(expected)-len(common);let unexpected=len(observed)-len(common)
+ record{matches:missing+changed+unexpected==0,expected:len(expected),matched:len(common)-changed,missing:missing,changed:changed,unexpected:unexpected,expectedBytes:integrityArtifactBytes(expected),observedBytes:integrityArtifactBytes(observed)}
+}
+# Local tamper-evident linkage against a separately retained trusted anchor/head.
+# This is not a trusted timestamp, signature, or append-only server.
+type AuditLink=Record{sequence:Int,previous:String,artifact:String,action:String,observedAt:Int,digest:String}
+type AuditState=Record{head:String,verified:Int,lastAt:Int,broken:Option[Int]}
+fn auditAction(s:String)->Bool{s=="built"||s=="signed"||s=="verified"||s=="staged"||s=="published"||s=="rollback"}
+fn auditFields(previous:String,sequence:Int,artifact:String,action:String,observedAt:Int)->Bool{
+ integrityHex(previous)&&integrityHex(artifact)&&0<sequence&&sequence<=1000000000&&auditAction(action)&&0<=observedAt&&observedAt<253402300800
+}
+export fn artifactAuditLink(previous:String,sequence:Int,artifact:String,action:String,observedAt:Int)->String{
+ require(auditFields(previous,sequence,artifact,action,observedAt),"invalid audit link")
+ sha256Text(jsonEncodeCanonical(record{format:"ebb-artifact-audit-link-v1",previous:lower(previous),sequence:sequence,artifact:lower(artifact),action:action,observedAt:observedAt}))
+}
+export fn verifyArtifactAuditChain(anchor:String,rows:List[AuditLink],expectedHead:String)->Record{valid:Bool,entries:Int,verified:Int,breakRow:Option[Int],headMatches:Bool}{
+ require(integrityHex(anchor)&&integrityHex(expectedHead)&&0<len(rows)&&len(rows)<=16&&all(rows,fn(x){integrityHex(x.digest)&&auditFields(x.previous,x.sequence,x.artifact,x.action,x.observedAt)}),"invalid audit evidence")
+ fn advance(s:AuditState,x:AuditLink)->AuditState{
+  if isSome(s.broken){s}else{
+   let accepted=x.sequence==s.verified+1&&lower(x.previous)==s.head&&s.lastAt<=x.observedAt&&artifactAuditLink(x.previous,x.sequence,x.artifact,x.action,x.observedAt)==lower(x.digest)
+   if accepted{record{head:lower(x.digest),verified:s.verified+1,lastAt:x.observedAt,broken:none(Int)}}else{record{head:s.head,verified:s.verified,lastAt:s.lastAt,broken:some(s.verified)}}
+  }
+ }
+ let state=fold(rows,record{head:lower(anchor),verified:0,lastAt:0,broken:none(Int)},advance)
+ let matches=state.head==lower(expectedHead)
+ record{valid:!isSome(state.broken)&&matches,entries:len(rows),verified:state.verified,breakRow:state.broken,headMatches:matches}
+}

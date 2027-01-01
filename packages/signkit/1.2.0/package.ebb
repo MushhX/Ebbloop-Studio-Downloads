@@ -1,0 +1,120 @@
+# SignKit: local pure review of signatures and caller-provided platform evidence.
+# Only verifySignKitDigest performs cryptography; this package never reads private keys or signs files.
+type Evidence=Record{id:String,digest:String,size:Int,signature:String,publicKey:String,expectedPublicKey:String,platformTrustEvidence:Bool}
+fn hexKey(value:String)->Bool {textLength(value)==64 && matchResult(regexFindAll(lower(value),"^[0-9a-f]{64}$",1),fn(matches:List[String])->Bool{len(matches)==1},fn(message:String)->Bool{false})}
+export fn signingArtifactFormat(name:String)->String {
+ require(0<textLength(name)&&textLength(name)<=240&&isPrintable(name),"invalid artifact name")
+ let s=lower(name)
+ if endsWith(s,".apk"){"android-apk"}else{if endsWith(s,".aab"){"android-aab"}else{if endsWith(s,".ipa"){"apple-ipa"}else{if endsWith(s,".exe")||endsWith(s,".msi")||endsWith(s,".dll"){"windows-authenticode"}else{"detached"}}}}
+}
+export fn reviewCertificateExpiry(now:Int,notAfter:Int,warnSeconds:Int)->String {
+ require(now>=0&&notAfter>0&&warnSeconds>=0,"invalid expiry evidence")
+ if notAfter<=now{"expired"}else{if notAfter-now<=warnSeconds{"expiring"}else{"valid"}}
+}
+export fn reviewSigningEvidence(e:Evidence)->Record{id:String,signatureValid:Bool,signerMatches:Bool,providedPlatformTrust:Bool,ready:Bool,status:String} {
+ require(0<textLength(e.id)&&textLength(e.id)<=80&&isPrintable(e.id)&&e.size>=0&&e.size<=4294967296,"invalid signing evidence")
+ let verified=verifySignKitDigest(e.digest,e.size,e.signature,e.publicKey)
+ let matches=hexKey(e.publicKey)&&hexKey(e.expectedPublicKey)&&lower(e.publicKey)==lower(e.expectedPublicKey)
+ let status=if !verified{"invalid-signature"}else{if !matches{"signer-mismatch"}else{if !e.platformTrustEvidence{"platform-unconfirmed"}else{"review-ready"}}}
+ record{id:e.id,signatureValid:verified,signerMatches:matches,providedPlatformTrust:e.platformTrustEvidence,ready:verified&&matches&&e.platformTrustEvidence,status:status}
+}
+export fn reviewSigningBatch(items:List[Evidence])->Record{items:Int,verified:Int,ready:Int,blocked:List[String]} {
+ require(0<len(items)&&len(items)<=64&&len(uniqueList(for e in items{e.id}))==len(items),"invalid signing batch")
+ let rows=for e in items{reviewSigningEvidence(e)}
+ let verified=len(filter(rows,fn(r:Record{id:String,signatureValid:Bool,signerMatches:Bool,providedPlatformTrust:Bool,ready:Bool,status:String})->Bool{r.signatureValid}))
+ let blocked=for r in rows{if r.ready{""}else{r.id}}
+ let pending=filter(blocked,fn(s:String)->Bool{s!=""})
+ record{items:len(items),verified:verified,ready:len(items)-len(pending),blocked:pending}
+}
+
+
+# Exact SHA256 signer sets. No caller-supplied list is treated as a native signature.
+export fn reviewSignerPins(expected:List[String],actual:List[String])->Record{matches:Bool,expectedCount:Int,actualCount:Int} {
+ require(0<len(expected)&&len(expected)<=16&&0<len(actual)&&len(actual)<=16&&all(expected,hexKey)&&all(actual,hexKey),"invalid signer fingerprints")
+ let e=for v in expected{lower(v)}
+ let a=for v in actual{lower(v)}
+ require(len(uniqueList(e))==len(e)&&len(uniqueList(a))==len(a),"duplicate signer fingerprint")
+ let matches=len(e)==len(a)&&all(e,fn(pin:String)->Bool{isSome(find(a,fn(v:String)->Bool{v==pin}))})
+ record{matches:matches,expectedCount:len(e),actualCount:len(a)}
+}
+export fn reviewCertificateWindow(now:Int,notBefore:Int,notAfter:Int,warnSeconds:Int)->String {
+ require(now>=0&&notBefore>=0&&notAfter>notBefore&&warnSeconds>=0,"invalid certificate validity interval")
+ if now<notBefore{"not-yet-valid"}else{reviewCertificateExpiry(now,notAfter,warnSeconds)}
+}
+# All presented signatures must authenticate the same digest and sizes with distinct pinned public keys.
+export fn reviewSigningQuorum(items:List[Evidence],minimum:Int)->Record{validSigners:Int,required:Int,quorumMet:Bool,platformTrustVerified:Bool} {
+ require(0<len(items)&&len(items)<=16&&0<minimum&&minimum<=16,"invalid signer quorum")
+ require(len(uniqueList(for e in items{lower(e.expectedPublicKey)}))==len(items)&&len(uniqueList(for e in items{e.id}))==len(items),"duplicate signer identity")
+ require(all(items,fn(e:Evidence)->Bool{hexKey(e.digest)&&lower(e.digest)==lower(items[0].digest)&&e.size==items[0].size}),"mixed artifact evidence")
+ let rows=for e in items{reviewSigningEvidence(e)}
+ let valid=len(filter(rows,fn(r:Record{id:String,signatureValid:Bool,signerMatches:Bool,providedPlatformTrust:Bool,ready:Bool,status:String})->Bool{r.signatureValid&&r.signerMatches}))
+ record{validSigners:valid,required:minimum,quorumMet:valid>=minimum&&valid==len(items),platformTrustVerified:false}
+}
+export fn reviewArtifactIdentity(actualSHA256:String,actualSize:Int,expectedSHA256:String,expectedSize:Int)->Bool {
+ require(hexKey(actualSHA256)&&hexKey(expectedSHA256)&&actualSize>=0&&actualSize<=4294967296&&expectedSize>=0&&expectedSize<=4294967296,"invalid artifact identity")
+ lower(actualSHA256)==lower(expectedSHA256)&&actualSize==expectedSize
+}
+
+# Detached rotation proofs bind the exact canonical statement, never a private
+# key or native platform trust. The old key must be pinned independently.
+type RotationProof=Record{scope:String,oldKey:String,newKey:String,validFrom:Int,validUntil:Int,activatedAt:Int,oldSignature:String,newSignature:String}
+fn signingClock(x:Int)->Bool{0<=x&&x<253402300800}
+fn signingScope(s:String)->Bool{0<textLength(s)&&textLength(s)<=64&&matchResult(regexFindAll(s,"^[A-Za-z0-9_-]+$",1),fn(x:List[String])->Bool{len(x)==1},fn(e:String)->Bool{false})}
+fn rotationFields(scope:String,oldKey:String,newKey:String,beginAt:Int,endAt:Int,activated:Int)->Bool{
+ signingScope(scope)&&hexKey(oldKey)&&hexKey(newKey)&&lower(oldKey)!=lower(newKey)&&signingClock(beginAt)&&signingClock(endAt)&&signingClock(activated)&&beginAt<=activated&&activated<endAt
+}
+export fn signingRotationStatement(scope:String,oldKey:String,newKey:String,validFrom:Int,validUntil:Int,activatedAt:Int)->String{
+ require(rotationFields(scope,oldKey,newKey,validFrom,validUntil,activatedAt),"invalid rotation statement")
+ jsonEncodeCanonical(record{format:"ebb-signkit-rotation-v1",scope:scope,oldKey:lower(oldKey),newKey:lower(newKey),validFrom:validFrom,validUntil:validUntil,activatedAt:activatedAt})
+}
+fn rotationText(x:RotationProof)->String{signingRotationStatement(x.scope,x.oldKey,x.newKey,x.validFrom,x.validUntil,x.activatedAt)}
+fn rotationValid(x:RotationProof)->Bool{rotationFields(x.scope,x.oldKey,x.newKey,x.validFrom,x.validUntil,x.activatedAt)&&textLength(x.oldSignature)<=128&&textLength(x.newSignature)<=128}
+export fn reviewSigningTransition(proof:RotationProof,expectedScope:String,trustedOldKey:String,now:Int)->Record{ready:Bool,status:String,oldSignatureValid:Bool,newSignatureValid:Bool,pinMatches:Bool,statementDigest:String,platformTrustVerified:Bool}{
+ require(rotationValid(proof)&&signingScope(expectedScope)&&hexKey(trustedOldKey)&&signingClock(now),"invalid rotation evidence")
+ let statement=rotationText(proof);let digest=sha256Text(statement);let size=textLength(statement)
+ let old=verifySignKitDigest(digest,size,proof.oldSignature,proof.oldKey)
+ let next=verifySignKitDigest(digest,size,proof.newSignature,proof.newKey)
+ let pin=lower(trustedOldKey)==lower(proof.oldKey)
+ let status=if proof.scope!=expectedScope{"wrong-scope"}else{if !pin{"old-pin-mismatch"}else{if !old{"old-proof-invalid"}else{if !next{"new-proof-invalid"}else{if now<proof.activatedAt{"not-yet-active"}else{if proof.validUntil<=now{"rotation-window-expired"}else{"review-ready"}}}}}}
+ record{ready:status=="review-ready",status:status,oldSignatureValid:old,newSignatureValid:next,pinMatches:pin,statementDigest:digest,platformTrustVerified:false}
+}
+type SigningChainState=Record{head:String,seen:List[String],lastAt:Int,verified:Int,valid:Bool}
+export fn reviewSigningTrustChain(proofs:List[RotationProof],scope:String,initialPin:String,expectedHead:String,now:Int)->Record{valid:Bool,links:Int,verifiedLinks:Int,headMatches:Bool,platformTrustVerified:Bool}{
+ require(0<len(proofs)&&len(proofs)<=4&&signingScope(scope)&&hexKey(initialPin)&&hexKey(expectedHead)&&signingClock(now)&&all(proofs,rotationValid),"invalid rotation chain")
+ fn advance(a:SigningChainState,p:RotationProof)->SigningChainState{
+  if !a.valid{a}else{
+   let next=lower(p.newKey)
+   let r=reviewSigningTransition(p,scope,a.head,p.activatedAt)
+   let accepted=r.ready&&a.lastAt<p.activatedAt&&p.activatedAt<=now&&!isSome(find(a.seen,fn(k){k==next}))
+   if accepted{record{head:next,seen:unionList(a.seen,[next]),lastAt:p.activatedAt,verified:a.verified+1,valid:true}}
+   else{record{head:a.head,seen:a.seen,lastAt:a.lastAt,verified:a.verified,valid:false}}
+  }
+ }
+ let state=fold(proofs,record{head:lower(initialPin),seen:[lower(initialPin)],lastAt:-1,verified:0,valid:true},advance)
+ let matchHead=state.head==lower(expectedHead)
+ record{valid:state.valid&&matchHead,links:len(proofs),verifiedLinks:state.verified,headMatches:matchHead,platformTrustVerified:false}
+}
+# Exact digest/size, distinct approved keys, roles, validity and revocation evidence.
+type SigningKeyPolicy=Record{publicKey:String,role:String,notBefore:Int,notAfter:Int,revoked:Bool}
+type PresentedSignature=Record{publicKey:String,signature:String}
+type SigningPolicyRow=Record{row:Int,status:String,role:String}
+fn signingRole(s:String)->Bool{s=="release"||s=="security"||s=="build"||s=="review"}
+fn signingKeyValid(x:SigningKeyPolicy)->Bool{hexKey(x.publicKey)&&signingRole(x.role)&&signingClock(x.notBefore)&&signingClock(x.notAfter)&&x.notBefore<x.notAfter}
+export fn reviewArtifactSignaturePolicy(digest:String,size:Int,policy:List[SigningKeyPolicy],presented:List[PresentedSignature],minimum:Int,requiredRoles:List[String],now:Int)->Record{ready:Bool,validSigners:Int,required:Int,missingRoles:List[String],blocked:Int,results:List[SigningPolicyRow],platformTrustVerified:Bool}{
+ require(hexKey(digest)&&0<=size&&size<=4294967296&&0<len(policy)&&len(policy)<=8&&len(presented)<=8&&0<minimum&&minimum<=len(policy)&&len(requiredRoles)<=4&&all(requiredRoles,signingRole)&&len(uniqueList(requiredRoles))==len(requiredRoles)&&signingClock(now)&&all(policy,signingKeyValid)&&all(presented,fn(x){hexKey(x.publicKey)&&textLength(x.signature)<=128}),"invalid signature policy")
+ let pins=for p in policy{lower(p.publicKey)};let actual=for p in presented{lower(p.publicKey)}
+ require(len(uniqueList(pins))==len(pins)&&len(uniqueList(actual))==len(actual),"duplicate signing key")
+ let indexed=dictFromPairs(pins,policy)
+ let results=for i in range(0,len(presented)){
+  let x=presented[i]
+  if !has(indexed,actual[i]){record{row:i,status:"unknown-key",role:"unknown"}}else{
+   let p=indexed[actual[i]]
+   let status=if p.revoked{"revoked"}else{if now<p.notBefore{"not-yet-valid"}else{if p.notAfter<=now{"expired"}else{if verifySignKitDigest(lower(digest),size,x.signature,actual[i]){"valid"}else{"invalid-signature"}}}}
+   record{row:i,status:status,role:p.role}
+  }
+ }
+ let valid=filter(results,fn(x){x.status=="valid"})
+ let roles=uniqueList(for x in valid{x.role})
+ let missing=diffList(requiredRoles,roles);let blocked=len(results)-len(valid)
+ record{ready:minimum<=len(valid)&&len(missing)==0&&blocked==0,validSigners:len(valid),required:minimum,missingRoles:missing,blocked:blocked,results:results,platformTrustVerified:false}
+}

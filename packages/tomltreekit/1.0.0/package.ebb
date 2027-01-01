@@ -1,0 +1,2 @@
+# TOMLTreeKit: offline typed TOML 1.0 reduced profile to JSON.
+export fn parseTOMLTree(document:String)->Result[String,String]{String::tomlTree(document)}

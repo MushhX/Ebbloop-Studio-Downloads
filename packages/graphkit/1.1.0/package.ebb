@@ -1,0 +1,55 @@
+# GraphKit 1.0.0 - deterministic graphs, no I/O.
+export type GraphEdge=Record{from:Int,to:Int,cost:Int}
+export type GraphPath=Record{reachable:Bool,cost:Option[Int],path:List[Int],visited:Int}
+export type GraphForest=Record{cost:Int,components:Int,edges:List[GraphEdge]}
+export fn shortestPath(vertices:Int,edges:List[GraphEdge],start:Int,goal:Int)->GraphPath{graphShortestPath(vertices,edges,start,goal)}
+export fn distances(vertices:Int,edges:List[GraphEdge],start:Int)->List[Option[Int]]{graphDistances(vertices,edges,start)}
+export fn topologicalOrder(vertices:Int,edges:List[GraphEdge])->Option[List[Int]]{graphTopologicalOrder(vertices,edges)}
+export fn strongComponents(vertices:Int,edges:List[GraphEdge])->List[List[Int]]{graphStrongComponents(vertices,edges)}
+export fn minimumSpanningForest(vertices:Int,edges:List[GraphEdge])->GraphForest{graphMinimumSpanningForest(vertices,edges)}
+
+# Critical path on explicit acyclic precedence graph with nonnegative lags.
+# Durations are caller-defined integer units; no resource-capacity scheduling.
+type CriticalPrecedence=Record{before:Int,after:Int,lag:Int}
+type CriticalTask=Record{vertex:Int,earliestStart:Int,earliestFinish:Int,latestStart:Int,latestFinish:Int,slack:Int,critical:Bool}
+fn cpmMax(a:Int,b:Int)->Int{if a<b{b}else{a}}
+fn cpmMin(a:Int,b:Int)->Int{if a<b{a}else{b}}
+fn cpmEdgeKey(e:CriticalPrecedence)->String{jsonEncodeCanonical([e.before,e.after])}
+export fn criticalPathSchedule(durations:List[Int],constraints:List[CriticalPrecedence])->Record{acyclic:Bool,makespan:Option[Int],tasks:List[CriticalTask],criticalEdges:List[CriticalPrecedence],order:List[Int]}{
+ let n=len(durations)
+ require(0<n&&n<=12&&all(durations,fn(x){0<=x&&x<=1000000})&&len(constraints)<=20&&all(constraints,fn(e){0<=e.before&&e.before<n&&0<=e.after&&e.after<n&&e.before!=e.after&&0<=e.lag&&e.lag<=1000000})&&len(distinctBy(constraints,cpmEdgeKey))==len(constraints),"invalid critical path evidence")
+ let edges=for e in constraints{record{from:e.before,to:e.after,cost:e.lag}}
+ let topo=graphTopologicalOrder(n,edges)
+ if !isSome(topo){record{acyclic:false,makespan:none(Int),tasks:empty(CriticalTask),criticalEdges:empty(CriticalPrecedence),order:empty(Int)}}else{
+  let order=unwrapOr(topo,empty(Int));let forward=groupBy(constraints,fn(e){toText(e.after)});let backward=groupBy(constraints,fn(e){toText(e.before)})
+  let earliest=fold(order,for i in range(0,n){0},fn(state:List[Int],v:Int)->List[Int]{
+   let preds=unwrapOr(lookup(forward,toText(v)),empty(CriticalPrecedence));let at=fold(preds,0,fn(a:Int,e:CriticalPrecedence)->Int{cpmMax(a,state[e.before]+durations[e.before]+e.lag)})
+   for i in range(0,n){if i==v{at}else{state[i]}}
+  })
+  let end=fold(range(0,n),0,fn(a:Int,i:Int)->Int{cpmMax(a,earliest[i]+durations[i])})
+  let reverse=for i in range(0,n){order[n-1-i]}
+  let latest=fold(reverse,for i in range(0,n){end-durations[i]},fn(state:List[Int],v:Int)->List[Int]{
+   let successors=unwrapOr(lookup(backward,toText(v)),empty(CriticalPrecedence));let at=fold(successors,end-durations[v],fn(a:Int,e:CriticalPrecedence)->Int{cpmMin(a,state[e.after]-e.lag-durations[v])})
+   for i in range(0,n){if i==v{at}else{state[i]}}
+  })
+  let tasks=for i in range(0,n){record{vertex:i,earliestStart:earliest[i],earliestFinish:earliest[i]+durations[i],latestStart:latest[i],latestFinish:latest[i]+durations[i],slack:latest[i]-earliest[i],critical:earliest[i]==latest[i]}}
+  let critical=filter(constraints,fn(e){tasks[e.before].critical&&tasks[e.after].critical&&tasks[e.before].earliestFinish+e.lag==tasks[e.after].earliestStart})
+  record{acyclic:true,makespan:some(end),tasks:tasks,criticalEdges:critical,order:order}
+ }
+}
+
+# Exact single-edge / single-vertex cut analysis on small undirected simple
+# graphs. Connected components of bidirectional adjacency are computed by the
+# existing SCC primitive. Exclude the deliberately removed vertex's singleton.
+type UndirectedLink=Record{a:Int,b:Int}
+fn undirectedKey(x:UndirectedLink)->String{toText(cpmMin(x.a,x.b))+":"+toText(cpmMax(x.a,x.b))}
+fn undirectedArcs(edges:List[UndirectedLink])->List[GraphEdge]{flatMap(edges,fn(e:UndirectedLink)->List[GraphEdge]{[record{from:e.a,to:e.b,cost:1},record{from:e.b,to:e.a,cost:1}]})}
+fn undirectedComponents(vertices:Int,edges:List[UndirectedLink])->Int{len(graphStrongComponents(vertices,undirectedArcs(edges)))}
+export fn graphSingleCutReview(vertices:Int,links:List[UndirectedLink])->Record{components:Int,bridges:List[UndirectedLink],articulation:List[Int]}{
+ require(1<=vertices&&vertices<=8&&len(links)<=10&&all(links,fn(e){0<=e.a&&e.a<vertices&&0<=e.b&&e.b<vertices&&e.a!=e.b})&&len(distinctBy(links,undirectedKey))==len(links),"invalid undirected simple graph")
+ let normalized=for e in links{record{a:cpmMin(e.a,e.b),b:cpmMax(e.a,e.b)}}
+ let baseline=undirectedComponents(vertices,normalized)
+ let bridges=filter(normalized,fn(e){let rest=filter(normalized,fn(x){x!=e});baseline<undirectedComponents(vertices,rest)})
+ let cuts=filter(range(0,vertices),fn(v){let rest=filter(normalized,fn(e){e.a!=v&&e.b!=v});baseline<undirectedComponents(vertices,rest)-1})
+ record{components:baseline,bridges:bridges,articulation:cuts}
+}
